@@ -17,5 +17,8 @@ public enum SecurityAuditEventType {
     USER_UPDATED,
     USER_ENABLED,
     USER_DISABLED,
-    USER_DELETED
+    USER_DELETED,
+    M2M_LINK_CREATED,
+    M2M_LINK_DISABLED,
+    M2M_LINK_REJECTED
 }

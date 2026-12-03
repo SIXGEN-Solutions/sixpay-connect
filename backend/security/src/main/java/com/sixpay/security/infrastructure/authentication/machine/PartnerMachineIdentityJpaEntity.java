@@ -49,4 +49,23 @@ public class PartnerMachineIdentityJpaEntity {
     public boolean enabled() {
         return enabled;
     }
+
+    public Instant createdAt() { return createdAt; }
+    public Instant updatedAt() { return updatedAt; }
+
+    public static PartnerMachineIdentityJpaEntity newDisabled(UUID id, String subject,
+            String partner, Instant now) {
+        PartnerMachineIdentityJpaEntity result = new PartnerMachineIdentityJpaEntity();
+        result.id = id;
+        result.machineSubject = subject;
+        result.partnerIdentifier = partner;
+        result.enabled = false;
+        result.createdAt = now;
+        result.updatedAt = now;
+        return result;
+    }
+
+    public void disable(Instant now) {
+        if (enabled) { enabled = false; updatedAt = now; }
+    }
 }
