@@ -32,20 +32,22 @@ export class DashboardPageComponent implements OnInit {
       return;
     }
 
-    this.paymentsService.search({
-      sort: 'CREATED_AT_DESC',
-      size: 10,
-    }).subscribe({
-      next: (page) => {
-        this.recentPayments.set(page.items);
-        this.paymentsError.set(false);
-        this.loadingPayments.set(false);
-      },
-      error: () => {
-        this.recentPayments.set([]);
-        this.paymentsError.set(true);
-        this.loadingPayments.set(false);
-      },
-    });
+    this.paymentsService
+      .search({
+        sort: 'CREATED_AT_DESC',
+        size: 10,
+      })
+      .subscribe({
+        next: (page) => {
+          this.recentPayments.set(page.items);
+          this.paymentsError.set(false);
+          this.loadingPayments.set(false);
+        },
+        error: () => {
+          this.recentPayments.set([]);
+          this.paymentsError.set(true);
+          this.loadingPayments.set(false);
+        },
+      });
   }
 }

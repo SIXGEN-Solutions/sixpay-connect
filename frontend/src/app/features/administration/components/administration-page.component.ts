@@ -52,6 +52,11 @@ import { AdministrationService } from '../services/administration.service';
             <a spCardActions routerLink="settings"> Ouvrir </a>
           </sp-card>
 
+          <sp-card title="Gestion des paramètres généraux" subtitle="Valeurs en base et historique">
+            <p>Créer et modifier les paramètres de general_parameter, consulter l'historique.</p>
+            <a spCardActions routerLink="general-parameters"> Ouvrir </a>
+          </sp-card>
+
           <sp-card title="Paramètres dynamiques" subtitle="Configuration opérationnelle modifiable">
             <p>Consulter, modifier et restaurer les paramètres DYNAMIC_OPERATIONAL autorisés.</p>
             <a spCardActions routerLink="dynamic-settings"> Ouvrir </a>

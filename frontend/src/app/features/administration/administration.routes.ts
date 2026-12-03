@@ -51,6 +51,15 @@ export const ADMINISTRATION_ROUTES: Routes = [
       ),
   },
   {
+    path: 'general-parameters',
+    canActivate: [roleGuard],
+    data: { roles: ADMIN_ONLY },
+    loadComponent: () =>
+      import('./components/general-parameters-page.component').then(
+        (component) => component.GeneralParametersPageComponent,
+      ),
+  },
+  {
     path: 'dynamic-settings',
     canActivate: [roleGuard],
     data: { roles: ADMIN_ONLY },

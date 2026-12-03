@@ -93,7 +93,8 @@ import { CustomerManagementService } from '../services/customer-management.servi
                   [value]="account.accountReference"
                   [disabled]="account.status !== 'ACTIVE'"
                 >
-                  {{ account.maskedAccountIdentifier }} — {{ account.status || 'Statut non renseigné' }}
+                  {{ account.maskedAccountIdentifier }} —
+                  {{ account.status || 'Statut non renseigné' }}
                 </mat-radio-button>
               }
             </mat-radio-group>
@@ -101,9 +102,9 @@ import { CustomerManagementService } from '../services/customer-management.servi
         </div>
 
         <p class="customer-preview__notice">
-          La liste des comptes est fournie par la banque, mais ne constitue pas
-          une preuve de vérification. Une vérification bancaire fraîche du compte
-          sélectionné est effectuée à la confirmation avant toute création.
+          La liste des comptes est fournie par la banque, mais ne constitue pas une preuve de
+          vérification. Une vérification bancaire fraîche du compte sélectionné est effectuée à la
+          confirmation avant toute création.
         </p>
 
         <div class="customer-enrollment-form__actions">
@@ -233,8 +234,10 @@ export class CustomerEnrollmentWizardComponent {
       )
       .subscribe((preview) => {
         const current = this.form.getRawValue();
-        if (current.financialInstitutionCode.trim() !== request.financialInstitutionCode
-            || current.customerNumber.trim() !== request.customerNumber) {
+        if (
+          current.financialInstitutionCode.trim() !== request.financialInstitutionCode ||
+          current.customerNumber.trim() !== request.customerNumber
+        ) {
           return; // Ignore a completed search after the operator changed the form.
         }
         this.reviewedRequest.set(request);
@@ -253,9 +256,7 @@ export class CustomerEnrollmentWizardComponent {
       !preview ||
       this.enrolling() ||
       !preview.accounts.some(
-        (account) =>
-          account.accountReference === selectedAccount &&
-          account.status === 'ACTIVE'
+        (account) => account.accountReference === selectedAccount && account.status === 'ACTIVE',
       )
     ) {
       return;

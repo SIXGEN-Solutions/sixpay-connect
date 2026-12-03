@@ -14,12 +14,22 @@ describe('Customer banking preview account list', () => {
       phoneNumber: null,
       retrievedAt: '2026-11-14T10:00:00Z',
       accounts: [
-        { accountReference: 'A-1', maskedAccountIdentifier: '****0001',
-          currency: '001', accountType: 'CURRENT', status: 'ACTIVE',
-          retrievedAt: '2026-11-14T10:00:00Z' },
-        { accountReference: 'A-2', maskedAccountIdentifier: '****0002',
-          currency: '001', accountType: 'SAVINGS', status: 'ACTIVE',
-          retrievedAt: '2026-11-14T10:00:01Z' },
+        {
+          accountReference: 'A-1',
+          maskedAccountIdentifier: '****0001',
+          currency: '001',
+          accountType: 'CURRENT',
+          status: 'ACTIVE',
+          retrievedAt: '2026-11-14T10:00:00Z',
+        },
+        {
+          accountReference: 'A-2',
+          maskedAccountIdentifier: '****0002',
+          currency: '001',
+          accountType: 'SAVINGS',
+          status: 'ACTIVE',
+          retrievedAt: '2026-11-14T10:00:01Z',
+        },
       ],
     };
     const model = mapBankingPreview(response);

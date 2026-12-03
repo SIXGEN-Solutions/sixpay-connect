@@ -335,8 +335,10 @@ class CustomerReasonDialogComponent {
                 <mat-select
                   formControlName="partnerId"
                   [disabled]="
-                    partnersLoading() || partnersLoadFailed() ||
-                    !catalogLoaded() || item.status !== 'ACTIVE'
+                    partnersLoading() ||
+                    partnersLoadFailed() ||
+                    !catalogLoaded() ||
+                    item.status !== 'ACTIVE'
                   "
                   required
                 >
@@ -344,7 +346,10 @@ class CustomerReasonDialogComponent {
                     <mat-option [value]="partner.id">{{ partner.legalName }}</mat-option>
                   }
                 </mat-select>
-                @if (subscriptionForm.controls.partnerId.hasError('required') && subscriptionForm.controls.partnerId.touched) {
+                @if (
+                  subscriptionForm.controls.partnerId.hasError('required') &&
+                  subscriptionForm.controls.partnerId.touched
+                ) {
                   <mat-error>Veuillez sélectionner un partenaire.</mat-error>
                 }
                 @if (subscriptionForm.controls.partnerId.hasError('invalidPartner')) {
@@ -376,9 +381,13 @@ class CustomerReasonDialogComponent {
                   type="submit"
                   icon="add"
                   [disabled]="
-                    mutating() || item.status !== 'ACTIVE' ||
-                    !catalogLoaded() || partnersLoading() || partnersLoadFailed() ||
-                    activePartners().length === 0 || subscriptionForm.invalid
+                    mutating() ||
+                    item.status !== 'ACTIVE' ||
+                    !catalogLoaded() ||
+                    partnersLoading() ||
+                    partnersLoadFailed() ||
+                    activePartners().length === 0 ||
+                    subscriptionForm.invalid
                   "
                 >
                   Créer
@@ -573,29 +582,31 @@ export class CustomerMasterDetailPageComponent {
 
     // The existing Partner API is paginated (max 100 items/page).
     // Fetch every page before filtering by ACTIVE, including for existing subscriptions.
-    this.partnersService.search({ page: 0, size: 100 }).pipe(
-      expand((page) =>
-        page.page + 1 < page.totalPages
-          ? this.partnersService.search({ page: page.page + 1, size: 100 })
-          : EMPTY,
-      ),
-      reduce(
-        (items, page) => [...items, ...page.items],
-        [] as PartnerSummary[],
-      ),
-      catchError(() => {
-        this.partnersLoadFailed.set(true);
-        return EMPTY;
-      }),
-      finalize(() => this.partnersLoading.set(false)),
-    ).subscribe((partners) => {
-      this.catalogPartners.set(partners);
-      this.catalogLoaded.set(true);
-    });
+    this.partnersService
+      .search({ page: 0, size: 100 })
+      .pipe(
+        expand((page) =>
+          page.page + 1 < page.totalPages
+            ? this.partnersService.search({ page: page.page + 1, size: 100 })
+            : EMPTY,
+        ),
+        reduce((items, page) => [...items, ...page.items], [] as PartnerSummary[]),
+        catchError(() => {
+          this.partnersLoadFailed.set(true);
+          return EMPTY;
+        }),
+        finalize(() => this.partnersLoading.set(false)),
+      )
+      .subscribe((partners) => {
+        this.catalogPartners.set(partners);
+        this.catalogLoaded.set(true);
+      });
   }
 
   protected partnerDisplayName(partnerId: string): string {
-    return this.catalogPartners().find((partner) => partner.id === partnerId)?.legalName ?? partnerId;
+    return (
+      this.catalogPartners().find((partner) => partner.id === partnerId)?.legalName ?? partnerId
+    );
   }
 
   private reload(): void {

@@ -1,0 +1,108 @@
+# PROPOSAL ONLY — PENDING_APPROVAL, generation is disabled until reviewed.
+openapi: 3.1.0
+info:
+  title: SIXPAY CONNECT - General Parameter Management API (proposal)
+  version: 1.0.0
+  description: Internal ADMIN-only CRUD-without-delete and historical query of general_parameter.
+  x-sixpay-contract:
+    registryIds: [general-parameter-management-api-v1]
+    capabilities: [GENERAL_PARAMETER_MANAGEMENT]
+    domain: administration
+    businessOwner: administration
+    securityOwner: security
+    direction: INTERNAL_CLIENT_TO_SIXPAY
+    lifecycleStatus: ACTIVE_MVP
+    approvalStatus: PENDING_APPROVAL
+    generationPolicy: REFERENCE_ONLY
+    codeGenerationAllowed: false
+    dataClassification: INTERNAL
+    readOnly: false
+    authorization:
+      model: ROLE_BASED
+      requiredRoles: [ADMIN]
+    limitations: [NO_DELETE, NO_AUTO_ROLLBACK, APPEND_ONLY_HISTORY, NO_SECRETS]
+security:
+  - bearerAuth: []
+paths:
+  /internal/api/v1/administration/general-parameters:
+    get:
+      operationId: searchGeneralParameters
+      description: ADMIN-only paginated search of current values.
+      parameters:
+        - {name: search, in: query, schema: {type: string}}
+        - {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200': {description: Page of current parameters}
+    post:
+      operationId: createGeneralParameter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Create'}
+      responses:
+        '201': {description: Created parameter}
+        '409': {description: Duplicate parameter code}
+  /internal/api/v1/administration/general-parameters/history:
+    get:
+      operationId: searchGeneralParameterHistory
+      parameters:
+        - {name: code, in: query, schema: {type: string}}
+        - {name: actor, in: query, schema: {type: string}}
+        - {name: operation, in: query, schema: {type: string, enum: [CREATE, UPDATE]}}
+        - {name: from, in: query, schema: {type: string, format: date-time}}
+        - {name: to, in: query, schema: {type: string, format: date-time}}
+        - {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200': {description: Paginated immutable history}
+  /internal/api/v1/administration/general-parameters/{typeCode}:
+    parameters:
+      - {name: typeCode, in: path, required: true, schema: {type: string, maxLength: 64}}
+    get:
+      operationId: getGeneralParameter
+      responses:
+        '200': {description: Existing parameter}
+        '404': {description: Not found}
+    put:
+      operationId: updateGeneralParameter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Update'}
+      responses:
+        '200': {description: Updated parameter}
+        '404': {description: Not found}
+  /internal/api/v1/administration/general-parameters/{typeCode}/history:
+    parameters:
+      - {name: typeCode, in: path, required: true, schema: {type: string, maxLength: 64}}
+    get:
+      operationId: getGeneralParameterHistory
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200': {description: Paginated changes for one parameter}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  schemas:
+    Create:
+      type: object
+      additionalProperties: false
+      required: [typeCode, valeurCode, reason]
+      properties:
+        typeCode: {type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_.-]+$'}
+        valeurCode: {type: string, minLength: 1, maxLength: 256}
+        description: {type: string, maxLength: 512}
+        reason: {type: string, minLength: 1, maxLength: 1024}
+    Update:
+      type: object
+      additionalProperties: false
+      required: [valeurCode, reason]
+      properties:
+        valeurCode: {type: string, minLength: 1, maxLength: 256}
+        description: {type: string, maxLength: 512}
+        reason: {type: string, minLength: 1, maxLength: 1024}

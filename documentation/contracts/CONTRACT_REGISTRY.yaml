@@ -105,6 +105,34 @@ classificationModel:
         - "The physical contract declares info.x-sixpay-contract.capabilities"
         - "Physical metadata exactly matches registry entries sharing the path"
 contracts:
+  # PROPOSAL ONLY. Must receive product, architecture and security approval before use.
+  - id: "general-parameter-management-api-v1"
+    path: "documentation/contracts/internal/general-parameter-management-api-v1.yaml"
+    domain: "administration"
+    businessOwner: "administration"
+    deliveryOwner: "administration"
+    capability: "GENERAL_PARAMETER_MANAGEMENT"
+    direction: "INTERNAL_CLIENT_TO_SIXPAY"
+    systemOfRecord: "SIXPAY"
+    lifecycleStatus: "ACTIVE_MVP"
+    approvalStatus: "PENDING_APPROVAL"
+    generationPolicy: "REFERENCE_ONLY"
+    codeGenerationAllowed: false
+    security:
+      status: "PENDING_APPROVAL"
+      authentication: ["BEARER_AUTHORIZATION_TOKEN"]
+      requiredRoles: ["ADMIN"]
+    mvpUsage:
+      included: true
+      purpose:
+        - "Manage general_parameter current values via authorized internal UI"
+        - "Append actor, reason and old/new data to historical records"
+      constraints:
+        - "No delete or automatic rollback in MVP"
+        - "No change to the read-only administration operational API"
+        - "Keep Payment in-process general parameter lookup unchanged"
+        - "Do not expose secrets as general parameters"
+
   - id: "dynamic-settings-management-api-v1"
     path: "documentation/contracts/internal/dynamic-settings-management-api-v1.yaml"
     domain: "administration"

@@ -45,7 +45,7 @@
 
     <sp-card title="Alertes opérationnelles" subtitle="État des intégrations">
       <ul class="sp-health-list">
-       <!-- 
+        <!-- 
         <li class="sp-health-list__ok">
           <mat-icon>check_circle</mat-icon>
           <span>TresorPay</span>
@@ -80,49 +80,45 @@
     </div>
 
     <div class="sp-table-scroll">
-  @if (loadingPayments()) {
-    <p role="status">Chargement des paiements récents...</p>
-  } @else if (paymentsError()) {
-    <p role="alert">
-      Impossible de charger les paiements récents.
-    </p>
-  } @else if (recentPayments().length === 0) {
-    <p>Aucune transaction récente à afficher.</p>
-  } @else {
-    <table class="sp-table">
-      <thead>
-        <tr>
-          <th>Référence</th>
-          <th>Institution</th>
-          <th>Montant</th>
-          <th>Statut</th>
-        </tr>
-      </thead>
+      @if (loadingPayments()) {
+        <p role="status">Chargement des paiements récents...</p>
+      } @else if (paymentsError()) {
+        <p role="alert">Impossible de charger les paiements récents.</p>
+      } @else if (recentPayments().length === 0) {
+        <p>Aucune transaction récente à afficher.</p>
+      } @else {
+        <table class="sp-table">
+          <thead>
+            <tr>
+              <th>Référence</th>
+              <th>Institution</th>
+              <th>Montant</th>
+              <th>Statut</th>
+            </tr>
+          </thead>
 
-      <tbody>
-        @for (payment of recentPayments(); track payment.paymentId) {
-          <tr>
-            <td>
-              <a [routerLink]="['/payments', payment.paymentId]">
-                {{ payment.paymentReference }}
-              </a>
-            </td>
-            <td>{{ payment.financialInstitutionCode }}</td>
-            <td>
-              {{
-                payment.amount.amount | currency: payment.amount.currency : 'code' : '1.0-0'
-              }}
-            </td>
-            <td>
-              <span class="sp-status">
-                {{ payment.status }}
-              </span>
-            </td>
-          </tr>
-        }
-      </tbody>
-    </table>
-    }
-  </div>
+          <tbody>
+            @for (payment of recentPayments(); track payment.paymentId) {
+              <tr>
+                <td>
+                  <a [routerLink]="['/payments', payment.paymentId]">
+                    {{ payment.paymentReference }}
+                  </a>
+                </td>
+                <td>{{ payment.financialInstitutionCode }}</td>
+                <td>
+                  {{ payment.amount.amount | currency: payment.amount.currency : 'code' : '1.0-0' }}
+                </td>
+                <td>
+                  <span class="sp-status">
+                    {{ payment.status }}
+                  </span>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </div>
   </section>
 </section>
