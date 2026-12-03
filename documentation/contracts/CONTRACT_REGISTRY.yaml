@@ -42,6 +42,7 @@ classificationModel:
     AMPLITUDE: "Amplitude Core Banking."
     EMAIL_PROVIDER: "Configured operational email provider."
     PARTNER: "Registered external SIXPAY partner."
+    KEYCLOAK: "Configured M2M OAuth2 identity provider."
 
   directionEndpoints:
     SIXPAY: "SIXPAY CONNECT."
@@ -52,6 +53,7 @@ classificationModel:
     NOTIFICATION: "SIXPAY Notification capability."
     EMAIL_PROVIDER: "Configured email provider."
     PARTNER: "External SIXPAY partner."
+    KEYCLOAK: "Configured Keycloak Admin REST API provider."
 
   dataClassifications:
     PUBLIC: "Public data."
@@ -105,6 +107,39 @@ classificationModel:
         - "The physical contract declares info.x-sixpay-contract.capabilities"
         - "Physical metadata exactly matches registry entries sharing the path"
 contracts:
+  # PROV-2B — outbound Keycloak M2M administration; approved for local implementation.
+  # Production privileges, secret vault, realm isolation and deployment require separate validation.
+  - id: "keycloak-m2m-client-administration-integration-v1"
+    path: "documentation/contracts/external/keycloak-m2m-client-administration-integration-v1.md"
+    domain: "administration"
+    businessOwner: "administration"
+    deliveryBoundary: "administration"
+    securityOwner: "security"
+    capability: "KEYCLOAK_M2M_CLIENT_ADMINISTRATION"
+    direction: "SIXPAY_TO_KEYCLOAK"
+    sourceSystem: "SIXPAY"
+    systemOfRecord: "KEYCLOAK"
+    lifecycleStatus: "ACTIVE_MVP"
+    approvalStatus: "APPROVED"
+    generationPolicy: "ACTIVE"
+    codeGenerationAllowed: true
+    security:
+      authentication: "OAUTH2_CLIENT_CREDENTIALS"
+      authorization: "KEYCLOAK_REALM_ADMIN_CLIENT_MANAGEMENT"
+      dataClassification: "RESTRICTED"
+    mvpUsage:
+      included: true
+      readOnly: false
+      purpose:
+        - "Query and create disabled Keycloak M2M clients via Administration-owned outbound adapter"
+        - "Disable only approved SIXPAY M2M clients without enabling Payment"
+      constraints:
+        - "No new SIXPAY REST controller, database table or migration"
+        - "No Partner association or payment activation in PROV-2B"
+        - "Service account dedicated to Keycloak administration and secret externalized"
+        - "No blind retry after uncertain remote mutation outcome"
+        - "manage-clients privileges and inherited scopes require formal Security approval"
+
   # PROPOSAL ONLY. Must receive product, architecture and security approval before use.
   - id: "general-parameter-management-api-v1"
     path: "documentation/contracts/internal/general-parameter-management-api-v1.yaml"

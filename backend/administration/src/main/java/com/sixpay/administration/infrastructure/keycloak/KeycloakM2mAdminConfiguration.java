@@ -1,0 +1,29 @@
+package com.sixpay.administration.infrastructure.keycloak;
+
+import com.sixpay.administration.application.port.output.KeycloakM2mClientAdministrationPort;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.net.URI;
+
+/** Disabled by default; credential is injected at runtime, never defined in SCM. */
+@Configuration(proxyBeanMethods = false)
+@ConditionalOnProperty(prefix = "sixpay.administration.keycloak", name = "enabled", havingValue = "true")
+public class KeycloakM2mAdminConfiguration {
+    @Bean
+    KeycloakM2mClientAdministrationPort keycloakM2mClientAdministrationPort(
+            @Value("${sixpay.administration.keycloak.base-url:}") String baseUrl,
+            @Value("${sixpay.administration.keycloak.realm:}") String realm,
+            @Value("${sixpay.administration.keycloak.admin-client-id:}") String clientId,
+            @Value("${sixpay.administration.keycloak.admin-client-secret:}") String secret) {
+        URI uri;
+        try { uri = URI.create(baseUrl); }
+        catch (IllegalArgumentException ex) {
+            throw new KeycloakM2mAdminException(KeycloakM2mAdminException.Category.INVALID_CONFIGURATION);
+        }
+        return new KeycloakM2mClientAdministrationAdapter(
+                new KeycloakM2mAdminSettings(uri, realm, clientId, secret));
+    }
+}
