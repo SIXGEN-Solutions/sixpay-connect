@@ -11,6 +11,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
 
 @Configuration(proxyBeanMethods = false)
 public class PartnerMachineIdentityConfiguration {
@@ -22,7 +23,7 @@ public class PartnerMachineIdentityConfiguration {
     }
 
     @Bean
-    @ConditionalOnBean(PartnerMachineIdentitySpringDataRepository.class)
+    @Lazy
     @ConditionalOnMissingBean(PartnerMachineIdentityManagementPort.class)
     PartnerMachineIdentityManagementPort partnerMachineIdentityManagementPort(
             PartnerMachineIdentitySpringDataRepository repository) {
