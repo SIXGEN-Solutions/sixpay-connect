@@ -2,6 +2,12 @@ import { CommonModule } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import { SpButtonComponent } from '../../../shared/components/button/sp-button.component';
+import { SpCardComponent } from '../../../shared/components/card/sp-card.component';
+import { SpToolbarComponent } from '../../../shared/components/toolbar/sp-toolbar.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { GeneralParametersApiClient } from '../api/general-parameters-api.client';
 import {
@@ -12,156 +18,251 @@ import {
 
 @Component({
   selector: 'sp-general-parameters-page',
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    SpButtonComponent,
+    SpCardComponent,
+    SpToolbarComponent,
+  ],
   template: `
-    <section class="sp-general-parameters">
-      <a routerLink="/administration">← Retour à l'administration</a>
-      <h1>Paramètres généraux</h1>
-      <p>Gestion des valeurs courantes et consultation de l'historique — accès administrateur.</p>
+    <section class="sp-general-parameters sp-page">
+      <a class="back-link" routerLink="/administration">← Retour à l'administration</a>
+      <sp-toolbar
+        title="Paramètres généraux"
+        description="Gestion des valeurs courantes et consultation de l'historique — accès administrateur."
+      />
+
       @if (error()) {
-        <p role="alert" class="error">{{ error() }}</p>
+        <p role="alert" class="sp-message sp-message--error">{{ error() }}</p>
       }
       @if (success()) {
-        <p role="status">{{ success() }}</p>
+        <p role="status" class="sp-message sp-message--success">{{ success() }}</p>
       }
-      <div class="toolbar">
-        <label
-          >Rechercher <input [(ngModel)]="filter" (keyup.enter)="load(0)" name="filter"
-        /></label>
-        <button type="button" (click)="load(0)">Rechercher</button>
-        <button type="button" (click)="startCreate()">Ajouter un paramètre</button>
-        <button type="button" (click)="viewHistory(null)">Historique global</button>
-      </div>
-      @if (loading()) {
-        <p>Chargement…</p>
-      }
-      @if (parameters(); as results) {
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Valeur</th>
-                <th>Description</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (parameter of results.content; track parameter.typeCode) {
-                <tr>
-                  <td>{{ parameter.typeCode }}</td>
-                  <td>{{ parameter.valeurCode }}</td>
-                  <td>{{ parameter.description || '—' }}</td>
-                  <td>
-                    <button type="button" (click)="startEdit(parameter)">Modifier</button>
-                    <button type="button" (click)="viewHistory(parameter.typeCode)">
-                      Historique
-                    </button>
-                  </td>
-                </tr>
-              } @empty {
-                <tr>
-                  <td colspan="4">Aucun paramètre trouvé.</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-        <div class="pagination">
-          <button
-            type="button"
-            (click)="load(results.number - 1)"
-            [disabled]="results.number === 0"
-          >
-            Précédent
-          </button>
-          <span
-            >Page {{ results.number + 1 }} / {{ results.totalPages || 1 }} ({{
-              results.totalElements
-            }}
-            éléments)</span
-          >
-          <button
-            type="button"
-            (click)="load(results.number + 1)"
-            [disabled]="results.number + 1 >= results.totalPages"
-          >
-            Suivant
-          </button>
-        </div>
-      }
-      @if (editorMode() !== null) {
-        <form (ngSubmit)="save()" class="editor">
-          <h2>
-            {{ editorMode() === 'create' ? 'Ajouter un paramètre' : 'Modifier un paramètre' }}
-          </h2>
-          <label
-            >Code
-            <input
-              [(ngModel)]="draftCode"
-              name="code"
-              maxlength="64"
-              required
-              [readOnly]="editorMode() === 'edit'"
-              pattern="[A-Za-z0-9_.-]+"
-            />
-          </label>
-          <label
-            >Valeur
-            <input [(ngModel)]="draftValue" name="value" maxlength="256" required />
-          </label>
-          <label
-            >Description
-            <textarea [(ngModel)]="draftDescription" name="description" maxlength="512"></textarea>
-          </label>
-          <label
-            >Motif de la modification
-            <textarea [(ngModel)]="draftReason" name="reason" maxlength="1024" required></textarea>
-          </label>
-          <div>
-            <button
-              type="submit"
-              [disabled]="
-                saving() || !draftCode.trim() || !draftValue.trim() || !draftReason.trim()
-              "
+
+      <sp-card title="Recherche des paramètres">
+        <div class="sp-filters">
+          <mat-form-field appearance="outline">
+            <mat-label>Code ou description</mat-label>
+            <input matInput [(ngModel)]="filter" name="filter" (keyup.enter)="load(0)" />
+          </mat-form-field>
+          <div class="sp-actions">
+            <sp-button type="button" icon="search" (buttonClick)="load(0)">Rechercher</sp-button>
+            <sp-button type="button" variant="secondary" icon="add" (buttonClick)="startCreate()">
+              Ajouter un paramètre
+            </sp-button>
+            <sp-button
+              type="button"
+              variant="secondary"
+              icon="history"
+              (buttonClick)="viewHistory(null)"
             >
-              {{ saving() ? 'Enregistrement…' : 'Enregistrer' }}
-            </button>
-            <button type="button" (click)="editorMode.set(null)" [disabled]="saving()">
-              Annuler
-            </button>
+              Historique global
+            </sp-button>
           </div>
-        </form>
+        </div>
+      </sp-card>
+
+      <sp-card title="Paramètres enregistrés">
+        @if (loading()) {
+          <p>Chargement des paramètres…</p>
+        }
+        @if (parameters(); as results) {
+          <div class="sp-table-scroll">
+            <table class="sp-table">
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Valeur</th>
+                  <th>Description</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (parameter of results.content; track parameter.typeCode) {
+                  <tr>
+                    <td>
+                      <strong>{{ parameter.typeCode }}</strong>
+                    </td>
+                    <td>{{ parameter.valeurCode }}</td>
+                    <td>{{ parameter.description || '—' }}</td>
+                    <td>
+                      <div class="sp-row-actions">
+                        <sp-button
+                          type="button"
+                          variant="secondary"
+                          (buttonClick)="startEdit(parameter)"
+                          >Modifier</sp-button
+                        >
+                        <sp-button
+                          type="button"
+                          variant="secondary"
+                          (buttonClick)="viewHistory(parameter.typeCode)"
+                          >Historique</sp-button
+                        >
+                      </div>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="4">Aucun paramètre trouvé.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <div class="sp-pagination">
+            <span
+              >Page {{ results.number + 1 }} / {{ results.totalPages || 1 }} —
+              {{ results.totalElements }} élément(s)</span
+            >
+            <div class="sp-actions">
+              <sp-button
+                type="button"
+                variant="secondary"
+                icon="chevron_left"
+                (buttonClick)="load(results.number - 1)"
+                [disabled]="results.number === 0"
+                >Précédent</sp-button
+              >
+              <sp-button
+                type="button"
+                variant="secondary"
+                icon="chevron_right"
+                (buttonClick)="load(results.number + 1)"
+                [disabled]="results.number + 1 >= results.totalPages"
+                >Suivant</sp-button
+              >
+            </div>
+          </div>
+        }
+      </sp-card>
+
+      @if (editorMode() !== null) {
+        <sp-card
+          [title]="editorMode() === 'create' ? 'Ajouter un paramètre' : 'Modifier un paramètre'"
+        >
+          <form (ngSubmit)="save()" class="sp-editor">
+            <mat-form-field appearance="outline">
+              <mat-label>Code</mat-label>
+              <input
+                matInput
+                [(ngModel)]="draftCode"
+                name="code"
+                maxlength="64"
+                required
+                [readonly]="editorMode() === 'edit'"
+                pattern="[A-Za-z0-9_.-]+"
+              />
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Valeur</mat-label>
+              <input matInput [(ngModel)]="draftValue" name="value" maxlength="256" required />
+            </mat-form-field>
+            <mat-form-field appearance="outline" class="sp-full-row">
+              <mat-label>Description</mat-label>
+              <textarea
+                matInput
+                [(ngModel)]="draftDescription"
+                name="description"
+                maxlength="512"
+                rows="2"
+              ></textarea>
+            </mat-form-field>
+            <mat-form-field appearance="outline" class="sp-full-row">
+              <mat-label>Motif de la modification</mat-label>
+              <textarea
+                matInput
+                [(ngModel)]="draftReason"
+                name="reason"
+                maxlength="1024"
+                rows="2"
+                required
+              ></textarea>
+            </mat-form-field>
+            <div class="sp-actions sp-full-row">
+              <sp-button
+                type="submit"
+                icon="save"
+                [disabled]="
+                  saving() || !draftCode.trim() || !draftValue.trim() || !draftReason.trim()
+                "
+              >
+                {{ saving() ? 'Enregistrement…' : 'Enregistrer' }}
+              </sp-button>
+              <sp-button
+                type="button"
+                variant="secondary"
+                (buttonClick)="editorMode.set(null)"
+                [disabled]="saving()"
+                >Annuler</sp-button
+              >
+            </div>
+          </form>
+        </sp-card>
       }
+
       @if (history(); as changes) {
-        <section class="history">
+        <sp-card
+          [title]="historyCode() === null ? 'Historique global' : 'Historique — ' + historyCode()"
+        >
           @if (historyCode() === null) {
-            <div class="toolbar">
-              <label>Code <input [(ngModel)]="historyFilterCode" name="history-code" /></label>
-              <label>Auteur <input [(ngModel)]="historyFilterActor" name="history-actor" /></label>
-              <label
-                >Opération
-                <select [(ngModel)]="historyFilterOperation" name="history-operation">
-                  <option value="">Toutes</option>
-                  <option value="CREATE">Création</option>
-                  <option value="UPDATE">Modification</option>
-                  <option value="RESTORE">Restauration</option>
-                </select>
-              </label>
-              <label
-                >Du
-                <input type="datetime-local" [(ngModel)]="historyFilterFrom" name="history-from"
-              /></label>
-              <label
-                >Au <input type="datetime-local" [(ngModel)]="historyFilterTo" name="history-to"
-              /></label>
-              <button type="button" (click)="viewHistory(null)">Filtrer</button>
+            <div class="sp-history-filters">
+              <mat-form-field appearance="outline"
+                ><mat-label>Code</mat-label
+                ><input matInput [(ngModel)]="historyFilterCode" name="history-code"
+              /></mat-form-field>
+              <mat-form-field appearance="outline"
+                ><mat-label>Auteur</mat-label
+                ><input matInput [(ngModel)]="historyFilterActor" name="history-actor"
+              /></mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Opération</mat-label>
+                <mat-select [(ngModel)]="historyFilterOperation" name="history-operation">
+                  <mat-option value="">Toutes</mat-option>
+                  <mat-option value="CREATE">Création</mat-option>
+                  <mat-option value="UPDATE">Modification</mat-option>
+                  <mat-option value="RESTORE">Restauration</mat-option>
+                </mat-select>
+              </mat-form-field>
+              <mat-form-field appearance="outline"
+                ><mat-label>Du</mat-label
+                ><input
+                  matInput
+                  type="datetime-local"
+                  [(ngModel)]="historyFilterFrom"
+                  name="history-from"
+              /></mat-form-field>
+              <mat-form-field appearance="outline"
+                ><mat-label>Au</mat-label
+                ><input
+                  matInput
+                  type="datetime-local"
+                  [(ngModel)]="historyFilterTo"
+                  name="history-to"
+              /></mat-form-field>
+              <div class="sp-actions">
+                <sp-button type="button" icon="filter_alt" (buttonClick)="viewHistory(null)"
+                  >Filtrer</sp-button
+                >
+              </div>
             </div>
           }
-          <h2>Historique — {{ historyCode() ?? 'tous les paramètres' }}</h2>
-          <button type="button" (click)="history.set(null)">Fermer</button>
-          <div class="table-wrap">
-            <table>
+          <div class="sp-actions sp-history-heading-actions">
+            <sp-button
+              type="button"
+              variant="secondary"
+              icon="close"
+              (buttonClick)="history.set(null)"
+              >Fermer</sp-button
+            >
+          </div>
+          <div class="sp-table-scroll">
+            <table class="sp-table">
               <thead>
                 <tr>
                   <th>Date UTC</th>
@@ -185,9 +286,14 @@ import {
                     <td>{{ entry.actor }}</td>
                     <td>{{ entry.reason }}</td>
                     <td>
-                      <button type="button" (click)="prepareRestore(entry)" [disabled]="restoring()">
-                        Restaurer cet état
-                      </button>
+                      <sp-button
+                        type="button"
+                        variant="secondary"
+                        icon="restore"
+                        [disabled]="restoring()"
+                        (buttonClick)="prepareRestore(entry)"
+                        >Restaurer cet état</sp-button
+                      >
                     </td>
                   </tr>
                 } @empty {
@@ -198,93 +304,194 @@ import {
               </tbody>
             </table>
           </div>
-          <div class="pagination">
-            <button
-              type="button"
-              (click)="viewHistory(historyCode(), changes.number - 1)"
-              [disabled]="changes.number === 0"
-            >
-              Précédent
-            </button>
+          <div class="sp-pagination">
             <span>Page {{ changes.number + 1 }} / {{ changes.totalPages || 1 }}</span>
-            <button
-              type="button"
-              (click)="viewHistory(historyCode(), changes.number + 1)"
-              [disabled]="changes.number + 1 >= changes.totalPages"
-            >
-              Suivant
-            </button>
+            <div class="sp-actions">
+              <sp-button
+                type="button"
+                variant="secondary"
+                icon="chevron_left"
+                (buttonClick)="viewHistory(historyCode(), changes.number - 1)"
+                [disabled]="changes.number === 0"
+                >Précédent</sp-button
+              >
+              <sp-button
+                type="button"
+                variant="secondary"
+                icon="chevron_right"
+                (buttonClick)="viewHistory(historyCode(), changes.number + 1)"
+                [disabled]="changes.number + 1 >= changes.totalPages"
+                >Suivant</sp-button
+              >
+            </div>
           </div>
-        </section>
+        </sp-card>
       }
+
       @if (restoreTarget(); as target) {
-        <section class="editor" aria-label="Confirmation de restauration">
-          <h2>Confirmer la restauration de {{ target.typeCode }}</h2>
+        <sp-card [title]="'Confirmer la restauration de ' + target.typeCode">
           @if (restoreCurrent(); as current) {
-            <p>Valeur actuelle : {{ current.valeurCode }} ({{ current.description ?? '—' }})</p>
-            <p>Valeur visée : {{ target.newValue }} ({{ target.newDescription ?? '—' }})</p>
-            <label>Motif de restauration
-              <textarea name="restore-reason" [(ngModel)]="restoreReason" maxlength="1024" required></textarea>
-            </label>
-            <button type="button" (click)="confirmRestore()"
-              [disabled]="restoring() || !restoreReason.trim()">
-              {{ restoring() ? 'Restauration…' : 'Confirmer la restauration' }}
-            </button>
+            <div class="sp-restore-summary">
+              <p>
+                <strong>Valeur actuelle :</strong> {{ current.valeurCode }} ({{
+                  current.description ?? '—'
+                }})
+              </p>
+              <p>
+                <strong>Valeur visée :</strong> {{ target.newValue }} ({{
+                  target.newDescription ?? '—'
+                }})
+              </p>
+            </div>
+            <mat-form-field appearance="outline" class="sp-restore-reason">
+              <mat-label>Motif de restauration</mat-label>
+              <textarea
+                matInput
+                name="restore-reason"
+                [(ngModel)]="restoreReason"
+                maxlength="1024"
+                rows="2"
+                required
+              ></textarea>
+            </mat-form-field>
+            <div class="sp-actions">
+              <sp-button
+                type="button"
+                icon="restore"
+                (buttonClick)="confirmRestore()"
+                [disabled]="restoring() || !restoreReason.trim()"
+              >
+                {{ restoring() ? 'Restauration…' : 'Confirmer la restauration' }}
+              </sp-button>
+              <sp-button
+                type="button"
+                variant="secondary"
+                (buttonClick)="cancelRestore()"
+                [disabled]="restoring()"
+                >Annuler</sp-button
+              >
+            </div>
           } @else {
             <p>Chargement de l'état courant…</p>
+            <sp-button type="button" variant="secondary" (buttonClick)="cancelRestore()"
+              >Annuler</sp-button
+            >
           }
-          <button type="button" (click)="cancelRestore()" [disabled]="restoring()">Annuler</button>
-        </section>
+        </sp-card>
       }
     </section>
   `,
   styles: `
+    :host {
+      display: block;
+    }
     .sp-general-parameters {
       display: grid;
-      gap: 1rem;
+      gap: var(--sp-space-4);
+      min-width: 0;
     }
-    .toolbar,
-    .pagination {
+    .back-link {
+      justify-self: start;
+    }
+    .sp-filters {
+      display: grid;
+      grid-template-columns: minmax(16rem, 1fr) auto;
+      gap: var(--sp-space-3);
+      align-items: start;
+    }
+    .sp-actions,
+    .sp-row-actions {
       display: flex;
-      gap: 0.75rem;
-      align-items: center;
       flex-wrap: wrap;
+      align-items: center;
+      gap: var(--sp-space-2);
     }
-    .table-wrap {
+    .sp-filters .sp-actions {
+      padding-top: 0.4rem;
+    }
+    .sp-editor {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--sp-space-3);
+    }
+    .sp-full-row {
+      grid-column: 1 / -1;
+    }
+    .sp-history-filters {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--sp-space-3);
+      align-items: start;
+    }
+    .sp-history-heading-actions {
+      justify-content: flex-end;
+      margin-bottom: var(--sp-space-3);
+    }
+    .sp-table-scroll {
       overflow-x: auto;
+      max-width: 100%;
     }
-    table {
+    .sp-table {
       width: 100%;
       border-collapse: collapse;
     }
-    th,
-    td {
-      padding: 0.7rem;
+    .sp-table th,
+    .sp-table td {
       text-align: left;
+      padding: var(--sp-space-2);
       border-bottom: 1px solid var(--mat-sys-outline-variant);
+      vertical-align: middle;
     }
-    .editor {
-      display: grid;
-      gap: 0.75rem;
-      max-width: 46rem;
-      padding: 1rem;
-      border: 1px solid var(--mat-sys-outline-variant);
+    .sp-table th {
+      white-space: nowrap;
     }
-    .editor label {
-      display: grid;
-      gap: 0.25rem;
+    .sp-table td:last-child {
+      min-width: 11rem;
     }
-    .editor input,
-    .editor textarea {
+    .sp-pagination {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--sp-space-3);
+      margin-top: var(--sp-space-3);
+    }
+    .sp-message {
+      padding: var(--sp-space-3);
+      border-radius: var(--sp-radius-md);
+    }
+    .sp-message--error {
+      color: var(--sp-color-error-text);
+      background: var(--sp-color-error-container);
+    }
+    .sp-message--success {
+      color: var(--sp-color-text);
+      background: var(--sp-color-primary-container);
+    }
+    .sp-restore-summary {
+      margin-bottom: var(--sp-space-3);
+    }
+    .sp-restore-reason {
       width: 100%;
-      box-sizing: border-box;
     }
-    .history {
-      display: grid;
-      gap: 0.75rem;
+    @media (max-width: 1000px) {
+      .sp-filters,
+      .sp-history-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .sp-filters .sp-actions {
+        grid-column: 1 / -1;
+      }
     }
-    .error {
-      color: var(--mat-sys-error);
+    @media (max-width: 650px) {
+      .sp-filters,
+      .sp-history-filters,
+      .sp-editor {
+        grid-template-columns: 1fr;
+      }
+      .sp-full-row {
+        grid-column: auto;
+      }
     }
   `,
 })
@@ -409,27 +616,31 @@ export class GeneralParametersPageComponent {
     if (!target || !current || !reason || this.restoring()) return;
     this.restoring.set(true);
     this.error.set(null);
-    this.api.restore(target.typeCode, {
-      targetHistoryId: target.id,
-      expectedCurrentValue: current.valeurCode,
-      expectedCurrentDescription: current.description,
-      reason,
-    }).subscribe({
-      next: () => {
-        this.restoring.set(false);
-        this.cancelRestore();
-        this.success.set('Paramètre restauré.');
-        this.load(this.parameters()?.number ?? 0);
-        if (this.history() !== null) this.viewHistory(this.historyCode());
-      },
-      error: (response: HttpErrorResponse) => {
-        this.restoring.set(false);
-        this.error.set(response.status === 409
-          ? 'Le paramètre a été modifié depuis la consultation. Rechargez les données avant une nouvelle tentative.'
-          : `Restauration impossible (${response.status}).`);
-        if (response.status === 409) this.cancelRestore();
-      },
-    });
+    this.api
+      .restore(target.typeCode, {
+        targetHistoryId: target.id,
+        expectedCurrentValue: current.valeurCode,
+        expectedCurrentDescription: current.description,
+        reason,
+      })
+      .subscribe({
+        next: () => {
+          this.restoring.set(false);
+          this.cancelRestore();
+          this.success.set('Paramètre restauré.');
+          this.load(this.parameters()?.number ?? 0);
+          if (this.history() !== null) this.viewHistory(this.historyCode());
+        },
+        error: (response: HttpErrorResponse) => {
+          this.restoring.set(false);
+          this.error.set(
+            response.status === 409
+              ? 'Le paramètre a été modifié depuis la consultation. Rechargez les données avant une nouvelle tentative.'
+              : `Restauration impossible (${response.status}).`,
+          );
+          if (response.status === 409) this.cancelRestore();
+        },
+      });
   }
 
   protected viewHistory(code: string | null, page = 0): void {
