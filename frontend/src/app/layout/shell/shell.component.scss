@@ -7,10 +7,23 @@
   background: #f6f8fa;
 }
 
+sp-header {
+  grid-row: 1;
+}
+
+.sp-shell__error {
+  grid-row: 2;
+}
+
 .sp-shell__container {
+  grid-row: 3;
   height: 100%;
   min-height: 0;
   background: transparent;
+}
+
+sp-footer {
+  grid-row: 4;
 }
 
 mat-sidenav {
