@@ -127,8 +127,9 @@ contracts:
       purpose:
         - "Manage general_parameter current values via authorized internal UI"
         - "Append actor, reason and old/new data to historical records"
+        - "Restore a historical parameter value and description with ADMIN-only authorization, actor, reason and conflict protection"
       constraints:
-        - "No delete or automatic rollback in MVP"
+        - "No delete; RESTORE is append-only and never overwrites history"
         - "No change to the read-only administration operational API"
         - "Keep Payment in-process general parameter lookup unchanged"
         - "Do not expose secrets as general parameters"

@@ -3,6 +3,7 @@ package com.sixpay.administration.api;
 import java.time.Instant;
 import com.sixpay.administration.api.dto.GeneralParameterCreateRequest;
 import com.sixpay.administration.api.dto.GeneralParameterUpdateRequest;
+import com.sixpay.administration.api.dto.GeneralParameterRestoreRequest;
 import com.sixpay.administration.application.port.input.GeneralParameterManagementUseCase;
 import com.sixpay.administration.domain.model.GeneralParameter;
 import com.sixpay.administration.application.model.GeneralParameterPage;
@@ -68,6 +69,13 @@ public class GeneralParameterManagementController {
     public GeneralParameter update(@PathVariable String typeCode,
                                    @Valid @RequestBody GeneralParameterUpdateRequest request) {
         return useCase.update(typeCode, request.valeurCode(), request.description(), request.reason(), actor());
+    }
+
+    @PostMapping("/{typeCode:.+}/restore")
+    public GeneralParameter restore(@PathVariable String typeCode,
+                                    @Valid @RequestBody GeneralParameterRestoreRequest request) {
+        return useCase.restore(typeCode, request.targetHistoryId(), request.expectedCurrentValue(),
+                request.expectedCurrentDescription(), request.reason(), actor());
     }
 
     @GetMapping("/{typeCode:.+}/history")

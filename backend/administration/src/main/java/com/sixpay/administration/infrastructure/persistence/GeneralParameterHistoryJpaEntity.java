@@ -18,6 +18,7 @@ public class GeneralParameterHistoryJpaEntity {
     @Column(name = "changed_by", nullable = false, length = 256) private String actor;
     @Column(name = "change_reason", nullable = false, length = 1024) private String reason;
     @Column(name = "changed_at", nullable = false) private Instant changedAt;
+    @Column(name = "restored_from_history_id") private UUID restoredFromHistoryId;
 
     protected GeneralParameterHistoryJpaEntity() { }
 
@@ -32,10 +33,11 @@ public class GeneralParameterHistoryJpaEntity {
         this.actor = change.actor();
         this.reason = change.reason();
         this.changedAt = change.changedAt();
+        this.restoredFromHistoryId = change.restoredFromHistoryId();
     }
 
     public GeneralParameterChange toDomain() {
         return new GeneralParameterChange(id, typeCode, operation, oldValue, newValue,
-                oldDescription, newDescription, actor, reason, changedAt);
+                oldDescription, newDescription, actor, reason, changedAt, restoredFromHistoryId);
     }
 }

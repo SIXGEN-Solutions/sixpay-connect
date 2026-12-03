@@ -7,6 +7,7 @@ import {
   GeneralParameterCreate,
   GeneralParameterPage,
   GeneralParameterUpdate,
+  GeneralParameterRestore,
 } from '../models/general-parameters';
 
 const API = '/internal/api/v1/administration/general-parameters';
@@ -27,6 +28,14 @@ export class GeneralParametersApiClient {
 
   update(code: string, body: GeneralParameterUpdate): Observable<GeneralParameter> {
     return this.http.put<GeneralParameter>(`${API}/${encodeURIComponent(code)}`, body);
+  }
+
+  get(code: string): Observable<GeneralParameter> {
+    return this.http.get<GeneralParameter>(`${API}/${encodeURIComponent(code)}`);
+  }
+
+  restore(code: string, body: GeneralParameterRestore): Observable<GeneralParameter> {
+    return this.http.post<GeneralParameter>(`${API}/${encodeURIComponent(code)}/restore`, body);
   }
 
   history(

@@ -3,7 +3,7 @@ openapi: 3.1.0
 info:
   title: SIXPAY CONNECT - General Parameter Management API (proposal)
   version: 1.0.0
-  description: Internal ADMIN-only CRUD-without-delete and historical query of general_parameter.
+  description: Internal ADMIN-only create, update, historical query and audited restore of general_parameter; deletion excluded.
   x-sixpay-contract:
     registryIds: [general-parameter-management-api-v1]
     capabilities: [GENERAL_PARAMETER_MANAGEMENT]
@@ -20,7 +20,7 @@ info:
     authorization:
       model: ROLE_BASED
       requiredRoles: [ADMIN]
-    limitations: [NO_DELETE, NO_AUTO_ROLLBACK, APPEND_ONLY_HISTORY, NO_SECRETS]
+    limitations: [NO_DELETE, APPEND_ONLY_HISTORY, NO_SECRETS, ADMIN_ONLY_RESTORE]
 security:
   - bearerAuth: []
 paths:
@@ -50,7 +50,7 @@ paths:
       parameters:
         - {name: code, in: query, schema: {type: string}}
         - {name: actor, in: query, schema: {type: string}}
-        - {name: operation, in: query, schema: {type: string, enum: [CREATE, UPDATE]}}
+        - {name: operation, in: query, schema: {type: string, enum: [CREATE, UPDATE, RESTORE]}}
         - {name: from, in: query, schema: {type: string, format: date-time}}
         - {name: to, in: query, schema: {type: string, format: date-time}}
         - {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
@@ -75,6 +75,31 @@ paths:
       responses:
         '200': {description: Updated parameter}
         '404': {description: Not found}
+  /internal/api/v1/administration/general-parameters/{typeCode}/restore:
+    parameters:
+      - {name: typeCode, in: path, required: true, schema: {type: string, maxLength: 64}}
+    post:
+      operationId: restoreGeneralParameter
+      description: >-
+        ADMIN-only audited restore of the value and description from an existing
+        history event. Requires optimistic expected current state; concurrent
+        modifications are rejected. No history entry is deleted or overwritten.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Restore'}
+      responses:
+        '200': {description: Restored parameter, or unchanged current parameter when already equal}
+        '400': {description: Invalid request or missing reason}
+        '401': {description: Unauthenticated}
+        '403': {description: Only ADMIN may restore}
+        '404': {description: Parameter or matching historical entry not found}
+        '409': {description: Current value or description differs from expected state}
+      x-sixpay-error-codes:
+        400: [GENERAL_PARAMETER_INVALID]
+        404: [GENERAL_PARAMETER_NOT_FOUND, GENERAL_PARAMETER_HISTORY_NOT_FOUND]
+        409: [GENERAL_PARAMETER_STALE]
   /internal/api/v1/administration/general-parameters/{typeCode}/history:
     parameters:
       - {name: typeCode, in: path, required: true, schema: {type: string, maxLength: 64}}
@@ -97,6 +122,15 @@ components:
         typeCode: {type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_.-]+$'}
         valeurCode: {type: string, minLength: 1, maxLength: 256}
         description: {type: string, maxLength: 512}
+        reason: {type: string, minLength: 1, maxLength: 1024}
+    Restore:
+      type: object
+      additionalProperties: false
+      required: [targetHistoryId, expectedCurrentValue, reason]
+      properties:
+        targetHistoryId: {type: string, format: uuid}
+        expectedCurrentValue: {type: string, minLength: 1, maxLength: 256}
+        expectedCurrentDescription: {type: [string, 'null'], maxLength: 512}
         reason: {type: string, minLength: 1, maxLength: 1024}
     Update:
       type: object

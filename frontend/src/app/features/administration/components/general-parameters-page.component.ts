@@ -145,6 +145,7 @@ import {
                   <option value="">Toutes</option>
                   <option value="CREATE">Création</option>
                   <option value="UPDATE">Modification</option>
+                  <option value="RESTORE">Restauration</option>
                 </select>
               </label>
               <label
@@ -170,6 +171,7 @@ import {
                   <th>Nouvelle valeur</th>
                   <th>Auteur</th>
                   <th>Motif</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -182,10 +184,15 @@ import {
                     <td>{{ entry.newValue }}</td>
                     <td>{{ entry.actor }}</td>
                     <td>{{ entry.reason }}</td>
+                    <td>
+                      <button type="button" (click)="prepareRestore(entry)" [disabled]="restoring()">
+                        Restaurer cet état
+                      </button>
+                    </td>
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="7">Aucun historique enregistré.</td>
+                    <td colspan="8">Aucun historique enregistré.</td>
                   </tr>
                 }
               </tbody>
@@ -208,6 +215,25 @@ import {
               Suivant
             </button>
           </div>
+        </section>
+      }
+      @if (restoreTarget(); as target) {
+        <section class="editor" aria-label="Confirmation de restauration">
+          <h2>Confirmer la restauration de {{ target.typeCode }}</h2>
+          @if (restoreCurrent(); as current) {
+            <p>Valeur actuelle : {{ current.valeurCode }} ({{ current.description ?? '—' }})</p>
+            <p>Valeur visée : {{ target.newValue }} ({{ target.newDescription ?? '—' }})</p>
+            <label>Motif de restauration
+              <textarea name="restore-reason" [(ngModel)]="restoreReason" maxlength="1024" required></textarea>
+            </label>
+            <button type="button" (click)="confirmRestore()"
+              [disabled]="restoring() || !restoreReason.trim()">
+              {{ restoring() ? 'Restauration…' : 'Confirmer la restauration' }}
+            </button>
+          } @else {
+            <p>Chargement de l'état courant…</p>
+          }
+          <button type="button" (click)="cancelRestore()" [disabled]="restoring()">Annuler</button>
         </section>
       }
     </section>
@@ -266,6 +292,10 @@ export class GeneralParametersPageComponent {
   private readonly api = inject(GeneralParametersApiClient);
   protected readonly loading = signal(false);
   protected readonly saving = signal(false);
+  protected readonly restoring = signal(false);
+  protected readonly restoreTarget = signal<GeneralParameterChange | null>(null);
+  protected readonly restoreCurrent = signal<GeneralParameter | null>(null);
+  protected restoreReason = '';
   protected readonly parameters = signal<GeneralParameterPage<GeneralParameter> | null>(null);
   protected readonly history = signal<GeneralParameterPage<GeneralParameterChange> | null>(null);
   protected readonly historyCode = signal<string | null>(null);
@@ -345,6 +375,59 @@ export class GeneralParametersPageComponent {
       error: (response: HttpErrorResponse) => {
         this.saving.set(false);
         this.error.set(`Enregistrement impossible (${response.status}).`);
+      },
+    });
+  }
+
+  protected prepareRestore(entry: GeneralParameterChange): void {
+    this.error.set(null);
+    this.success.set(null);
+    this.restoreCurrent.set(null);
+    this.restoreTarget.set(entry);
+    this.restoreReason = '';
+    this.api.get(entry.typeCode).subscribe({
+      next: (current) => {
+        if (this.restoreTarget()?.id === entry.id) this.restoreCurrent.set(current);
+      },
+      error: (response: HttpErrorResponse) => {
+        this.cancelRestore();
+        this.error.set(`Impossible de charger l'état courant (${response.status}).`);
+      },
+    });
+  }
+
+  protected cancelRestore(): void {
+    this.restoreTarget.set(null);
+    this.restoreCurrent.set(null);
+    this.restoreReason = '';
+  }
+
+  protected confirmRestore(): void {
+    const target = this.restoreTarget();
+    const current = this.restoreCurrent();
+    const reason = this.restoreReason.trim();
+    if (!target || !current || !reason || this.restoring()) return;
+    this.restoring.set(true);
+    this.error.set(null);
+    this.api.restore(target.typeCode, {
+      targetHistoryId: target.id,
+      expectedCurrentValue: current.valeurCode,
+      expectedCurrentDescription: current.description,
+      reason,
+    }).subscribe({
+      next: () => {
+        this.restoring.set(false);
+        this.cancelRestore();
+        this.success.set('Paramètre restauré.');
+        this.load(this.parameters()?.number ?? 0);
+        if (this.history() !== null) this.viewHistory(this.historyCode());
+      },
+      error: (response: HttpErrorResponse) => {
+        this.restoring.set(false);
+        this.error.set(response.status === 409
+          ? 'Le paramètre a été modifié depuis la consultation. Rechargez les données avant une nouvelle tentative.'
+          : `Restauration impossible (${response.status}).`);
+        if (response.status === 409) this.cancelRestore();
       },
     });
   }

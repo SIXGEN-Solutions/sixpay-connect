@@ -10,6 +10,9 @@ public interface GeneralParameterManagementUseCase {
     GeneralParameter get(String code);
     GeneralParameter create(String code, String value, String description, String reason, String actor);
     GeneralParameter update(String code, String value, String description, String reason, String actor);
+    GeneralParameter restore(String code, java.util.UUID targetHistoryId,
+            String expectedCurrentValue, String expectedCurrentDescription,
+            String reason, String actor);
     GeneralParameterPage<GeneralParameterChange> history(String code, int page, int size);
     GeneralParameterPage<GeneralParameterChange> globalHistory(String code, String actor, String operation, Instant from, Instant to, int page, int size);
 }

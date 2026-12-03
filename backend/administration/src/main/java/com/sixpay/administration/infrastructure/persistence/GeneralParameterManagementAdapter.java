@@ -55,6 +55,11 @@ public class GeneralParameterManagementAdapter implements GeneralParameterManage
     }
 
     @Override
+    public Optional<GeneralParameterChange> findHistory(java.util.UUID historyId) {
+        return history.findById(historyId).map(GeneralParameterHistoryJpaEntity::toDomain);
+    }
+
+    @Override
     public GeneralParameterPage<GeneralParameterChange> history(String code, int page, int size) {
         return pageResult(history.history(code, PageRequest.of(page, size)).map(GeneralParameterHistoryJpaEntity::toDomain));
     }

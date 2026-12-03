@@ -51,9 +51,10 @@ GET  /internal/api/v1/administration/general-parameters/{typeCode}
 POST /internal/api/v1/administration/general-parameters
 PUT  /internal/api/v1/administration/general-parameters/{typeCode}
 GET  /internal/api/v1/administration/general-parameters/{typeCode}/history
+POST /internal/api/v1/administration/general-parameters/{typeCode}/restore
 ```
 
-Administration only (ADMIN); no delete or automatic rollback. Values are read through the existing
+Administration only (ADMIN); no delete. RESTORE creates a new audited history event (not a rewrite). Values are read through the existing
 GeneralParameterQueryUseCase used by Payment; audit is appended in the same transaction as mutation.
 Pre-existing rows do not gain artificial history. Pending approval of the new physical contract,
 its registry entry and V801 schema migration before merge/deployment.
@@ -114,6 +115,7 @@ Current Flyway baseline:
 
 ```text
 V800__administration_baseline.sql
-V801__general_parameter_history.sql  # additive, pending schema approval
+V801__general_parameter_history.sql  # delivered migration: immutable
+V802__general_parameter_restore.sql  # additive RESTORE operation and source-reference
 ```
 

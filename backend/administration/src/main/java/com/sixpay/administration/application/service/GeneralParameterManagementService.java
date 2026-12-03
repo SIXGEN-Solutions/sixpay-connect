@@ -79,6 +79,41 @@ public class GeneralParameterManagementService implements GeneralParameterManage
     }
 
     @Override
+    @Transactional
+    public GeneralParameter restore(String code, UUID targetHistoryId,
+            String expectedCurrentValue, String expectedCurrentDescription,
+            String reason, String actor) {
+        String key = required(code, "typeCode", 64);
+        if (targetHistoryId == null) {
+            throw new IllegalArgumentException("targetHistoryId is required");
+        }
+        String normalizedExpected = required(expectedCurrentValue, "expectedCurrentValue", 256);
+        String normalizedDescription = optional(expectedCurrentDescription, 512);
+        String normalizedReason = required(reason, "reason", 1024);
+        String normalizedActor = required(actor, "actor", 256);
+
+        // Acquire the same row lock used by UPDATE. Read the source in this transaction.
+        GeneralParameter current = port.findForUpdate(key)
+                .orElseThrow(() -> new GeneralParameterMissingException(key));
+        GeneralParameterChange source = port.findHistory(targetHistoryId)
+                .filter(change -> key.equals(change.typeCode()))
+                .orElseThrow(() -> new GeneralParameterHistoryMissingException(targetHistoryId));
+        if (!current.valeurCode().equals(normalizedExpected)
+                || !Objects.equals(current.description(), normalizedDescription)) {
+            throw new GeneralParameterStaleException(key);
+        }
+        GeneralParameter target = new GeneralParameter(key, source.newValue(), source.newDescription());
+        if (current.equals(target)) {
+            return current;
+        }
+        port.replace(target);
+        port.appendHistory(new GeneralParameterChange(UUID.randomUUID(), key, "RESTORE",
+                current.valeurCode(), target.valeurCode(), current.description(), target.description(),
+                normalizedActor, normalizedReason, clock.now(), targetHistoryId));
+        return target;
+    }
+
+    @Override
     public GeneralParameterPage<GeneralParameterChange> history(String code, int page, int size) {
         String key = required(code, "typeCode", 64);
         if (port.find(key).isEmpty()) {
@@ -90,8 +125,8 @@ public class GeneralParameterManagementService implements GeneralParameterManage
     @Override
     public GeneralParameterPage<GeneralParameterChange> globalHistory(String code, String actor, String operation, Instant from, Instant to, int page, int size) {
         String normalizedOperation = operation == null ? "" : operation.strip().toUpperCase(java.util.Locale.ROOT);
-        if (!normalizedOperation.isEmpty() && !normalizedOperation.equals("CREATE") && !normalizedOperation.equals("UPDATE")) {
-            throw new IllegalArgumentException("operation must be CREATE or UPDATE");
+        if (!normalizedOperation.isEmpty() && !normalizedOperation.equals("CREATE") && !normalizedOperation.equals("UPDATE") && !normalizedOperation.equals("RESTORE")) {
+            throw new IllegalArgumentException("operation must be CREATE, UPDATE or RESTORE");
         }
         if (from != null && to != null && from.isAfter(to)) {
             throw new IllegalArgumentException("from must not be after to");
@@ -111,6 +146,18 @@ public class GeneralParameterManagementService implements GeneralParameterManage
         if (raw == null || raw.isBlank()) return null;
         if (raw.strip().length() > limit) throw new IllegalArgumentException("description too long");
         return raw.strip();
+    }
+
+    public static final class GeneralParameterHistoryMissingException extends RuntimeException {
+        public GeneralParameterHistoryMissingException(UUID id) {
+            super("General parameter historical entry not found: " + id);
+        }
+    }
+
+    public static final class GeneralParameterStaleException extends RuntimeException {
+        public GeneralParameterStaleException(String key) {
+            super("General parameter has changed since it was loaded: " + key);
+        }
     }
 
     public static final class GeneralParameterMissingException extends RuntimeException {

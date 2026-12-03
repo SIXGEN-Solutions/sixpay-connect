@@ -7,7 +7,7 @@ export interface GeneralParameter {
 export interface GeneralParameterChange {
   readonly id: string;
   readonly typeCode: string;
-  readonly operation: 'CREATE' | 'UPDATE';
+  readonly operation: 'CREATE' | 'UPDATE' | 'RESTORE';
   readonly oldValue: string | null;
   readonly newValue: string;
   readonly oldDescription: string | null;
@@ -15,6 +15,7 @@ export interface GeneralParameterChange {
   readonly actor: string;
   readonly reason: string;
   readonly changedAt: string;
+  readonly restoredFromHistoryId: string | null;
 }
 
 export interface GeneralParameterPage<T> {
@@ -29,6 +30,13 @@ export interface GeneralParameterCreate {
   readonly typeCode: string;
   readonly valeurCode: string;
   readonly description: string | null;
+  readonly reason: string;
+}
+
+export interface GeneralParameterRestore {
+  readonly targetHistoryId: string;
+  readonly expectedCurrentValue: string;
+  readonly expectedCurrentDescription: string | null;
   readonly reason: string;
 }
 

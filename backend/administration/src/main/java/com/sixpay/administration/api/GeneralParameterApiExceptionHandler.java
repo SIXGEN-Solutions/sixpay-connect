@@ -2,6 +2,8 @@ package com.sixpay.administration.api;
 
 import com.sixpay.administration.application.service.GeneralParameterManagementService.GeneralParameterConflictException;
 import com.sixpay.administration.application.service.GeneralParameterManagementService.GeneralParameterMissingException;
+import com.sixpay.administration.application.service.GeneralParameterManagementService.GeneralParameterHistoryMissingException;
+import com.sixpay.administration.application.service.GeneralParameterManagementService.GeneralParameterStaleException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -13,6 +15,16 @@ public class GeneralParameterApiExceptionHandler {
     @ExceptionHandler(GeneralParameterMissingException.class)
     ProblemDetail missing(GeneralParameterMissingException ex) {
         return detail(HttpStatus.NOT_FOUND, "GENERAL_PARAMETER_NOT_FOUND", ex.getMessage());
+    }
+
+    @ExceptionHandler(GeneralParameterHistoryMissingException.class)
+    ProblemDetail historyMissing(GeneralParameterHistoryMissingException ex) {
+        return detail(HttpStatus.NOT_FOUND, "GENERAL_PARAMETER_HISTORY_NOT_FOUND", ex.getMessage());
+    }
+
+    @ExceptionHandler(GeneralParameterStaleException.class)
+    ProblemDetail stale(GeneralParameterStaleException ex) {
+        return detail(HttpStatus.CONFLICT, "GENERAL_PARAMETER_STALE", ex.getMessage());
     }
 
     @ExceptionHandler({GeneralParameterConflictException.class, DataIntegrityViolationException.class})
