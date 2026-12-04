@@ -32,48 +32,92 @@ public final class PartnerM2mActivationService implements PartnerM2mActivationUs
         String partner = required(rawPartner, 64), correlation = required(rawCorrelation, 150);
         if (!client.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")) throw new IllegalArgumentException("Invalid clientId");
         if (!partners.isActivePartner(partner)) throw new IllegalStateException("Partner not active");
-        var existing = identities.findAdministrative(client).orElseThrow(() -> new IllegalStateException("Machine missing"));
-        if (!partner.equals(existing.partnerIdentifier())) throw new IllegalStateException("Machine owned by different partner");
-        boolean created = operations.reserve(client, partner, correlation, actor);
+        var existing = identities.findAdministrative(client)
+                .orElseThrow(() -> new IllegalStateException("Machine missing"));
+        if (!partner.equals(existing.partnerIdentifier()))
+            throw new IllegalStateException("Machine owned by different partner");
+
+        // A unique client_id protects against a different correlation. A repeated
+        // correlation must never start a second remote mutation while one is in flight.
+        operations.reserve(client, partner, correlation, actor);
         var op = operations.load(client);
         if (!partner.equals(op.partnerIdentifier()) || !correlation.equals(op.correlationId()))
             throw new IllegalStateException("Concurrent or conflicting M2M activation");
         if ("COMPLETED".equals(op.status())) return confirmed(client, partner);
-        if (created || "STARTED".equals(op.status())) {
-            // Crash in STARTED may have occurred after provider PUT. Never blindly re-issue.
-            var before = keycloak.findExact(client).orElseThrow(() -> new IllegalStateException("Keycloak client missing"));
-            if (!created && !before.enabled()) {
-                operations.transition(client, correlation, "STARTED", "UNKNOWN");
-                throw new IllegalStateException("Activation requires operator reconciliation");
-            }
-            if (!created && before.enabled()) {
-                operations.transition(client, correlation, "STARTED", "REMOTE_CONFIRMED");
-            } else {
-                if (before.enabled() || existing.enabled()) throw new IllegalStateException("Identity not disabled");
-                try {
-                    var enabled = keycloak.enable(client);
-                    if (!enabled.enabled()) throw new IllegalStateException("Remote activation not confirmed");
-                } catch (RuntimeException exception) {
-                    operations.transition(client, correlation, "STARTED", "UNKNOWN");
-                    throw exception;
-                }
-                operations.transition(client, correlation, "STARTED", "REMOTE_CONFIRMED");
+
+        if ("STARTED".equals(op.status())) {
+            // The durable claim is committed before ANY provider mutation.
+            // A concurrent caller loses the compare-and-set and cannot call Keycloak.
+            operations.transition(client, correlation, "STARTED", "REMOTE_IN_FLIGHT");
+            try {
+                var currentLink = identities.findAdministrative(client)
+                        .orElseThrow(() -> new IllegalStateException("Machine missing"));
+                if (currentLink.enabled() || !partner.equals(currentLink.partnerIdentifier())
+                        || !partners.isActivePartner(partner))
+                    throw new IllegalStateException("Identity not eligible for activation");
+                var before = keycloak.findExact(client)
+                        .orElseThrow(() -> new IllegalStateException("Keycloak client missing"));
+                if (before.enabled()) throw new IllegalStateException("Keycloak client already enabled");
+                var enabled = keycloak.enable(client);
+                if (!enabled.enabled() || !client.equals(enabled.clientId()))
+                    throw new IllegalStateException("Remote activation not confirmed");
+                var verified = keycloak.findExact(client)
+                        .orElseThrow(() -> new IllegalStateException("Keycloak unavailable"));
+                if (!verified.enabled() || !client.equals(verified.clientId()))
+                    throw new IllegalStateException("Remote activation verification failed");
+                operations.transition(client, correlation, "REMOTE_IN_FLIGHT", "REMOTE_CONFIRMED");
+            } catch (RuntimeException failure) {
+                // The provider might have processed a request that timed out.
+                // This is NOT a retry; the next caller may only verify state.
+                operations.transition(client, correlation, "REMOTE_IN_FLIGHT", "UNKNOWN");
+                throw failure;
             }
         }
+
         op = operations.load(client);
         if ("UNKNOWN".equals(op.status())) {
-            // Unknown result: read only. A disabled remote identity requires operator action.
-            var remote = keycloak.findExact(client).orElseThrow(() -> new IllegalStateException("Keycloak unavailable"));
-            if (!remote.enabled()) throw new IllegalStateException("Unresolved remote activation state");
+            // Only authoritative reads; do not repeat Keycloak PUT after unknown outcome.
+            var remote = keycloak.findExact(client)
+                    .orElseThrow(() -> new IllegalStateException("Keycloak unavailable"));
+            if (!remote.enabled() || !client.equals(remote.clientId()))
+                throw new IllegalStateException("Unresolved Keycloak activation; operator review required");
             operations.transition(client, correlation, "UNKNOWN", "REMOTE_CONFIRMED");
         }
-        if (!partners.isActivePartner(partner)) throw new IllegalStateException("Partner no longer active");
-        var remote = keycloak.findExact(client).orElseThrow(() -> new IllegalStateException("Keycloak unavailable"));
-        if (!remote.enabled()) throw new IllegalStateException("Remote activation not confirmed");
-        identities.enable(client, partner, correlation);
-        var result = confirmed(client, partner);
-        operations.transition(client, correlation, "REMOTE_CONFIRMED", "COMPLETED");
-        return result;
+
+        op = operations.load(client);
+        if ("REMOTE_IN_FLIGHT".equals(op.status()) || "SECURITY_IN_FLIGHT".equals(op.status())) {
+            // Crash / concurrent request: never steal an in-flight claim.
+            // An operator must establish that the previous worker is stopped.
+            throw new IllegalStateException("Activation in progress or interrupted; operator review required");
+        }
+        if (!"REMOTE_CONFIRMED".equals(op.status()))
+            throw new IllegalStateException("Unexpected activation operation state");
+
+        // Acquire exclusive Security-phase ownership. A second request cannot
+        // perform an overlapping Security mutation or publish a false completion.
+        operations.transition(client, correlation, "REMOTE_CONFIRMED", "SECURITY_IN_FLIGHT");
+        try {
+            if (!partners.isActivePartner(partner))
+                throw new IllegalStateException("Partner no longer active");
+            var remote = keycloak.findExact(client)
+                    .orElseThrow(() -> new IllegalStateException("Keycloak unavailable"));
+            if (!remote.enabled() || !client.equals(remote.clientId()))
+                throw new IllegalStateException("Remote activation not confirmed");
+            var link = identities.findAdministrative(client)
+                    .orElseThrow(() -> new IllegalStateException("Association not found"));
+            if (!partner.equals(link.partnerIdentifier()))
+                throw new IllegalStateException("Machine owned by different partner");
+            // Security owns eligibility, row lock and audit in its transaction.
+            identities.enable(client, partner, correlation);
+            var result = confirmed(client, partner);
+            operations.transition(client, correlation, "SECURITY_IN_FLIGHT", "COMPLETED");
+            return result;
+        } catch (RuntimeException failure) {
+            // If Security committed just before an exception, a later read-only
+            // verification may reconcile. Do not claim COMPLETED here.
+            operations.transition(client, correlation, "SECURITY_IN_FLIGHT", "UNKNOWN");
+            throw failure;
+        }
     }
 
     private PartnerM2mActivationView confirmed(String client, String partner) {

@@ -52,7 +52,7 @@ class PartnerM2mActivationServiceTest {
         when(keycloak.findExact("machine-1")).thenReturn(Optional.of(new KeycloakM2mClientView("machine-1", false)));
         when(keycloak.enable("machine-1")).thenThrow(new IllegalStateException("timeout"));
         assertThrows(IllegalStateException.class, () -> service.activate("machine-1", "PARTNER-1", "corr-1"));
-        verify(operations).transition("machine-1", "corr-1", "STARTED", "UNKNOWN");
+        verify(operations).transition("machine-1", "corr-1", "REMOTE_IN_FLIGHT", "UNKNOWN");
         verify(identities, never()).enable(anyString(), anyString(), anyString());
     }
 }
