@@ -1,0 +1,34 @@
+# PROV-4A PROPOSAL ONLY. No API generation or deployment is authorized.
+openapi: 3.1.0
+info:
+  title: SIXPAY CONNECT - Partner M2M Lifecycle Administration API (design proposal)
+  version: 0.0.0
+  description: >-
+    Contract registration placeholder for PROV-4A architectural review.
+    No route, HTTP method, request body, response shape, scope, or state-changing
+    operation is approved by this proposal. Existing PROV-3C disabled-only
+    provisioning remains unchanged. Formal architecture/security approval
+    and a revised physical contract are required before implementation.
+  x-sixpay-contract:
+    registryIds: [partner-m2m-lifecycle-administration-api-v1]
+    capabilities: [PARTNER_M2M_LIFECYCLE_ADMINISTRATION]
+    domain: administration
+    businessOwner: administration
+    securityOwner: security
+    direction: INTERNAL_CLIENT_TO_SIXPAY
+    lifecycleStatus: ACTIVE_MVP
+    approvalStatus: PENDING_APPROVAL
+    generationPolicy: REFERENCE_ONLY
+    codeGenerationAllowed: false
+    dataClassification: RESTRICTED
+    readOnly: false
+    authorization:
+      model: ROLE_BASED
+      requiredRoles: [ADMIN]
+    limitations:
+      - NO_ENDPOINTS_APPROVED
+      - NO_ACTIVATION
+      - NO_PAYMENT_SCOPE_ASSIGNMENT
+      - NO_SECRET_DELIVERY
+      - NO_PRODUCTION_DEPLOYMENT
+paths: {}

@@ -107,6 +107,36 @@ classificationModel:
         - "The physical contract declares info.x-sixpay-contract.capabilities"
         - "Physical metadata exactly matches registry entries sharing the path"
 contracts:
+  # PROV-4A: proposal only; API and security decisions not yet approved.
+  - id: "partner-m2m-lifecycle-administration-api-v1"
+    path: "documentation/contracts/internal/partner-m2m-lifecycle-administration-api-v1.yaml"
+    domain: "administration"
+    businessOwner: "administration"
+    deliveryOwner: "administration"
+    securityOwner: "security"
+    capability: "PARTNER_M2M_LIFECYCLE_ADMINISTRATION"
+    direction: "INTERNAL_CLIENT_TO_SIXPAY"
+    systemOfRecord: "SIXPAY"
+    lifecycleStatus: "ACTIVE_MVP"
+    approvalStatus: "PENDING_APPROVAL"
+    generationPolicy: "REFERENCE_ONLY"
+    codeGenerationAllowed: false
+    security:
+      status: "PENDING_APPROVAL"
+      authentication: ["BEARER_AUTHORIZATION_TOKEN"]
+      requiredRoles: ["ADMIN"]
+      dataClassification: "RESTRICTED"
+    mvpUsage:
+      included: false
+      readOnly: false
+      purpose:
+        - "Propose a controlled lifecycle for existing M2M client and machine-to-Partner binding"
+      constraints:
+        - "PROPOSAL ONLY; no API operations or payloads are defined or approved"
+        - "No Keycloak or Security activation, Payment scopes, secret delivery or deployment"
+        - "No tables, migrations, permissions or feature flags in PROV-4A"
+
+
   # PROV-3C — ADMIN API approved by project owner for local implementation only; no production release.
   - id: "partner-m2m-provisioning-administration-api-v1"
     path: "documentation/contracts/internal/partner-m2m-provisioning-administration-api-v1.yaml"
