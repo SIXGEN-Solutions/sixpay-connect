@@ -60,6 +60,26 @@ cryptographique de propriété ; aucune erreur 5xx/timeout ne vaut succès ;
 aucun POST/PUT aveugle après issue fournisseur inconnue ; aucune création
 supplémentaire de lien machine/Partner en cas de retry.
 
+## 3 bis. Lecture du schéma conceptuel (proposition non approuvée)
+
+Les deux occurrences de `DISABLED` dans le schéma de discussion représentent
+**le même état**, observé avant une activation éventuelle ou après une
+opération de désactivation. Elles ne définissent pas deux statuts métier
+persistants distincts. Les transitions `DISABLED -> ACTIVE` et
+`ACTIVE -> DISABLED` restent **TO_DEFINE / NON APPROUVÉES**.
+
+La mention « accès révoqué » ne peut pas être déduite du seul état
+`enabled=false` dans Keycloak ni du seul état désactivé de l'association
+Security : des JWT déjà émis peuvent rester valides jusqu'à leur expiration,
+selon les contrôles effectivement appliqués par SIXPAY et sa frontière de
+déploiement. Une désactivation ne sera déclarée effective qu'après preuve du
+refus des accès concernés, y compris avec un jeton préexistant. Le mécanisme
+exact reste à approuver avant PROV-4B.
+
+Ce schéma reste volontairement simplifié : il ne modélise pas les issues
+partielles, inconnues ou en attente de réconciliation. Aucun nouveau statut,
+champ, endpoint ou mécanisme de révocation n'est créé par cette clarification.
+
 ## 4. Orchestration à concevoir avant PROV-4B
 
 1. Définir précisément les préconditions IAM/architecture et les autorités de

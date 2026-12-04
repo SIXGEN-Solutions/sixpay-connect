@@ -127,7 +127,7 @@ contracts:
       requiredRoles: ["ADMIN"]
       dataClassification: "RESTRICTED"
     mvpUsage:
-      included: false
+      included: true
       readOnly: false
       purpose:
         - "Propose a controlled lifecycle for existing M2M client and machine-to-Partner binding"
