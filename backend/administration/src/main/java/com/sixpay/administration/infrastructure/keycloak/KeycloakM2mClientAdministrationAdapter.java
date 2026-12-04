@@ -129,6 +129,39 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
         return view(result);
     }
 
+    @Override public KeycloakM2mClientView enable(String clientId) {
+        String id = validClientId(clientId);
+        if (id.equals(settings.adminClientId())) throw failure(KeycloakM2mAdminException.Category.FORBIDDEN);
+        String token = accessToken();
+        Map<String, Object> existing = lookup(id, token);
+        if (existing == null || !owned(existing)) throw failure(KeycloakM2mAdminException.Category.FORBIDDEN);
+        // No implicit inherited Payment scopes and no broad full-scope authority.
+        if (!Boolean.FALSE.equals(existing.get("fullScopeAllowed"))
+                || !List.of().equals(existing.get("defaultClientScopes"))
+                || !List.of().equals(existing.get("optionalClientScopes"))) {
+            throw failure(KeycloakM2mAdminException.Category.CONFLICT);
+        }
+        if (Boolean.TRUE.equals(existing.get("enabled"))) return view(existing);
+        Object uuid = existing.get("id");
+        if (!(uuid instanceof String str) || !str.matches("[a-zA-Z0-9-]{16,64}"))
+            throw failure(KeycloakM2mAdminException.Category.PROVIDER_FAILURE);
+        Map<String, Object> update = Map.of("id", uuid, "clientId", id, "enabled", true);
+        try {
+            http.put().uri(adminClientsPath() + "/" + str).headers(h -> h.setBearerAuth(token))
+                    .contentType(MediaType.APPLICATION_JSON).body(update).retrieve().toBodilessEntity();
+        } catch (RestClientResponseException ex) {
+            if (ex.getStatusCode().is5xxServerError() || ex.getStatusCode().value() == 429)
+                throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME);
+            throw classified(ex);
+        } catch (RestClientException ex) {
+            throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME);
+        }
+        var verified = lookup(id, token);
+        if (verified == null || !owned(verified) || !Boolean.TRUE.equals(verified.get("enabled")))
+            throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME);
+        return view(verified);
+    }
+
     private String accessToken() {
         try {
             @SuppressWarnings("unchecked")

@@ -1,0 +1,32 @@
+package com.sixpay.bootstrap.integration.partner;
+
+import com.sixpay.administration.application.port.input.PartnerM2mActivationUseCase;
+import com.sixpay.administration.application.port.output.KeycloakM2mClientAdministrationPort;
+import com.sixpay.administration.application.port.output.M2mActivationOperationPort;
+import com.sixpay.administration.application.port.output.PartnerProvisioningEligibilityPort;
+import com.sixpay.administration.application.service.PartnerM2mActivationService;
+import com.sixpay.administration.infrastructure.persistence.JdbcM2mActivationOperationAdapter;
+import com.sixpay.security.application.port.input.PartnerMachineIdentityManagementUseCase;
+import com.sixpay.security.application.port.output.PartnerEligibilityPort;
+import com.sixpay.security.authentication.CurrentUserProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/** Composition only. Business workflow belongs to Administration. */
+@Configuration(proxyBeanMethods = false)
+@ConditionalOnProperty(prefix = "sixpay.administration.keycloak", name = "enabled", havingValue = "true")
+public class PartnerM2mActivationWiringConfiguration {
+    @Bean
+    M2mActivationOperationPort m2mActivationOperationPort(JdbcTemplate jdbc) {
+        return new JdbcM2mActivationOperationAdapter(jdbc);
+    }
+    @Bean
+    PartnerM2mActivationUseCase partnerM2mActivationUseCase(KeycloakM2mClientAdministrationPort keycloak,
+            PartnerMachineIdentityManagementUseCase identities, PartnerEligibilityPort eligibility,
+            CurrentUserProvider users, M2mActivationOperationPort operations) {
+        PartnerProvisioningEligibilityPort partner = eligibility::isActivePartner;
+        return new PartnerM2mActivationService(keycloak, identities, partner, users, operations);
+    }
+}

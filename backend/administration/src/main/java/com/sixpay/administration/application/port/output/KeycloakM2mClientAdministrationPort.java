@@ -8,4 +8,5 @@ public interface KeycloakM2mClientAdministrationPort {
     Optional<KeycloakM2mClientView> findExact(String clientId);
     KeycloakM2mClientView createDisabled(String clientId);
     KeycloakM2mClientView disable(String clientId);
+    KeycloakM2mClientView enable(String clientId);
 }

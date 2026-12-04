@@ -38,6 +38,18 @@ public class PartnerMachineIdentityMutationService {
     }
 
     @Transactional
+    public PartnerMachineIdentityAdministrationView enable(String subject, String partner, String actor,
+            String correlationId) {
+        var existing = port.findForUpdate(subject).orElseThrow(PartnerMachineIdentityNotFoundException::new);
+        if (!partner.equals(existing.partnerIdentifier())) throw new PartnerMachineIdentityConflictException();
+        if (existing.enabled()) return existing;
+        var result = port.enable(subject);
+        audit.record(new SecurityAuditEvent(SecurityAuditEventType.M2M_LINK_ENABLED, actor, null, null,
+                "SIXPAY", null, Instant.now(), subject, partner, correlationId, "ENABLED"));
+        return result;
+    }
+
+    @Transactional
     public PartnerMachineIdentityAdministrationView disable(String subject, String actor,
             String correlationId) {
         var existing = port.findForUpdate(subject).orElseThrow(PartnerMachineIdentityNotFoundException::new);

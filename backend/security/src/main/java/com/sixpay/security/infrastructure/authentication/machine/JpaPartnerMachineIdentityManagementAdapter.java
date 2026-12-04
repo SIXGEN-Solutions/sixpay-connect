@@ -31,6 +31,15 @@ public final class JpaPartnerMachineIdentityManagementAdapter implements Partner
         }
         return view(entity);
     }
+    @Override public PartnerMachineIdentityAdministrationView enable(String subject) {
+        var entity = repository.findLockedByMachineSubject(subject)
+                .orElseThrow(() -> new IllegalStateException("Machine association disappeared during enable"));
+        if (!entity.enabled()) {
+            entity.enable(Instant.now());
+            repository.saveAndFlush(entity);
+        }
+        return view(entity);
+    }
     private static PartnerMachineIdentityAdministrationView view(PartnerMachineIdentityJpaEntity e) {
         return new PartnerMachineIdentityAdministrationView(e.id(), e.machineSubject(), e.partnerIdentifier(),
                 e.enabled(), e.createdAt(), e.updatedAt());

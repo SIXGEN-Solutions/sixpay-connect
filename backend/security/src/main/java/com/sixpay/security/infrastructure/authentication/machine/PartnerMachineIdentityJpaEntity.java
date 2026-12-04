@@ -65,6 +65,10 @@ public class PartnerMachineIdentityJpaEntity {
         return result;
     }
 
+    public void enable(Instant now) {
+        if (!enabled) { enabled = true; updatedAt = now; }
+    }
+
     public void disable(Instant now) {
         if (enabled) { enabled = false; updatedAt = now; }
     }

@@ -107,7 +107,7 @@ classificationModel:
         - "The physical contract declares info.x-sixpay-contract.capabilities"
         - "Physical metadata exactly matches registry entries sharing the path"
 contracts:
-  # PROV-4A: proposal only; API and security decisions not yet approved.
+  # PROV-4B: approved for local implementation; NOT production release.
   - id: "partner-m2m-lifecycle-administration-api-v1"
     path: "documentation/contracts/internal/partner-m2m-lifecycle-administration-api-v1.yaml"
     domain: "administration"
@@ -118,11 +118,11 @@ contracts:
     direction: "INTERNAL_CLIENT_TO_SIXPAY"
     systemOfRecord: "SIXPAY"
     lifecycleStatus: "ACTIVE_MVP"
-    approvalStatus: "PENDING_APPROVAL"
-    generationPolicy: "REFERENCE_ONLY"
-    codeGenerationAllowed: false
+    approvalStatus: "APPROVED"
+    generationPolicy: "ACTIVE"
+    codeGenerationAllowed: true
     security:
-      status: "PENDING_APPROVAL"
+      status: "APPROVED_FOR_LOCAL_IMPLEMENTATION"
       authentication: ["BEARER_AUTHORIZATION_TOKEN"]
       requiredRoles: ["ADMIN"]
       dataClassification: "RESTRICTED"
@@ -132,9 +132,9 @@ contracts:
       purpose:
         - "Propose a controlled lifecycle for existing M2M client and machine-to-Partner binding"
       constraints:
-        - "PROPOSAL ONLY; no API operations or payloads are defined or approved"
-        - "No Keycloak or Security activation, Payment scopes, secret delivery or deployment"
-        - "No tables, migrations, permissions or feature flags in PROV-4A"
+        - "Local ADMIN activation only; no production exposure without IAM, mTLS and end-to-end signoff"
+        - "Activation may enable an existing owned Keycloak client and Security association; no Payment scopes, secret delivery or deployment"
+        - "PROV-4B adds audited Security activation and durable Administration operation state"
 
 
   # PROV-3C — ADMIN API approved by project owner for local implementation only; no production release.

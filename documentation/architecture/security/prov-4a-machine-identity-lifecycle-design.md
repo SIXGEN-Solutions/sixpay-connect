@@ -124,6 +124,55 @@ secret lifecycle ; certificats mTLS ; scope Payment ; processus de déploiement.
 **Sortie de PROV-4A :** spécification et contrat **soumis pour décision**, pas
 API générée, ni activation, ni modification de sécurité ou d'infrastructure.
 
+## 6 bis. PROV-4B — Dossier de décision pour activation contrôlée (NON APPROUVÉ)
+
+> **Proposition seulement.** Cette section n'approuve ni activation, ni
+> nouvelle permission, ni endpoint, ni migration, ni génération de code.
+> L'entrée `partner-m2m-lifecycle-administration-api-v1` demeure
+> `PENDING_APPROVAL` / `REFERENCE_ONLY` / `codeGenerationAllowed: false`.
+
+### Frontières et capacités existantes
+
+- **Administration** détient le cas d'usage de provisionnement M2M et le port
+  sortant Keycloak, aujourd'hui limités aux créations désactivées, lectures et
+  désactivations. Ne pas réutiliser `createDisabled` pour activer.
+- **Security** détient le lien `machineSubject` (`azp`) / `partnerIdentifier`,
+  ses mutations transactionnelles et son audit. Le port public ne propose pas
+  encore de méthode `enable`.
+- **Partner** détient le statut du partenaire, consulté via les surfaces
+  publiques d'éligibilité existantes.
+- **Bootstrap** assemble uniquement les dépendances entre modules.
+- **Payment** conserve les contrôles M2M de scopes, de liaison au partenaire et
+  de politique de transport ; aucun droit Payment n'est conféré par ce document.
+
+### Décisions bloquantes (à documenter et approuver avant du code)
+
+| ID | Décision nécessaire | Risque ou preuve attendue | Autorité |
+|---|---|---|---|
+| P4B-01 | Définition de l'état « effectivement actif » et politique de rejet des JWT déjà émis | Client Keycloak actif ≠ autorisation Payment ; preuve de refus après révocation | Security/IAM + Architecture |
+| P4B-02 | Ordre Keycloak / Security, états intermédiaires, compensation et récupération des `UNKNOWN_OUTCOME` | Ne jamais déclarer le succès sans deux lectures autoritatives ; jamais de retry aveugle | Architecture + Exploitation |
+| P4B-03 | Besoin d'un journal d'orchestration durable, de verrouillage, d'idempotence et éventuelle migration | Concurrence, panne entre systèmes, reprise après redémarrage | Architecture + DBA + Security |
+| P4B-04 | Périmètre exact des privilèges `manage-clients`, isolation du realm et preuve d'ownership | Le marqueur applicatif seul ne protège pas un realm compromis | Security/IAM |
+| P4B-05 | Scopes hérités et par défaut, audience, mappers, identité `azp`, et mTLS gateway | Aucune permission Payment accidentelle | Security/IAM + Exploitation |
+| P4B-06 | Modèle d'autorisation humaine et audit de chaque décision positive/négative | ADMIN ne suffit pas nécessairement à couvrir la séparation des tâches | Product + Security/IAM |
+| P4B-07 | API exacte, requête, réponse, statuts HTTP, idempotence et erreurs | Le contrat physique a actuellement `paths: {}` | Contract owner + Architecture |
+| P4B-08 | Politique de secret, stockage externe, création initiale, rotation et révocation | Les secrets ne doivent jamais figurer dans une réponse ou un journal | Security/IAM + Exploitation |
+
+### Conditions proposées de disponibilité à l'implémentation
+
+1. Décisions P4B-01 à P4B-08 signées par leurs responsables, sans présumer leur issue.
+2. Contrat physique détaillé et registre alignés, avec approbation explicite ;
+   seule cette décision peut faire évoluer `codeGenerationAllowed`.
+3. Scénarios déterministes approuvés : refus non-ADMIN, partenaire inactif,
+   ownership incorrect, client distant absent ou actif, scopes hérités,
+   timeout/5xx après mutation, double commande, concurrence, panne de base,
+   audit impossible, et lecture autoritative incohérente.
+4. Validation d'intégration prévue avec Keycloak réel jetable et PostgreSQL ;
+   couverture de révocation des JWT préexistants et de la frontière mTLS.
+5. Aucun déploiement production sans autorisation distincte et preuves IAM/Ops.
+
+**Statut de ce dossier : TO_DEFINE / PENDING_APPROVAL.**
+
 ## 7. Validation à exécuter par le propriétaire du dépôt
 
 Depuis la racine du projet :

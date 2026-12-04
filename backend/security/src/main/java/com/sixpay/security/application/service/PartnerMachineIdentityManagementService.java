@@ -83,6 +83,19 @@ public class PartnerMachineIdentityManagementService implements PartnerMachineId
         }
     }
 
+    @Override
+    public PartnerMachineIdentityAdministrationView enable(String rawSubject, String rawPartner,
+            String rawCorrelationId) {
+        String actor = adminActor();
+        String subject = require(rawSubject, "machineSubject", 255);
+        String partner = require(rawPartner, "partnerIdentifier", 64);
+        String correlation = require(rawCorrelationId, "correlationId", 150);
+        if (!eligibility.isActivePartner(partner)) throw new PartnerMachineIdentityPartnerNotActiveException();
+        var existing = port.find(subject).orElseThrow(PartnerMachineIdentityNotFoundException::new);
+        if (!partner.equals(existing.partnerIdentifier())) throw new PartnerMachineIdentityConflictException();
+        return mutations.enable(subject, partner, actor, correlation);
+    }
+
     private String adminActor() {
         var user = users.requireCurrentUser();
         if (!user.hasAuthority("ROLE_ADMIN")) throw new AccessDeniedException("ADMIN role required");

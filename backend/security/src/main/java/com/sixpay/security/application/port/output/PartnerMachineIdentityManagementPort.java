@@ -8,4 +8,5 @@ public interface PartnerMachineIdentityManagementPort {
     Optional<PartnerMachineIdentityAdministrationView> findForUpdate(String machineSubject);
     PartnerMachineIdentityAdministrationView insertDisabled(String machineSubject, String partnerIdentifier);
     PartnerMachineIdentityAdministrationView disable(String machineSubject);
+    PartnerMachineIdentityAdministrationView enable(String machineSubject);
 }

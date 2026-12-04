@@ -1,14 +1,12 @@
-# PROV-4A PROPOSAL ONLY. No API generation or deployment is authorized.
+# PROV-4B: approved for LOCAL implementation only, never production deployment.
 openapi: 3.1.0
 info:
-  title: SIXPAY CONNECT - Partner M2M Lifecycle Administration API (design proposal)
-  version: 0.0.0
+  title: SIXPAY CONNECT - Partner M2M Activation Administration API
+  version: 1.0.0
   description: >-
-    Contract registration placeholder for PROV-4A architectural review.
-    No route, HTTP method, request body, response shape, scope, or state-changing
-    operation is approved by this proposal. Existing PROV-3C disabled-only
-    provisioning remains unchanged. Formal architecture/security approval
-    and a revised physical contract are required before implementation.
+    ADMIN-only activation of already-provisioned disabled M2M client and Security
+    association. Requires durable operation, no automatic Payment scope or secret.
+    Operational IAM, mTLS, scope isolation and production signoff remain pending.
   x-sixpay-contract:
     registryIds: [partner-m2m-lifecycle-administration-api-v1]
     capabilities: [PARTNER_M2M_LIFECYCLE_ADMINISTRATION]
@@ -17,18 +15,64 @@ info:
     securityOwner: security
     direction: INTERNAL_CLIENT_TO_SIXPAY
     lifecycleStatus: ACTIVE_MVP
-    approvalStatus: PENDING_APPROVAL
-    generationPolicy: REFERENCE_ONLY
-    codeGenerationAllowed: false
+    approvalStatus: APPROVED
+    generationPolicy: ACTIVE
+    codeGenerationAllowed: true
     dataClassification: RESTRICTED
     readOnly: false
     authorization:
       model: ROLE_BASED
       requiredRoles: [ADMIN]
     limitations:
-      - NO_ENDPOINTS_APPROVED
-      - NO_ACTIVATION
+      - LOCAL_IMPLEMENTATION_ONLY
       - NO_PAYMENT_SCOPE_ASSIGNMENT
       - NO_SECRET_DELIVERY
       - NO_PRODUCTION_DEPLOYMENT
-paths: {}
+security:
+  - bearerAuth: []
+paths:
+  /internal/api/v1/administration/m2m-lifecycle/activations:
+    post:
+      operationId: activatePartnerM2mIdentity
+      summary: Activate a previously provisioned and disabled partner M2M identity
+      description: >-
+        Replays with the same correlationId may reconcile persisted outcomes.
+        An uncertain outcome never constitutes success; access remains fail closed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ActivationRequest'}
+      responses:
+        '200':
+          description: Both resources and active Partner verified
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ActivationResult'}
+        '400': {description: Invalid input}
+        '401': {description: Authentication required}
+        '403': {description: Human ADMIN role required}
+        '409': {description: Conflicting identity or concurrent operation}
+        '502': {description: Provider authorization or configuration failure}
+        '503': {description: Outcome unconfirmed, reconciliation required}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  schemas:
+    ActivationRequest:
+      type: object
+      additionalProperties: false
+      required: [clientId, partnerIdentifier, correlationId]
+      properties:
+        clientId: {type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'}
+        partnerIdentifier: {type: string, minLength: 1, maxLength: 64}
+        correlationId: {type: string, minLength: 1, maxLength: 150}
+    ActivationResult:
+      type: object
+      additionalProperties: false
+      required: [clientId, partnerIdentifier, keycloakEnabled, machineAssociationEnabled]
+      properties:
+        clientId: {type: string}
+        partnerIdentifier: {type: string}
+        keycloakEnabled: {type: boolean, const: true}
+        machineAssociationEnabled: {type: boolean, const: true}
