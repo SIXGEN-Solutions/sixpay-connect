@@ -107,6 +107,36 @@ classificationModel:
         - "The physical contract declares info.x-sixpay-contract.capabilities"
         - "Physical metadata exactly matches registry entries sharing the path"
 contracts:
+  # PROV-3C — ADMIN API approved by project owner for local implementation only; no production release.
+  - id: "partner-m2m-provisioning-administration-api-v1"
+    path: "documentation/contracts/internal/partner-m2m-provisioning-administration-api-v1.yaml"
+    domain: "administration"
+    businessOwner: "administration"
+    deliveryOwner: "administration"
+    securityOwner: "security"
+    capability: "PARTNER_M2M_PROVISIONING_ADMINISTRATION"
+    direction: "INTERNAL_CLIENT_TO_SIXPAY"
+    systemOfRecord: "SIXPAY"
+    lifecycleStatus: "ACTIVE_MVP"
+    approvalStatus: "APPROVED"
+    generationPolicy: "ACTIVE"
+    codeGenerationAllowed: true
+    security:
+      status: "APPROVED_FOR_LOCAL_IMPLEMENTATION"
+      authentication: ["BEARER_AUTHORIZATION_TOKEN"]
+      requiredRoles: ["ADMIN"]
+      dataClassification: "RESTRICTED"
+    mvpUsage:
+      included: true
+      readOnly: false
+      purpose:
+        - "Provision a Keycloak M2M client disabled and Security machine association disabled"
+        - "Return a safe confirmed disabled state for trusted ADMIN callers"
+      constraints:
+        - "No client activation, Payment scopes or secrets in API requests or responses"
+        - "No new database schema, provider credential lifecycle or frontend in PROV-3C"
+        - "Existing PROV-3A orchestration remains the only implementation of business workflow"
+
   # PROV-2B — outbound Keycloak M2M administration; approved for local implementation.
   # Production privileges, secret vault, realm isolation and deployment require separate validation.
   - id: "keycloak-m2m-client-administration-integration-v1"
