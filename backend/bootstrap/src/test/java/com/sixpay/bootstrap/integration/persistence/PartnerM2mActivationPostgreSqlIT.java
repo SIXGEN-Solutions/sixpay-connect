@@ -8,6 +8,7 @@ import com.sixpay.administration.application.model.KeycloakM2mClientView;
 import com.sixpay.administration.infrastructure.keycloak.KeycloakM2mAdminException;
 import com.sixpay.security.application.port.input.PartnerMachineIdentityManagementUseCase;
 import com.sixpay.security.application.port.input.PartnerMachineIdentityQueryUseCase;
+import com.sixpay.security.application.port.input.PartnerM2mActivationAuditEvidenceQuery;
 import com.sixpay.security.application.port.output.PartnerEligibilityPort;
 import com.sixpay.security.authentication.AuthenticatedUser;
 import com.sixpay.security.authentication.CurrentUserProvider;
@@ -85,6 +86,7 @@ class PartnerM2mActivationPostgreSqlIT {
     @Autowired PartnerM2mActivationUseCase activation;
     @Autowired PartnerMachineIdentityManagementUseCase identities;
     @Autowired PartnerMachineIdentityQueryUseCase query;
+    @Autowired PartnerM2mActivationAuditEvidenceQuery auditEvidence;
     @MockitoBean CurrentUserProvider users;
     @MockitoBean PartnerEligibilityPort eligibility;
     @MockitoBean KeycloakM2mClientAdministrationPort keycloak;
@@ -102,7 +104,7 @@ class PartnerM2mActivationPostgreSqlIT {
     }
 
     @Test void flywayMigrationsAndStatusConstraintExist() {
-        for (String version : new String[]{"702", "803", "804"}) {
+        for (String version : new String[]{"702", "803", "804", "805"}) {
             assertThat(jdbc.queryForObject("select count(*) from sixpay.flyway_schema_history "
                     + "where version=? and success=true", Integer.class, version)).isEqualTo(1);
         }
@@ -162,6 +164,30 @@ class PartnerM2mActivationPostgreSqlIT {
         // This proves enabled-only resolution, NOT an end-to-end HTTP/JWT rejection.
         assertThat(query.findByMachineSubject(subject)).isEmpty();
         assertThat(auditCount(subject, "M2M_LINK_DISABLED")).isEqualTo(1);
+    }
+
+    @Test void recoveryClaimIsPersistedAndOneTimeOnPostgres() {
+        String client = unique(), corr = unique();
+        assertThat(operations.reserve(client, "IT_PARTNER", corr, "it-admin")).isTrue();
+        operations.transition(client, corr, "STARTED", "REMOTE_IN_FLIGHT");
+        assertThat(operations.claimRecovery(client, "IT_PARTNER", corr,
+                "REMOTE_IN_FLIGHT", "recovery-admin")).isTrue();
+        assertThat(operations.claimRecovery(client, "IT_PARTNER", corr,
+                "REMOTE_IN_FLIGHT", "second-admin")).isFalse();
+        assertThat(operations.load(client).status()).isEqualTo("RECOVERY_IN_FLIGHT");
+        assertThat(jdbc.queryForObject("select recovery_actor_subject "
+                + "from sixpay.administration_m2m_activation_operations where client_id=?",
+                String.class, client)).isEqualTo("recovery-admin");
+    }
+
+    @Test void committedSecurityAuditIsBoundToCorrelationAndInvalidatedByDisable() {
+        String client = unique(), corr = unique();
+        identities.createDisabled(client, "IT_PARTNER", unique());
+        identities.enable(client, "IT_PARTNER", corr);
+        assertThat(auditEvidence.hasCommittedEnable(client, "IT_PARTNER", corr, "it-admin")).isTrue();
+        assertThat(auditEvidence.hasCommittedEnable(client, "IT_PARTNER", "wrong", "it-admin")).isFalse();
+        identities.disable(client, unique());
+        assertThat(auditEvidence.hasCommittedEnable(client, "IT_PARTNER", corr, "it-admin")).isFalse();
     }
 
     @Test void unknownProviderOutcomeIsDurableAndDoesNotEnableSecurity() {

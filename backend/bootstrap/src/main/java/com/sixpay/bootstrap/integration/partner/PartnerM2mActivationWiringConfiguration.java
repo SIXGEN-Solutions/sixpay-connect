@@ -2,6 +2,9 @@ package com.sixpay.bootstrap.integration.partner;
 
 import com.sixpay.administration.application.port.input.PartnerM2mActivationUseCase;
 import com.sixpay.administration.application.port.input.PartnerM2mRecoveryAssessmentUseCase;
+import com.sixpay.administration.application.port.input.PartnerM2mRecoveryCompletionUseCase;
+import com.sixpay.administration.application.service.PartnerM2mRecoveryCompletionService;
+import com.sixpay.security.application.port.input.PartnerM2mActivationAuditEvidenceQuery;
 import com.sixpay.administration.application.port.output.KeycloakM2mClientAdministrationPort;
 import com.sixpay.administration.application.port.output.M2mActivationOperationPort;
 import com.sixpay.administration.application.port.output.PartnerProvisioningEligibilityPort;
@@ -31,6 +34,17 @@ public class PartnerM2mActivationWiringConfiguration {
             CurrentUserProvider users, M2mActivationOperationPort operations) {
         PartnerProvisioningEligibilityPort partner = eligibility::isActivePartner;
         return new PartnerM2mRecoveryAssessmentService(keycloak, identities, partner, users, operations);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "sixpay.administration.m2m-recovery", name = "maintenance-enabled", havingValue = "true")
+    PartnerM2mRecoveryCompletionUseCase partnerM2mRecoveryCompletionUseCase(
+            KeycloakM2mClientAdministrationPort keycloak,
+            PartnerMachineIdentityManagementUseCase identities, PartnerEligibilityPort eligibility,
+            CurrentUserProvider users, M2mActivationOperationPort operations,
+            PartnerM2mActivationAuditEvidenceQuery audits) {
+        return new PartnerM2mRecoveryCompletionService(keycloak, identities,
+                eligibility::isActivePartner, users, operations, audits);
     }
 
     @Bean

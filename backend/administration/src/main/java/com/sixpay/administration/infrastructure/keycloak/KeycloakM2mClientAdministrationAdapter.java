@@ -37,6 +37,19 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
         return Optional.ofNullable(found).map(this::view);
     }
 
+    @Override public boolean isOwnedEnabledAndScopeRestricted(String clientId) {
+        String id = validClientId(clientId);
+        if (id.equals(settings.adminClientId())) return false;
+        Map<String, Object> existing = lookup(id, accessToken());
+        return existing != null && owned(existing)
+                && Boolean.TRUE.equals(existing.get("enabled"))
+                && Boolean.FALSE.equals(existing.get("fullScopeAllowed"))
+                && existing.get("defaultClientScopes") instanceof List<?> defaults && defaults.isEmpty()
+                && existing.get("optionalClientScopes") instanceof List<?> optional && optional.isEmpty()
+                && Boolean.TRUE.equals(existing.get("serviceAccountsEnabled"))
+                && Boolean.FALSE.equals(existing.get("publicClient"));
+    }
+
     @Override public KeycloakM2mClientView createDisabled(String clientId) {
         String id = validClientId(clientId);
         if (id.equals(settings.adminClientId())) throw failure(KeycloakM2mAdminException.Category.FORBIDDEN);

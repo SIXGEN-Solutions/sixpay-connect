@@ -8,6 +8,9 @@ import com.sixpay.security.application.port.input.SecurityUserAdministrationUseC
 import com.sixpay.security.application.port.output.LdapSecurityUserProvisioningPort;
 import com.sixpay.security.application.port.output.PasswordHistoryPort;
 import com.sixpay.security.application.port.output.SecurityAuditPort;
+import com.sixpay.security.application.port.input.PartnerM2mActivationAuditEvidenceQuery;
+import com.sixpay.security.infrastructure.administration.JdbcPartnerM2mActivationAuditEvidenceAdapter;
+import org.springframework.jdbc.core.JdbcTemplate;
 import com.sixpay.security.application.port.output.SecurityUserAdministrationPort;
 import com.sixpay.security.application.service.LdapAdministratorBootstrapService;
 import com.sixpay.security.application.service.ProvisionLdapSecurityUserService;
@@ -62,6 +65,11 @@ public class SecurityAdministrationConfiguration {
     @Bean @ConditionalOnMissingBean(SecurityAuditPort.class)
     SecurityAuditPort securityAuditPort(SecurityAuditSpringDataRepository repository) {
         return new JpaSecurityAuditAdapter(repository);
+    }
+
+    @Bean @ConditionalOnMissingBean(PartnerM2mActivationAuditEvidenceQuery.class)
+    PartnerM2mActivationAuditEvidenceQuery partnerM2mActivationAuditEvidenceQuery(JdbcTemplate jdbc) {
+        return new JdbcPartnerM2mActivationAuditEvidenceAdapter(jdbc);
     }
 
     @Bean @ConditionalOnMissingBean(PasswordPolicy.class)

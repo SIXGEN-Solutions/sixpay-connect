@@ -31,6 +31,19 @@ public final class JdbcM2mActivationOperationAdapter implements M2mActivationOpe
     }
 
     @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean claimRecovery(String client, String partner, String correlation, String expected, String actor) {
+        if (!java.util.Set.of("UNKNOWN", "REMOTE_IN_FLIGHT", "SECURITY_IN_FLIGHT").contains(expected)) {
+            throw new IllegalArgumentException("Recovery status not approved");
+        }
+        return jdbc.update("""
+            UPDATE administration_m2m_activation_operations
+            SET status = 'RECOVERY_IN_FLIGHT', updated_at = now(),
+                recovery_actor_subject = ?, recovery_started_at = now()
+            WHERE client_id = ? AND partner_identifier = ? AND correlation_id = ? AND status = ?
+            """, actor, client, partner, correlation, expected) == 1;
+    }
+
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void transition(String client, String correlation, String expected, String next) {
         int updated = jdbc.update("""
             UPDATE administration_m2m_activation_operations

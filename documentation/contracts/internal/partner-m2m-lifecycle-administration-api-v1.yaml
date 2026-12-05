@@ -31,13 +31,38 @@ info:
 security:
   - bearerAuth: []
 paths:
+  /internal/api/v1/administration/m2m-lifecycle/activations/reconciliations:
+    post:
+      operationId: reconcilePartnerM2mActivationUnderMaintenance
+      summary: Operator-confirmed completion of an already-committed M2M activation
+      description: >-
+        LOCAL ONLY. Requires isolated maintenance runtime and independently verified
+        quiescence of all prior workers. Acquires an exclusive durable claim; checks
+        Keycloak, enabled Security link and matching committed audit. Never enables
+        resources. Unknown or divergent states remain blocked, with no automatic retry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RecoveryCompletionRequest'}
+      responses:
+        '200':
+          description: Previously committed activation proven and operation completed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ActivationResult'}
+        '400': {description: Invalid request or unsupported original status}
+        '401': {description: Authentication required}
+        '403': {description: Human ADMIN role required}
+        '503': {description: Recovery unavailable, conflicting or evidence unconfirmed}
   /internal/api/v1/administration/m2m-lifecycle/activations:
     post:
       operationId: activatePartnerM2mIdentity
       summary: Activate a previously provisioned and disabled partner M2M identity
       description: >-
-        Replays with the same correlationId may reconcile persisted outcomes.
-        An uncertain outcome never constitutes success; access remains fail closed.
+        Replays with the same correlationId may verify an already COMPLETED operation.
+        UNKNOWN and interrupted operations require a separate operator procedure;
+        an uncertain outcome never constitutes success.
       requestBody:
         required: true
         content:
@@ -59,6 +84,16 @@ components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
   schemas:
+    RecoveryCompletionRequest:
+      type: object
+      additionalProperties: false
+      required: [clientId, partnerIdentifier, correlationId, expectedStatus, priorWorkersStopped]
+      properties:
+        clientId: {type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'}
+        partnerIdentifier: {type: string, minLength: 1, maxLength: 64}
+        correlationId: {type: string, minLength: 1, maxLength: 150}
+        expectedStatus: {type: string, enum: [UNKNOWN, REMOTE_IN_FLIGHT, SECURITY_IN_FLIGHT]}
+        priorWorkersStopped: {type: boolean, const: true}
     ActivationRequest:
       type: object
       additionalProperties: false

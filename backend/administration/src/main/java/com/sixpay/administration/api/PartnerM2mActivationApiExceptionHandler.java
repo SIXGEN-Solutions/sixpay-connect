@@ -9,7 +9,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(assignableTypes = PartnerM2mActivationController.class)
+@RestControllerAdvice(assignableTypes = {PartnerM2mActivationController.class,
+        PartnerM2mRecoveryCompletionController.class})
 public class PartnerM2mActivationApiExceptionHandler {
     @ExceptionHandler({MethodArgumentNotValidException.class, ConstraintViolationException.class,
             IllegalArgumentException.class})

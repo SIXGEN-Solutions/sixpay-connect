@@ -4,6 +4,27 @@ canonical: true
 purpose: feature-flag-classification-and-ownership
 runtimeConsumed: false
 flags:
+  - id: SIXPAY_ADMINISTRATION_M2M_RECOVERY_MAINTENANCE_ENABLED
+    key: "sixpay.administration.m2m-recovery.maintenance-enabled"
+    owner: ADMINISTRATION
+    category: AUTHENTICATION_OR_SECURITY
+    lifecycleStatus: ACTIVE
+    changePolicy: REVIEW_REQUIRED
+    runtimeSourceOfTruth: IMPLEMENTATION_CONFIGURATION
+    sources:
+      - "backend/bootstrap/src/main/resources/application-m2m-recovery-maintenance.yml"
+      - "backend/bootstrap/src/main/java/com/sixpay/bootstrap/integration/partner/PartnerM2mActivationWiringConfiguration.java"
+      - "backend/administration/src/main/java/com/sixpay/administration/api/PartnerM2mRecoveryCompletionController.java"
+      - "backend/administration/src/main/java/com/sixpay/administration/api/PartnerM2mActivationController.java"
+    observedProfiles:
+      - "m2m-recovery-maintenance"
+    observedValues:
+      - "false"
+    environmentVariables:
+      - "SIXPAY_M2M_RECOVERY_MAINTENANCE_ENABLED"
+    detection:
+      - "CONDITIONAL_ON_PROPERTY"
+      - "YAML_TOGGLE"
   - id: AUTHENTICATION_LOCAL_ENABLED
     key: "authentication.local.enabled"
     owner: FRONTEND_AUTH_RUNTIME
