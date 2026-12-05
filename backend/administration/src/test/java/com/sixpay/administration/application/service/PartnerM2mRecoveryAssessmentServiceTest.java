@@ -95,6 +95,23 @@ class PartnerM2mRecoveryAssessmentServiceTest {
         assertNeverMutates();
     }
 
+    @Test void mismatchedKeycloakIdentityFailsClosedInsteadOfBeingReportedUnavailable() {
+        when(keycloak.findExact(CLIENT)).thenReturn(Optional.of(
+                new KeycloakM2mClientView("other-machine", true)));
+        var exception = assertThrows(IllegalStateException.class,
+                () -> service.assess(CLIENT, PARTNER, CORRELATION));
+        assertEquals("Keycloak identity mismatch", exception.getMessage());
+        assertNeverMutates();
+    }
+
+    @Test void nullKeycloakResultIsNeverTreatedAsPositiveVerification() {
+        when(keycloak.findExact(CLIENT)).thenReturn(null);
+        var result = service.assess(CLIENT, PARTNER, CORRELATION);
+        assertEquals(Disposition.KEYCLOAK_UNAVAILABLE, result.disposition());
+        assertEquals(ResourceState.UNAVAILABLE, result.keycloakState());
+        assertNeverMutates();
+    }
+
     @Test void missingRemoteProducesNoFalsePositive() {
         when(keycloak.findExact(CLIENT)).thenReturn(Optional.empty());
         var result = service.assess(CLIENT, PARTNER, CORRELATION);

@@ -69,21 +69,24 @@ public final class PartnerM2mRecoveryAssessmentService implements PartnerM2mReco
                     security, Disposition.PARTNER_INACTIVE);
         }
 
-        ResourceState remote;
+        // Catch only provider lookup failures. An identity mismatch returned by
+        // the provider is an integrity violation, not a provider outage.
+        final java.util.Optional<com.sixpay.administration.application.model.KeycloakM2mClientView> found;
         try {
-            var found = keycloak.findExact(client);
-            if (found.isEmpty()) {
-                remote = ResourceState.MISSING;
-            } else if (!client.equals(found.orElseThrow().clientId())) {
-                throw new IllegalStateException("Keycloak identity mismatch");
-            } else {
-                remote = found.orElseThrow().enabled() ? ResourceState.ENABLED : ResourceState.DISABLED;
-            }
+            found = java.util.Objects.requireNonNull(keycloak.findExact(client),
+                    "Keycloak lookup returned null");
         } catch (RuntimeException failure) {
-            // Includes provider timeouts, bad/malformed identity and lookup errors.
-            // Provider failures never become a positive verification result.
             return new Assessment(operation.status(), ResourceState.UNAVAILABLE,
                     security, Disposition.KEYCLOAK_UNAVAILABLE);
+        }
+        ResourceState remote;
+        if (found.isEmpty()) {
+            remote = ResourceState.MISSING;
+        } else if (!client.equals(found.orElseThrow().clientId())) {
+            // Fail closed: do not silently reinterpret a wrong identity as a timeout.
+            throw new IllegalStateException("Keycloak identity mismatch");
+        } else {
+            remote = found.orElseThrow().enabled() ? ResourceState.ENABLED : ResourceState.DISABLED;
         }
 
         Disposition disposition;
