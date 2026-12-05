@@ -4,6 +4,21 @@ canonical: true
 purpose: feature-flag-classification-and-ownership
 runtimeConsumed: false
 flags:
+  - id: SIXPAY_ADMINISTRATION_M2M_ROTATION_ENABLED
+    key: "sixpay.administration.m2m-rotation.enabled"
+    owner: ADMINISTRATION
+    category: AUTHENTICATION_OR_SECURITY
+    lifecycleStatus: ACTIVE
+    changePolicy: REVIEW_REQUIRED
+    runtimeSourceOfTruth: IMPLEMENTATION_CONFIGURATION
+    sources:
+      - "backend/bootstrap/src/main/java/com/sixpay/bootstrap/integration/partner/PartnerM2mActivationWiringConfiguration.java"
+      - "backend/administration/src/main/java/com/sixpay/administration/api/PartnerM2mSecretRotationController.java"
+      - "backend/administration/src/main/java/com/sixpay/administration/infrastructure/keycloak/KeycloakM2mAdminConfiguration.java"
+    observedProfiles: []
+    observedValues: ["false"]
+    environmentVariables: []
+    detection: ["CONDITIONAL_ON_PROPERTY"]
   - id: SIXPAY_ADMINISTRATION_M2M_RECOVERY_MAINTENANCE_ENABLED
     key: "sixpay.administration.m2m-recovery.maintenance-enabled"
     owner: ADMINISTRATION

@@ -26,4 +26,17 @@ public class KeycloakM2mAdminConfiguration {
         return new KeycloakM2mClientAdministrationAdapter(
                 new KeycloakM2mAdminSettings(uri, realm, clientId, secret));
     }
+    @Bean
+    @ConditionalOnProperty(prefix = "sixpay.administration.m2m-rotation", name = "enabled", havingValue = "true")
+    com.sixpay.administration.application.port.output.KeycloakM2mSecretRotationPort
+            keycloakM2mSecretRotationPort(
+                    @Value("${sixpay.administration.keycloak.base-url:}") String baseUrl,
+                    @Value("${sixpay.administration.keycloak.realm:}") String realm,
+                    @Value("${sixpay.administration.keycloak.admin-client-id:}") String clientId,
+                    @Value("${sixpay.administration.keycloak.admin-client-secret:}") String secret,
+                    KeycloakM2mClientAdministrationPort clients) {
+        return new KeycloakM2mSecretRotationAdapter(
+                new KeycloakM2mAdminSettings(URI.create(baseUrl), realm, clientId, secret), clients);
+    }
+
 }

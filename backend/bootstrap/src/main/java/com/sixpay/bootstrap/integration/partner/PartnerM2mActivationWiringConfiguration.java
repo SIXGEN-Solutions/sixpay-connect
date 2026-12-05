@@ -71,4 +71,29 @@ public class PartnerM2mActivationWiringConfiguration {
         PartnerProvisioningEligibilityPort partner = eligibility::isActivePartner;
         return new PartnerM2mActivationService(keycloak, identities, partner, users, operations);
     }
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            prefix = "sixpay.administration.m2m-rotation", name = "enabled", havingValue = "true")
+    com.sixpay.administration.application.port.output.M2mSecretRotationOperationPort
+            m2mSecretRotationOperationPort(JdbcTemplate jdbc) {
+        return new com.sixpay.administration.infrastructure.persistence.JdbcM2mSecretRotationOperationAdapter(jdbc);
+    }
+
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            prefix = "sixpay.administration.m2m-rotation", name = "enabled", havingValue = "true")
+    com.sixpay.administration.application.port.input.PartnerM2mSecretRotationUseCase
+            partnerM2mSecretRotationUseCase(
+                    KeycloakM2mClientAdministrationPort clients,
+                    com.sixpay.administration.application.port.output.KeycloakM2mSecretRotationPort rotation,
+                    com.sixpay.administration.application.port.output.M2mRotationVaultPort vault,
+                    com.sixpay.administration.application.port.output.M2mSecretRotationOperationPort operations,
+                    M2mEmergencyRevocationOperationPort revocations,
+                    PartnerMachineIdentityManagementUseCase identities,
+                    PartnerEligibilityPort eligibility, CurrentUserProvider users) {
+        return new com.sixpay.administration.application.service.PartnerM2mSecretRotationService(
+                clients, rotation, vault, operations, revocations, identities,
+                eligibility::isActivePartner, users);
+    }
+
 }

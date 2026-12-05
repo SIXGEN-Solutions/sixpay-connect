@@ -108,6 +108,35 @@ classificationModel:
         - "Physical metadata exactly matches registry entries sharing the path"
 contracts:
   # PROV-4B: approved for local implementation; NOT production release.
+  # PROV-4C.5 — explicitly approved local-only rotation; no vault provider selected.
+  - id: "partner-m2m-secret-rotation-administration-api-v1"
+    path: "documentation/contracts/internal/partner-m2m-secret-rotation-administration-api-v1.yaml"
+    domain: "administration"
+    businessOwner: "administration"
+    deliveryOwner: "administration"
+    securityOwner: "security"
+    capability: "PARTNER_M2M_SECRET_ROTATION"
+    direction: "INTERNAL_CLIENT_TO_SIXPAY"
+    systemOfRecord: "SIXPAY"
+    lifecycleStatus: "ACTIVE_MVP"
+    approvalStatus: "APPROVED"
+    generationPolicy: "ACTIVE"
+    codeGenerationAllowed: true
+    security:
+      status: "APPROVED_FOR_LOCAL_IMPLEMENTATION"
+      authentication: ["BEARER_AUTHORIZATION_TOKEN"]
+      requiredRoles: ["ADMIN"]
+      dataClassification: "RESTRICTED"
+    mvpUsage:
+      included: true
+      readOnly: false
+      purpose:
+        - "Two-phase Keycloak secret rotation with external vault and adopted-credential proof"
+      constraints:
+        - "Local-only; feature disabled by default; production deployment forbidden"
+        - "No credential in API, database, audit or logs"
+        - "No concrete vault adapter until provider, access policy and endpoint are approved"
+
   # PROV-4C.3 — LOCAL-only emergency containment; code allowed on approved scope only.
   - id: "partner-m2m-emergency-revocation-administration-api-v1"
     path: "documentation/contracts/internal/partner-m2m-emergency-revocation-administration-api-v1.yaml"

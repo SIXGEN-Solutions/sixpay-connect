@@ -11,7 +11,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice(assignableTypes = {PartnerM2mActivationController.class,
         PartnerM2mRecoveryCompletionController.class,
-        PartnerM2mEmergencyRevocationController.class})
+        PartnerM2mEmergencyRevocationController.class,
+        PartnerM2mSecretRotationController.class})
 public class PartnerM2mActivationApiExceptionHandler {
     @ExceptionHandler({MethodArgumentNotValidException.class, ConstraintViolationException.class,
             IllegalArgumentException.class})
@@ -28,6 +29,14 @@ public class PartnerM2mActivationApiExceptionHandler {
     }
     @ExceptionHandler(com.sixpay.administration.application.service.M2mEmergencyRevocationConflictException.class)
     ProblemDetail conflict(Exception ignored) { return problem(HttpStatus.CONFLICT, "M2M lifecycle conflict"); }
+    @ExceptionHandler(com.sixpay.administration.application.service.M2mSecretRotationConflictException.class)
+    ProblemDetail rotationConflict(Exception ignored) {
+        return problem(HttpStatus.CONFLICT, "M2M rotation conflict");
+    }
+    @ExceptionHandler(com.sixpay.administration.application.service.M2mSecretRotationUnresolvedException.class)
+    ProblemDetail rotationUnresolved(Exception ignored) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "M2M rotation requires reconciliation");
+    }
     @ExceptionHandler(IllegalStateException.class)
     ProblemDetail unresolved(Exception ignored) {
         return problem(HttpStatus.SERVICE_UNAVAILABLE, "Activation not confirmed");

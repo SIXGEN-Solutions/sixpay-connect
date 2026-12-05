@@ -53,3 +53,16 @@ Provider response 201 does not prove effective scope isolation. Verify realm def
 5. Only after approval may the registry be changed to `approvalStatus: APPROVED`, `generationPolicy: ACTIVE`, `codeGenerationAllowed: true`; this patch does **not** make that decision.
 
 **Until then this document does not authorize code generation, enabling clients, or production deployment.**
+
+
+## PROV-4C.5 — approved LOCAL-only outbound rotation extension
+
+This addendum is limited to the project owner's approved isolated-lab workflow.
+It does not authorize production administration, scopes or secret delivery.
+
+- `POST /admin/realms/{realm}/clients/{uuid}/client-secret`: rotate once and obtain a transient new value.
+- `DELETE /admin/realms/{realm}/clients/{uuid}/client-secret/rotated`: explicitly invalidate the old value after partner adoption.
+- OAuth2 client_credentials checks prove old and new credentials during overlap and the new-only credential after finalization.
+- `uuid` is looked up by exact owned `clientId`, never inferred or used from an untrusted request.
+- Network/5xx uncertainty must remain unresolved, without automatic retry; no secret in logs, errors, database or response.
+- Runtime feature `sixpay.administration.m2m-rotation.enabled` defaults to false. No provider-specific vault API is approved.
