@@ -40,6 +40,16 @@ public final class JpaPartnerMachineIdentityManagementAdapter implements Partner
         }
         return view(entity);
     }
+    @Override public PartnerMachineIdentityAdministrationView emergencyRevoke(String subject) {
+        var entity = repository.findLockedByMachineSubject(subject)
+                .orElseThrow(() -> new IllegalStateException("Machine association missing during emergency revoke"));
+        entity.emergencyRevoke(Instant.now());
+        return view(repository.saveAndFlush(entity));
+    }
+    @Override public boolean isEmergencyRevoked(String subject) {
+        return repository.findByMachineSubject(subject)
+                .map(PartnerMachineIdentityJpaEntity::emergencyRevoked).orElse(false);
+    }
     private static PartnerMachineIdentityAdministrationView view(PartnerMachineIdentityJpaEntity e) {
         return new PartnerMachineIdentityAdministrationView(e.id(), e.machineSubject(), e.partnerIdentifier(),
                 e.enabled(), e.createdAt(), e.updatedAt());

@@ -10,4 +10,6 @@ public interface PartnerMachineIdentityManagementUseCase {
     Optional<PartnerMachineIdentityAdministrationView> findAdministrative(String machineSubject);
     PartnerMachineIdentityAdministrationView disable(String machineSubject, String correlationId);
     PartnerMachineIdentityAdministrationView enable(String machineSubject, String partnerIdentifier, String correlationId);
+    PartnerMachineIdentityAdministrationView emergencyRevoke(String machineSubject, String partnerIdentifier, String correlationId);
+    boolean isEmergencyRevoked(String machineSubject);
 }

@@ -108,6 +108,35 @@ classificationModel:
         - "Physical metadata exactly matches registry entries sharing the path"
 contracts:
   # PROV-4B: approved for local implementation; NOT production release.
+  # PROV-4C.3 — LOCAL-only emergency containment; code allowed on approved scope only.
+  - id: "partner-m2m-emergency-revocation-administration-api-v1"
+    path: "documentation/contracts/internal/partner-m2m-emergency-revocation-administration-api-v1.yaml"
+    domain: "administration"
+    businessOwner: "administration"
+    deliveryOwner: "administration"
+    securityOwner: "security"
+    capability: "PARTNER_M2M_EMERGENCY_REVOCATION"
+    direction: "INTERNAL_CLIENT_TO_SIXPAY"
+    systemOfRecord: "SIXPAY"
+    lifecycleStatus: "ACTIVE_MVP"
+    approvalStatus: "APPROVED"
+    generationPolicy: "ACTIVE"
+    codeGenerationAllowed: true
+    security:
+      status: "APPROVED_FOR_LOCAL_IMPLEMENTATION"
+      authentication: ["BEARER_AUTHORIZATION_TOKEN"]
+      requiredRoles: ["ADMIN"]
+      dataClassification: "RESTRICTED"
+    mvpUsage:
+      included: true
+      readOnly: false
+      purpose:
+        - "Emergency Security confinement followed by managed Keycloak client disable"
+      constraints:
+        - "Local-only; production IAM, Payment JWT and mTLS signoff outstanding"
+        - "No secret delivery or automatic recovery of unknown provider outcomes"
+        - "Reactivation after emergency revocation is not provided"
+
   - id: "partner-m2m-lifecycle-administration-api-v1"
     path: "documentation/contracts/internal/partner-m2m-lifecycle-administration-api-v1.yaml"
     domain: "administration"

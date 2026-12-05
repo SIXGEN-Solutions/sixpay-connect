@@ -10,7 +10,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice(assignableTypes = {PartnerM2mActivationController.class,
-        PartnerM2mRecoveryCompletionController.class})
+        PartnerM2mRecoveryCompletionController.class,
+        PartnerM2mEmergencyRevocationController.class})
 public class PartnerM2mActivationApiExceptionHandler {
     @ExceptionHandler({MethodArgumentNotValidException.class, ConstraintViolationException.class,
             IllegalArgumentException.class})
@@ -25,6 +26,8 @@ public class PartnerM2mActivationApiExceptionHandler {
             default -> problem(HttpStatus.BAD_GATEWAY, "Identity provider unavailable");
         };
     }
+    @ExceptionHandler(com.sixpay.administration.application.service.M2mEmergencyRevocationConflictException.class)
+    ProblemDetail conflict(Exception ignored) { return problem(HttpStatus.CONFLICT, "M2M lifecycle conflict"); }
     @ExceptionHandler(IllegalStateException.class)
     ProblemDetail unresolved(Exception ignored) {
         return problem(HttpStatus.SERVICE_UNAVAILABLE, "Activation not confirmed");

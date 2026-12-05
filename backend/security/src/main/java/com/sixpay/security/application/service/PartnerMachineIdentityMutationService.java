@@ -49,6 +49,19 @@ public class PartnerMachineIdentityMutationService {
         return result;
     }
 
+    /** Commit the durable access barrier and its audit in the same Security transaction. */
+    @Transactional
+    public PartnerMachineIdentityAdministrationView emergencyRevoke(String subject, String partner,
+            String actor, String correlationId) {
+        var existing = port.findForUpdate(subject).orElseThrow(PartnerMachineIdentityNotFoundException::new);
+        if (!partner.equals(existing.partnerIdentifier())) throw new PartnerMachineIdentityConflictException();
+        var result = port.emergencyRevoke(subject);
+        // Audit on every accepted emergency request, including a previously disabled machine.
+        audit.record(new SecurityAuditEvent(SecurityAuditEventType.M2M_LINK_DISABLED, actor, null, null,
+                "SIXPAY", null, Instant.now(), subject, partner, correlationId, "REVOKED"));
+        return result;
+    }
+
     @Transactional
     public PartnerMachineIdentityAdministrationView disable(String subject, String actor,
             String correlationId) {

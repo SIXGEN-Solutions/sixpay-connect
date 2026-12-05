@@ -1,6 +1,10 @@
 package com.sixpay.bootstrap.integration.partner;
 
 import com.sixpay.administration.application.port.input.PartnerM2mActivationUseCase;
+import com.sixpay.administration.application.port.input.PartnerM2mEmergencyRevocationUseCase;
+import com.sixpay.administration.application.service.PartnerM2mEmergencyRevocationService;
+import com.sixpay.administration.application.port.output.M2mEmergencyRevocationOperationPort;
+import com.sixpay.administration.infrastructure.persistence.JdbcM2mEmergencyRevocationOperationAdapter;
 import com.sixpay.administration.application.port.input.PartnerM2mRecoveryAssessmentUseCase;
 import com.sixpay.administration.application.port.input.PartnerM2mRecoveryCompletionUseCase;
 import com.sixpay.administration.application.service.PartnerM2mRecoveryCompletionService;
@@ -23,6 +27,19 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "sixpay.administration.keycloak", name = "enabled", havingValue = "true")
 public class PartnerM2mActivationWiringConfiguration {
+    @Bean
+    M2mEmergencyRevocationOperationPort m2mEmergencyRevocationOperationPort(JdbcTemplate jdbc) {
+        return new JdbcM2mEmergencyRevocationOperationAdapter(jdbc);
+    }
+
+    @Bean
+    PartnerM2mEmergencyRevocationUseCase partnerM2mEmergencyRevocationUseCase(
+            KeycloakM2mClientAdministrationPort keycloak,
+            PartnerMachineIdentityManagementUseCase identities, CurrentUserProvider users,
+            M2mEmergencyRevocationOperationPort operations) {
+        return new PartnerM2mEmergencyRevocationService(keycloak, identities, users, operations);
+    }
+
     @Bean
     M2mActivationOperationPort m2mActivationOperationPort(JdbcTemplate jdbc) {
         return new JdbcM2mActivationOperationAdapter(jdbc);

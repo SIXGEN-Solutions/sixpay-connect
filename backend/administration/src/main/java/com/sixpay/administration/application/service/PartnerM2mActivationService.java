@@ -37,6 +37,9 @@ public final class PartnerM2mActivationService implements PartnerM2mActivationUs
         if (!partner.equals(existing.partnerIdentifier()))
             throw new IllegalStateException("Machine owned by different partner");
 
+        if (identities.isEmergencyRevoked(client))
+            throw new IllegalStateException("Emergency-revoked client cannot be activated");
+
         // A unique client_id protects against a different correlation. A repeated
         // correlation must never start a second remote mutation while one is in flight.
         operations.reserve(client, partner, correlation, actor);
@@ -107,6 +110,9 @@ public final class PartnerM2mActivationService implements PartnerM2mActivationUs
                     .orElseThrow(() -> new IllegalStateException("Association not found"));
             if (!partner.equals(link.partnerIdentifier()))
                 throw new IllegalStateException("Machine owned by different partner");
+            // Extra check; Security also enforces this under its row lock.
+            if (identities.isEmergencyRevoked(client))
+                throw new IllegalStateException("Emergency-revoked client cannot be activated");
             // Security owns eligibility, row lock and audit in its transaction.
             identities.enable(client, partner, correlation);
             var result = confirmed(client, partner);
