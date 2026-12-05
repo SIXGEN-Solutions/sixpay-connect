@@ -212,6 +212,14 @@ activeContractCapabilities:
       path: "documentation/contracts/internal/customer-subscription-management-api-v1.yaml"
     - id: "payment-consultation-api-v1"
       path: "documentation/contracts/external/payment-consultation-api-v1.yaml"
+    - id: "general-parameter-management-api-v1"
+      path: "documentation/contracts/internal/general-parameter-management-api-v1.yaml"
+    - id: "partner-m2m-lifecycle-administration-api-v1"
+      path: "documentation/contracts/internal/partner-m2m-lifecycle-administration-api-v1.yaml"
+    - id: "partner-m2m-provisioning-administration-api-v1"
+      path: "documentation/contracts/internal/partner-m2m-provisioning-administration-api-v1.yaml"
+    - id: "keycloak-m2m-client-administration-integration-v1"
+      path: "documentation/contracts/external/keycloak-m2m-client-administration-integration-v1.md"
 
 excludedContracts:
   reason: "DEFERRED_FUTURE contracts are retained for traceability and excluded from active MVP generation context."

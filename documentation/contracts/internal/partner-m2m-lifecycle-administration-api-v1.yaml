@@ -1,0 +1,113 @@
+# PROV-4B: approved for LOCAL implementation only, never production deployment.
+openapi: 3.1.0
+info:
+  title: SIXPAY CONNECT - Partner M2M Activation Administration API
+  version: 1.0.0
+  description: >-
+    ADMIN-only activation of already-provisioned disabled M2M client and Security
+    association. Requires durable operation, no automatic Payment scope or secret.
+    Operational IAM, mTLS, scope isolation and production signoff remain pending.
+  x-sixpay-contract:
+    registryIds: [partner-m2m-lifecycle-administration-api-v1]
+    capabilities: [PARTNER_M2M_LIFECYCLE_ADMINISTRATION]
+    domain: administration
+    businessOwner: administration
+    securityOwner: security
+    direction: INTERNAL_CLIENT_TO_SIXPAY
+    lifecycleStatus: ACTIVE_MVP
+    approvalStatus: APPROVED
+    generationPolicy: ACTIVE
+    codeGenerationAllowed: true
+    dataClassification: RESTRICTED
+    readOnly: false
+    authorization:
+      model: ROLE_BASED
+      requiredRoles: [ADMIN]
+    limitations:
+      - LOCAL_IMPLEMENTATION_ONLY
+      - NO_PAYMENT_SCOPE_ASSIGNMENT
+      - NO_SECRET_DELIVERY
+      - NO_PRODUCTION_DEPLOYMENT
+security:
+  - bearerAuth: []
+paths:
+  /internal/api/v1/administration/m2m-lifecycle/activations/reconciliations:
+    post:
+      operationId: reconcilePartnerM2mActivationUnderMaintenance
+      summary: Operator-confirmed completion of an already-committed M2M activation
+      description: >-
+        LOCAL ONLY. Requires isolated maintenance runtime and independently verified
+        quiescence of all prior workers. Acquires an exclusive durable claim; checks
+        Keycloak, enabled Security link and matching committed audit. Never enables
+        resources. Unknown or divergent states remain blocked, with no automatic retry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RecoveryCompletionRequest'}
+      responses:
+        '200':
+          description: Previously committed activation proven and operation completed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ActivationResult'}
+        '400': {description: Invalid request or unsupported original status}
+        '401': {description: Authentication required}
+        '403': {description: Human ADMIN role required}
+        '503': {description: Recovery unavailable, conflicting or evidence unconfirmed}
+  /internal/api/v1/administration/m2m-lifecycle/activations:
+    post:
+      operationId: activatePartnerM2mIdentity
+      summary: Activate a previously provisioned and disabled partner M2M identity
+      description: >-
+        Replays with the same correlationId may verify an already COMPLETED operation.
+        UNKNOWN and interrupted operations require a separate operator procedure;
+        an uncertain outcome never constitutes success.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ActivationRequest'}
+      responses:
+        '200':
+          description: Both resources and active Partner verified
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ActivationResult'}
+        '400': {description: Invalid input}
+        '401': {description: Authentication required}
+        '403': {description: Human ADMIN role required}
+        '409': {description: Conflicting identity or concurrent operation}
+        '502': {description: Provider authorization or configuration failure}
+        '503': {description: Outcome unconfirmed, reconciliation required}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  schemas:
+    RecoveryCompletionRequest:
+      type: object
+      additionalProperties: false
+      required: [clientId, partnerIdentifier, correlationId, expectedStatus, priorWorkersStopped]
+      properties:
+        clientId: {type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'}
+        partnerIdentifier: {type: string, minLength: 1, maxLength: 64}
+        correlationId: {type: string, minLength: 1, maxLength: 150}
+        expectedStatus: {type: string, enum: [UNKNOWN, REMOTE_IN_FLIGHT, SECURITY_IN_FLIGHT]}
+        priorWorkersStopped: {type: boolean, const: true}
+    ActivationRequest:
+      type: object
+      additionalProperties: false
+      required: [clientId, partnerIdentifier, correlationId]
+      properties:
+        clientId: {type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'}
+        partnerIdentifier: {type: string, minLength: 1, maxLength: 64}
+        correlationId: {type: string, minLength: 1, maxLength: 150}
+    ActivationResult:
+      type: object
+      additionalProperties: false
+      required: [clientId, partnerIdentifier, keycloakEnabled, machineAssociationEnabled]
+      properties:
+        clientId: {type: string}
+        partnerIdentifier: {type: string}
+        keycloakEnabled: {type: boolean, const: true}
+        machineAssociationEnabled: {type: boolean, const: true}

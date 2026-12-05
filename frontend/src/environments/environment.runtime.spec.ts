@@ -23,11 +23,21 @@ describe('runtime configuration', () => {
     expect(() => validateRuntimeEnvironment({ ...valid, backend: { mode: 'mock' } })).toThrow();
   });
   it('rejects missing authentication capabilities in production', () => {
-    expect(() => validateRuntimeEnvironment({ ...valid, authentication: {
-      standalone: false, local: { enabled: false }, oidc: { enabled: false }, ldap: { enabled: false },
-    } })).toThrow();
+    expect(() =>
+      validateRuntimeEnvironment({
+        ...valid,
+        authentication: {
+          standalone: false,
+          local: { enabled: false },
+          oidc: { enabled: false },
+          ldap: { enabled: false },
+        },
+      }),
+    ).toThrow();
   });
   it('rejects insecure API origins', () => {
-    expect(() => validateRuntimeEnvironment({ ...valid, apiBaseUrl: 'http://example.invalid' })).toThrow();
+    expect(() =>
+      validateRuntimeEnvironment({ ...valid, apiBaseUrl: 'http://example.invalid' }),
+    ).toThrow();
   });
 });

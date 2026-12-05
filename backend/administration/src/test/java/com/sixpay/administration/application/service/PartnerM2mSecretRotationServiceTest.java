@@ -1,0 +1,102 @@
+package com.sixpay.administration.application.service;
+
+import com.sixpay.administration.application.port.output.*;
+import com.sixpay.administration.application.port.output.KeycloakM2mSecretRotationPort.SecretValue;
+import com.sixpay.security.application.model.PartnerMachineIdentityAdministrationView;
+import com.sixpay.security.application.port.input.PartnerMachineIdentityManagementUseCase;
+import com.sixpay.security.authentication.AuthenticatedUser;
+import com.sixpay.security.authentication.CurrentUserProvider;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class PartnerM2mSecretRotationServiceTest {
+    KeycloakM2mClientAdministrationPort clients = mock(KeycloakM2mClientAdministrationPort.class);
+    KeycloakM2mSecretRotationPort keycloak = mock(KeycloakM2mSecretRotationPort.class);
+    M2mRotationVaultPort vault = mock(M2mRotationVaultPort.class);
+    M2mSecretRotationOperationPort operations = mock(M2mSecretRotationOperationPort.class);
+    M2mEmergencyRevocationOperationPort revocations = mock(M2mEmergencyRevocationOperationPort.class);
+    PartnerMachineIdentityManagementUseCase identities = mock(PartnerMachineIdentityManagementUseCase.class);
+    PartnerProvisioningEligibilityPort partners = mock(PartnerProvisioningEligibilityPort.class);
+    CurrentUserProvider users = mock(CurrentUserProvider.class);
+    PartnerM2mSecretRotationService service = new PartnerM2mSecretRotationService(
+            clients, keycloak, vault, operations, revocations, identities, partners, users);
+    SecretValue old = new SecretValue("old-local");
+    SecretValue fresh = new SecretValue("new-local");
+
+    @BeforeEach void setup() {
+        when(users.requireCurrentUser()).thenReturn(new AuthenticatedUser("admin", "admin", Set.of("ROLE_ADMIN")));
+        when(partners.isActivePartner("P1")).thenReturn(true);
+        when(identities.findAdministrative("machine-1")).thenReturn(Optional.of(new PartnerMachineIdentityAdministrationView(
+                UUID.randomUUID(), "machine-1", "P1", true, null, null)));
+        when(clients.isOwnedEnabledAndScopeRestricted("machine-1")).thenReturn(true);
+        when(vault.current("machine-1", "P1")).thenReturn(old);
+        when(vault.pending("machine-1", "P1", "corr")).thenReturn(fresh);
+        when(keycloak.authenticates("machine-1", old)).thenReturn(true);
+        when(keycloak.authenticates("machine-1", fresh)).thenReturn(true);
+        when(keycloak.generate("machine-1")).thenReturn(fresh);
+        when(operations.reserve("machine-1", "P1", "corr", "admin")).thenReturn(true);
+    }
+
+    @Test void rejectsNonAdminBeforeAnyMutation() {
+        when(users.requireCurrentUser()).thenReturn(new AuthenticatedUser("user", "user", Set.of()));
+        assertThrows(AccessDeniedException.class, () -> service.start("machine-1", "P1", "corr"));
+        verify(keycloak, never()).generate(anyString());
+        verifyNoInteractions(operations);
+    }
+
+    @Test void failsClosedWhenVaultMissingBeforeKeycloakMutation() {
+        doThrow(new IllegalStateException("Unavailable")).when(vault).requireReady("machine-1", "P1");
+        assertThrows(IllegalStateException.class, () -> service.start("machine-1", "P1", "corr"));
+        verifyNoInteractions(operations);
+        verify(keycloak, never()).generate(anyString());
+    }
+
+    @Test void overlapIsConfirmedAfterVaultStageAndNoSecretIsReturned() {
+        var result = service.start("machine-1", "P1", "corr");
+        assertEquals("OVERLAP_CONFIRMED", result.status());
+        assertFalse(result.toString().contains("new-local"));
+        var order = inOrder(operations, keycloak, vault);
+        order.verify(operations).transition("machine-1", "corr", "STARTED", "REMOTE_IN_FLIGHT");
+        order.verify(keycloak).generate("machine-1");
+        order.verify(operations).transition("machine-1", "corr", "REMOTE_IN_FLIGHT", "DELIVERY_IN_FLIGHT");
+        order.verify(vault).stage("machine-1", "P1", fresh, "corr");
+        order.verify(operations).transition("machine-1", "corr", "DELIVERY_IN_FLIGHT", "OVERLAP_CONFIRMED");
+    }
+
+    @Test void remoteTimeoutIsNeverRetriedOrMarkedComplete() {
+        when(keycloak.generate("machine-1")).thenThrow(new IllegalStateException("unsafe-provider-message"));
+        var ex = assertThrows(IllegalStateException.class, () -> service.start("machine-1", "P1", "corr"));
+        assertFalse(ex.getMessage().contains("unsafe-provider-message"));
+        verify(keycloak, times(1)).generate("machine-1");
+        verify(operations, never()).transition(eq("machine-1"), eq("corr"), eq("DELIVERY_IN_FLIGHT"), eq("OVERLAP_CONFIRMED"));
+    }
+
+    @Test void revokedClientIsRejectedBeforeProviderMutation() {
+        when(identities.isEmergencyRevoked("machine-1")).thenReturn(true);
+        assertThrows(M2mSecretRotationConflictException.class, () -> service.start("machine-1", "P1", "corr"));
+        verify(keycloak, never()).generate(anyString());
+    }
+
+    @Test void finalizeRequiresPartnerAdoption() {
+        when(operations.load("machine-1", "corr")).thenReturn(new M2mSecretRotationOperationPort.Operation(
+                "machine-1", "P1", "corr", "OVERLAP_CONFIRMED"));
+        doThrow(new IllegalStateException("No adoption")).when(vault).requireAdopted("machine-1", "P1", "corr");
+        assertThrows(IllegalStateException.class, () -> service.finalizeRotation("machine-1", "P1", "corr"));
+        verify(keycloak, never()).invalidatePrevious(anyString());
+    }
+
+    @Test void finalizeDoesNotRepeatDeleteOnUnknownOutcome() {
+        when(operations.load("machine-1", "corr")).thenReturn(new M2mSecretRotationOperationPort.Operation(
+                "machine-1", "P1", "corr", "OVERLAP_CONFIRMED"));
+        doThrow(new IllegalStateException("timeout")).when(keycloak).invalidatePrevious("machine-1");
+        assertThrows(IllegalStateException.class, () -> service.finalizeRotation("machine-1", "P1", "corr"));
+        verify(keycloak, times(1)).invalidatePrevious("machine-1");
+        verify(vault, never()).promote(anyString(), anyString(), anyString());
+    }
+}

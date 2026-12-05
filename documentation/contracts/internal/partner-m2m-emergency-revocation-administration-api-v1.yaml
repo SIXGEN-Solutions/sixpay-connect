@@ -1,0 +1,73 @@
+# PROV-4C.3 — approved for LOCAL implementation only; never production deployment.
+openapi: 3.1.0
+info:
+  title: SIXPAY CONNECT - M2M Emergency Revocation Administration API
+  version: 1.0.0
+  description: >-
+    ADMIN emergency containment. Durable Security revocation barrier precedes owned
+    Keycloak client disable. No credentials or secrets in API responses.
+    Provider uncertainty blocks without blind retries; production remains NO-GO.
+  x-sixpay-contract:
+    registryIds: [partner-m2m-emergency-revocation-administration-api-v1]
+    capabilities: [PARTNER_M2M_EMERGENCY_REVOCATION]
+    domain: administration
+    businessOwner: administration
+    securityOwner: security
+    direction: INTERNAL_CLIENT_TO_SIXPAY
+    lifecycleStatus: ACTIVE_MVP
+    approvalStatus: APPROVED
+    generationPolicy: ACTIVE
+    codeGenerationAllowed: true
+    dataClassification: RESTRICTED
+    readOnly: false
+    authorization: {model: ROLE_BASED, requiredRoles: [ADMIN]}
+    limitations: [LOCAL_IMPLEMENTATION_ONLY, NO_SECRET_DELIVERY, NO_PRODUCTION_DEPLOYMENT]
+security:
+  - bearerAuth: []
+paths:
+  /internal/api/v1/administration/m2m-lifecycle/revocations:
+    post:
+      operationId: requestPartnerM2mEmergencyRevocation
+      summary: Emergency confinement and controlled disabling of an owned M2M client
+      description: >-
+        Human ADMIN only. Durable operation claim, then Security confinement before
+        owned Keycloak client disable. A previously issued JWT must be rejected by
+        downstream Payment authorization. Uncertain outcomes require manual review.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RevocationRequest'}
+      responses:
+        '200':
+          description: Both disabled states confirmed; end-to-end Payment deny proof remains separate.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RevocationResult'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Human ADMIN role required}
+        '409': {description: Conflicting or concurrent lifecycle operation}
+        '502': {description: Provider authorization/configuration failure}
+        '503': {description: Outcome unconfirmed, manual reconciliation required}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  schemas:
+    RevocationRequest:
+      type: object
+      additionalProperties: false
+      required: [clientId, partnerIdentifier, correlationId]
+      properties:
+        clientId: {type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'}
+        partnerIdentifier: {type: string, minLength: 1, maxLength: 64}
+        correlationId: {type: string, minLength: 1, maxLength: 150}
+    RevocationResult:
+      type: object
+      additionalProperties: false
+      required: [clientId, partnerIdentifier, keycloakEnabled, machineAssociationEnabled]
+      properties:
+        clientId: {type: string}
+        partnerIdentifier: {type: string}
+        keycloakEnabled: {type: boolean, const: false}
+        machineAssociationEnabled: {type: boolean, const: false}

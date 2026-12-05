@@ -1,0 +1,68 @@
+# PROV-2B — Keycloak M2M Client Administration (outbound provider contract)
+
+> Contract ID: `keycloak-m2m-client-administration-integration-v1`  
+> Lifecycle: `ACTIVE_MVP`  
+> Approval: `APPROVED`  
+> Generation policy: `ACTIVE`  
+> `codeGenerationAllowed: true`  
+> Approved by the project owner for local PROV-2B adapter implementation only. The registry remains authoritative. Production deployment, privileged realm access, vault/rotation, inter-realm isolation and effective Payment scope verification are NOT approved by this change.
+
+## Scope and ownership
+
+- Producer: SIXPAY `administration` domain (outbound calls); provider: Keycloak Admin REST API.
+- Keycloak is the authoritative system for OAuth2 clients. `security` retains the machine/Partner binding.
+- Realm dedicated to SIXPAY M2M only. No new SIXPAY REST endpoint, Payment operation, DB table or migration.
+- Reference version: Keycloak 26.8.1, validated **only in disposable local laboratory**.
+- Production version, realm, TLS, network boundary and safe credential storage require separate approval.
+
+## Confirmed design decisions D01–D05
+
+- D01 Administration owns this outbound integration. `bootstrap` remains composition-only.
+- D02 Dedicated administrative service account; smallest effective privileges possible.
+- D03 Newly created M2M clients start `enabled=false`; activation is beyond PROV-2B.
+- D04 OAuth2 `client_credentials`; secret external to Git, runtime injection; approved production vault and documented rotation/revocation required.
+- D05 Unknown mutation outcome -> exact read/reconciliation; no blind POST retry.
+
+## Provider operations (verify against deployed Keycloak version)
+
+| Action | Provider method/path | Contract limits |
+|---|---|---|
+| Admin token | POST `/realms/{realm}/protocol/openid-connect/token` | `grant_type=client_credentials`, confidential admin client |
+| Exact lookup | GET `/admin/realms/{realm}/clients?clientId={clientId}&search=false` | ClientId exact; no secret exposure |
+| Read | GET `/admin/realms/{realm}/clients/{uuid}` | UUID != public clientId |
+| Create | POST `/admin/realms/{realm}/clients` | Disabled confidential service-account client, no interactive flow, no Payment grant |
+| Disable | PUT `/admin/realms/{realm}/clients/{uuid}` | Only previously recognized SIXPAY-managed client; never enable |
+
+Provider response 201 does not prove effective scope isolation. Verify realm defaults/mappers.
+
+## Security and uncertainty
+
+- Local trial showed `query-clients` + `view-clients` + `create-client` -> 403 for the Admin REST POST; adding `manage-clients` in disposable realm -> 201 and successful disable.
+- `manage-clients` may manage other clients in the realm; realm isolation and an app-side marker are **not** hard boundaries for a compromised administrative credential.
+- Approved effective role policy, inter-realm negative test, client ownership evidence, scopes and secret vault remain outstanding controls.
+- Any 401/403 fails closed. A 5xx/timeout after POST/PUT is an UNKNOWN outcome; read state but never blind retry.
+- Never log, audit, expose or persist the admin secret/access token or client secrets.
+- No admin REST API for SIXPAY users; no Payment scopes automatically assigned.
+
+## Approval prerequisites and decision
+
+1. Architecture and Security/IAM approve realm isolation and residual `manage-clients` risk.
+2. Integration owner confirms target Keycloak version and actual Admin REST representation.
+3. Ops approves vault, bootstrap, rotation, revocation, TLS and monitoring.
+4. Contract owner approves source/target, physical interface, and exact registry lifecycle/approval/generation flags.
+5. Only after approval may the registry be changed to `approvalStatus: APPROVED`, `generationPolicy: ACTIVE`, `codeGenerationAllowed: true`; this patch does **not** make that decision.
+
+**Until then this document does not authorize code generation, enabling clients, or production deployment.**
+
+
+## PROV-4C.5 — approved LOCAL-only outbound rotation extension
+
+This addendum is limited to the project owner's approved isolated-lab workflow.
+It does not authorize production administration, scopes or secret delivery.
+
+- `POST /admin/realms/{realm}/clients/{uuid}/client-secret`: rotate once and obtain a transient new value.
+- `DELETE /admin/realms/{realm}/clients/{uuid}/client-secret/rotated`: explicitly invalidate the old value after partner adoption.
+- OAuth2 client_credentials checks prove old and new credentials during overlap and the new-only credential after finalization.
+- `uuid` is looked up by exact owned `clientId`, never inferred or used from an untrusted request.
+- Network/5xx uncertainty must remain unresolved, without automatic retry; no secret in logs, errors, database or response.
+- Runtime feature `sixpay.administration.m2m-rotation.enabled` defaults to false. No provider-specific vault API is approved.
