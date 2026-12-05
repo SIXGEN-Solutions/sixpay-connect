@@ -5,7 +5,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-public final class JdbcM2mEmergencyRevocationOperationAdapter implements M2mEmergencyRevocationOperationPort {
+public class JdbcM2mEmergencyRevocationOperationAdapter implements M2mEmergencyRevocationOperationPort {
     private final JdbcTemplate jdbc;
     public JdbcM2mEmergencyRevocationOperationAdapter(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 

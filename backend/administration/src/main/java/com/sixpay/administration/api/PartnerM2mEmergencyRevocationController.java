@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/internal/api/v1/administration/m2m-lifecycle/revocations")
 @PreAuthorize("hasRole('ADMIN')")
 @SecurityRequirement(name = "bearerAuth")
-public final class PartnerM2mEmergencyRevocationController {
+public class PartnerM2mEmergencyRevocationController {
     private final PartnerM2mEmergencyRevocationUseCase useCase;
     public PartnerM2mEmergencyRevocationController(PartnerM2mEmergencyRevocationUseCase useCase) {
         this.useCase = useCase;

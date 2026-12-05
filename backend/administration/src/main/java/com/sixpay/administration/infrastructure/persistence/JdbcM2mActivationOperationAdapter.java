@@ -6,7 +6,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Each state transition commits independently of remote provider operations. */
-public final class JdbcM2mActivationOperationAdapter implements M2mActivationOperationPort {
+public class JdbcM2mActivationOperationAdapter implements M2mActivationOperationPort {
     private final JdbcTemplate jdbc;
     public JdbcM2mActivationOperationAdapter(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 

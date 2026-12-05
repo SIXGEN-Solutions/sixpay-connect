@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/internal/api/v1/administration/m2m-lifecycle/rotations")
 @PreAuthorize("hasRole('ADMIN')")
 @SecurityRequirement(name = "bearerAuth")
-public final class PartnerM2mSecretRotationController {
+public class PartnerM2mSecretRotationController {
     private final PartnerM2mSecretRotationUseCase rotations;
     public PartnerM2mSecretRotationController(PartnerM2mSecretRotationUseCase rotations) {
         this.rotations = rotations;

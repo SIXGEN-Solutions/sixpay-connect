@@ -6,7 +6,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Each claim and state change commits before external side effects. */
-public final class JdbcM2mSecretRotationOperationAdapter implements M2mSecretRotationOperationPort {
+public class JdbcM2mSecretRotationOperationAdapter implements M2mSecretRotationOperationPort {
     private final JdbcTemplate jdbc;
     public JdbcM2mSecretRotationOperationAdapter(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
