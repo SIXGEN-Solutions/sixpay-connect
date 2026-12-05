@@ -76,12 +76,12 @@ public final class PartnerM2mActivationService implements PartnerM2mActivationUs
 
         op = operations.load(client);
         if ("UNKNOWN".equals(op.status())) {
-            // Only authoritative reads; do not repeat Keycloak PUT after unknown outcome.
-            var remote = keycloak.findExact(client)
-                    .orElseThrow(() -> new IllegalStateException("Keycloak unavailable"));
-            if (!remote.enabled() || !client.equals(remote.clientId()))
-                throw new IllegalStateException("Unresolved Keycloak activation; operator review required");
-            operations.transition(client, correlation, "UNKNOWN", "REMOTE_CONFIRMED");
+            // Historical UNKNOWN records do not persist the failing phase.
+            // Keycloak enabled=true alone is insufficient to prove whether the
+            // Security transaction and its audit committed. Fail closed instead
+            // of acquiring another Security claim from an ambiguous outcome.
+            // A phase-aware operator recovery requires a separately approved workflow.
+            throw new IllegalStateException("Ambiguous activation outcome; operator reconciliation required");
         }
 
         op = operations.load(client);
@@ -113,9 +113,10 @@ public final class PartnerM2mActivationService implements PartnerM2mActivationUs
             operations.transition(client, correlation, "SECURITY_IN_FLIGHT", "COMPLETED");
             return result;
         } catch (RuntimeException failure) {
-            // If Security committed just before an exception, a later read-only
-            // verification may reconcile. Do not claim COMPLETED here.
-            operations.transition(client, correlation, "SECURITY_IN_FLIGHT", "UNKNOWN");
+            // Security may already have committed its association and audit.
+            // Retain SECURITY_IN_FLIGHT as the durable marker of the uncertain
+            // phase. An operator must verify Security and Keycloak independently;
+            // do not rewrite it to the phase-ambiguous legacy UNKNOWN status.
             throw failure;
         }
     }

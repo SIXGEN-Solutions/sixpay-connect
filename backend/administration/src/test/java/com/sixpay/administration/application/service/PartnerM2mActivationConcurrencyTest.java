@@ -38,7 +38,8 @@ class PartnerM2mActivationConcurrencyTest {
     private static M2mActivationOperationPort.Operation op(String status) {
         return new M2mActivationOperationPort.Operation("machine-1", "PARTNER-1", "corr-1", "admin", status);
     }
-    @Test void existingRemoteInFlightNeverMutatesKeycloakOrSecurity() {
+    @Test
+    void existingRemoteInFlightNeverMutatesKeycloakOrSecurity() {
         when(operations.load("machine-1")).thenReturn(op("REMOTE_IN_FLIGHT"));
         assertThrows(IllegalStateException.class, () -> service.activate("machine-1", "PARTNER-1", "corr-1"));
         verify(keycloak, never()).enable(anyString());
@@ -50,7 +51,8 @@ class PartnerM2mActivationConcurrencyTest {
         verify(keycloak, never()).enable(anyString());
         verify(identities, never()).enable(anyString(), anyString(), anyString());
     }
-    @Test void concurrentClaimFailureNeverCallsProvider() {
+    @Test
+    void concurrentClaimFailureNeverCallsProvider() {
         when(operations.load("machine-1")).thenReturn(op("STARTED"));
         doThrow(new IllegalStateException("CAS conflict")).when(operations).transition(
                 "machine-1", "corr-1", "STARTED", "REMOTE_IN_FLIGHT");
@@ -58,35 +60,44 @@ class PartnerM2mActivationConcurrencyTest {
         verifyNoInteractions(keycloak);
         verify(identities, never()).enable(anyString(), anyString(), anyString());
     }
-    @Test void unknownRemoteDisabledNeverRepeatsPut() {
+    @Test
+    void unknownRemoteDisabledNeverRepeatsPut() {
         when(operations.load("machine-1")).thenReturn(op("UNKNOWN"));
         when(keycloak.findExact("machine-1")).thenReturn(Optional.of(new KeycloakM2mClientView("machine-1", false)));
         assertThrows(IllegalStateException.class, () -> service.activate("machine-1", "PARTNER-1", "corr-1"));
         verify(keycloak, never()).enable(anyString());
         verify(identities, never()).enable(anyString(), anyString(), anyString());
     }
-    @Test void correlationConflictFailsBeforeProvider() {
+    @Test
+    void correlationConflictFailsBeforeProvider() {
         when(operations.load("machine-1")).thenReturn(new M2mActivationOperationPort.Operation(
                 "machine-1", "PARTNER-1", "different", "admin", "STARTED"));
         assertThrows(IllegalStateException.class, () -> service.activate("machine-1", "PARTNER-1", "corr-1"));
         verifyNoInteractions(keycloak);
     }
-    @Test void unknownRemoteEnabledReconcilesWithoutRepeatingKeycloakPut() {
+    @Test
+    void legacyUnknownNeverAutomaticallyRetriesSecurityEvenWhenKeycloakWasEnabled() {
+        when(operations.load("machine-1")).thenReturn(op("UNKNOWN"));
+        assertThrows(IllegalStateException.class,
+                () -> service.activate("machine-1", "PARTNER-1", "corr-1"));
+        verifyNoInteractions(keycloak);
+        verify(identities, never()).enable(anyString(), anyString(), anyString());
+        verify(operations, never()).transition(anyString(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void securityFailureRetainsPhaseMarkerAndNeverWritesLegacyUnknown() {
         when(operations.load("machine-1"))
-                .thenReturn(
-                        op("UNKNOWN"),
-                        op("UNKNOWN"),
-                        op("REMOTE_CONFIRMED")
-                );
-        when(keycloak.findExact("machine-1")).thenReturn(Optional.of(new KeycloakM2mClientView("machine-1", true)));
-        when(identities.enable("machine-1", "PARTNER-1", "corr-1")).thenReturn(link(true));
-        when(identities.findAdministrative("machine-1")).thenReturn(Optional.of(link(false)),
-                Optional.of(link(false)), Optional.of(link(true)));
-        var result = service.activate("machine-1", "PARTNER-1", "corr-1");
-        assertTrue(result.keycloakEnabled());
-        assertTrue(result.machineAssociationEnabled());
-        verify(keycloak, never()).enable(anyString());
-        verify(operations).transition("machine-1", "corr-1", "UNKNOWN", "REMOTE_CONFIRMED");
-        verify(operations).transition("machine-1", "corr-1", "SECURITY_IN_FLIGHT", "COMPLETED");
+                .thenReturn(op("REMOTE_CONFIRMED"));
+        when(keycloak.findExact("machine-1"))
+                .thenReturn(Optional.of(new KeycloakM2mClientView("machine-1", true)));
+        doThrow(new IllegalStateException("Security audit commit failed"))
+                .when(identities).enable("machine-1", "PARTNER-1", "corr-1");
+
+        assertThrows(IllegalStateException.class,
+                () -> service.activate("machine-1", "PARTNER-1", "corr-1"));
+        verify(operations).transition("machine-1", "corr-1", "REMOTE_CONFIRMED", "SECURITY_IN_FLIGHT");
+        verify(operations, never()).transition("machine-1", "corr-1", "SECURITY_IN_FLIGHT", "UNKNOWN");
+        verify(operations, never()).transition("machine-1", "corr-1", "SECURITY_IN_FLIGHT", "COMPLETED");
     }
 }
