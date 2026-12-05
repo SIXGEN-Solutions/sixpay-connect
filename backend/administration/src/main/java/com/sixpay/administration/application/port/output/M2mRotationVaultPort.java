@@ -2,7 +2,7 @@ package com.sixpay.administration.application.port.output;
 
 import com.sixpay.administration.application.port.output.KeycloakM2mSecretRotationPort.SecretValue;
 
-/** Vault-neutral port: NO implementation is bound until an external vault is approved. */
+/** Vault-neutral port: concrete adapters require explicit approval and feature activation. */
 public interface M2mRotationVaultPort {
     /** Must fail closed when the vault is unavailable; not a cached readiness value. */
     void requireReady(String clientId, String partnerIdentifier);
