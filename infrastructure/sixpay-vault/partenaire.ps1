@@ -1,30 +1,20 @@
-$ErrorActionPreference = "Stop"
-
 try {
-    Invoke-RestMethod `
-        -Uri "http://127.0.0.1:8080/internal/api/v1/administration/m2m-lifecycle/rotations" `
-        -Method Post `
-        -WebSession $session `
-        -Headers $headers `
-        -ContentType "application/json" `
-        -Body '{}' `
+    $Response = Invoke-WebRequest `
+        -Uri $PaymentUrl `
+        -UseBasicParsing `
+        -Headers @{
+            Authorization = "Bearer $AccessToken"
+            "X-Correlation-Id" = "prov4cv-s03-valid-token"
+        } `
         -ErrorAction Stop
 
-    Write-Host "[FAIL] Requete acceptee"
+    Write-Host "HTTP $($Response.StatusCode)"
 }
 catch {
-    $response = $_.Exception.Response
-
-    if (-not $response) {
-        throw
+    if ($_.Exception.Response) {
+        Write-Host "HTTP $([int]$_.Exception.Response.StatusCode)"
     }
-
-    $status = [int]$response.StatusCode
-
-    switch ($status) {
-        404 { Write-Host "[PASS] Endpoint HTTP absent" -ForegroundColor Green }
-        401 { Write-Host "[FAIL] Session non authentifiee" -ForegroundColor Red }
-        403 { Write-Host "[CHECK] Acces refuse : verifier session et CSRF" -ForegroundColor Yellow }
-        default { Write-Host "[CHECK] HTTP $status : endpoint non valide" }
+    else {
+        throw
     }
 }
