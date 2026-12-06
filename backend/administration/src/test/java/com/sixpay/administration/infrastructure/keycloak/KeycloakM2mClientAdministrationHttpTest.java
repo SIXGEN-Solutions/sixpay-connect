@@ -28,6 +28,9 @@ class KeycloakM2mClientAdministrationHttpTest {
     private volatile int lookupStatus = 200;
     private volatile String postedBody;
     private volatile boolean mapperPresent = true;
+    private volatile String mapperJson = "[{\"id\":\"84429eac-f5c1-446c-ab02-eda09399237a\",\"name\":\"sixpay-api-audience\",\"protocol\":\"openid-connect\",\"protocolMapper\":\"oidc-audience-mapper\",\"consentRequired\":false,\"config\":{\"id.token.claim\":\"false\",\"access.token.claim\":\"true\",\"introspection.token.claim\":\"true\",\"included.custom.audience\":\"sixpay-api\",\"userinfo.token.claim\":\"false\"}}]";
+    private volatile String authorizationField = "";
+    private volatile String defaultScopes = "[]";
 
     @BeforeEach void setup() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -48,7 +51,7 @@ class KeycloakM2mClientAdministrationHttpTest {
         String method = e.getRequestMethod();
         String path = e.getRequestURI().getPath();
         if ("GET".equals(method) && path.endsWith("/protocol-mappers/models")) {
-            reply(e, 200, mapperPresent ? "[{\"name\":\"sixpay-api-audience\",\"protocol\":\"openid-connect\",\"protocolMapper\":\"oidc-audience-mapper\",\"config\":{\"included.custom.audience\":\"sixpay-api\",\"access.token.claim\":\"true\",\"id.token.claim\":\"false\"}}]" : "[]");
+            reply(e, 200, mapperPresent ? mapperJson : "[]");
         } else if ("GET".equals(method)) {
             if (lookupStatus != 200) {
                 reply(e, lookupStatus, "{\"error\":\"stubbed\"}");
@@ -79,7 +82,7 @@ class KeycloakM2mClientAdministrationHttpTest {
 
     private String clientJson() {
         return "{\"id\":\"" + UUID + "\",\"clientId\":\"" + CLIENT
-                + "\",\"enabled\":" + enabled + ",\"protocol\":\"openid-connect\",\"publicClient\":false,\"serviceAccountsEnabled\":true,\"standardFlowEnabled\":false,\"implicitFlowEnabled\":false,\"directAccessGrantsEnabled\":false,\"authorizationServicesEnabled\":false,\"fullScopeAllowed\":false,\"defaultClientScopes\":[],\"optionalClientScopes\":[],\"attributes\":{\""
+                + "\",\"enabled\":" + enabled + ",\"protocol\":\"openid-connect\",\"publicClient\":false,\"serviceAccountsEnabled\":true,\"standardFlowEnabled\":false,\"implicitFlowEnabled\":false,\"directAccessGrantsEnabled\":false," + authorizationField + "\"fullScopeAllowed\":false,\"defaultClientScopes\":" + defaultScopes + ",\"optionalClientScopes\":[],\"attributes\":{\""
                 + (managed ? "sixpay.prov2.managed" : "other.marker") + "\":\"true\"}}";
     }
 
@@ -190,5 +193,67 @@ class KeycloakM2mClientAdministrationHttpTest {
         assertEquals(KeycloakM2mAdminException.Category.FORBIDDEN,
                 category(() -> adapter.disable(CLIENT)));
         assertEquals(0, puts.get());
+    }
+
+    @Test void keycloak2681RepresentationWithOmittedAuthorizationFlagIsReused() {
+        exists = true;
+        assertTrue(adapter.isAudienceCompliant(CLIENT));
+        assertFalse(adapter.createDisabled(CLIENT).enabled());
+        assertEquals(0, posts.get());
+        assertEquals(0, puts.get());
+    }
+
+    @Test void nullableOrExplicitFalseAuthorizationFlagIsAccepted() {
+        exists = true;
+        for (String value : new String[]{"null", "false"}) {
+            authorizationField = "\"authorizationServicesEnabled\":" + value + ",";
+            assertTrue(adapter.isAudienceCompliant(CLIENT));
+        }
+    }
+
+    @Test void malformedOrEnabledAuthorizationAndSettingsAreRejected() {
+        exists = true;
+        for (String value : new String[]{"true", "\"false\"", "0", "{}"}) {
+            authorizationField = "\"authorizationServicesEnabled\":" + value + ",";
+            assertEquals(KeycloakM2mAdminException.Category.CONFLICT,
+                    category(() -> adapter.createDisabled(CLIENT)));
+        }
+        authorizationField = "\"authorizationSettings\":{},";
+        assertEquals(KeycloakM2mAdminException.Category.CONFLICT,
+                category(() -> adapter.createDisabled(CLIENT)));
+        assertEquals(0, posts.get());
+        assertEquals(0, puts.get());
+    }
+
+    @Test void divergentMapperValuesAndUnknownPropertiesRemainRejected() {
+        exists = true;
+        String observed = mapperJson;
+        for (String changed : new String[]{
+                observed.replace("\"sixpay-api\"", "\"other-api\""),
+                observed.replace("\"id.token.claim\":\"false\"", "\"id.token.claim\":\"true\""),
+                observed.replace("\"access.token.claim\":\"true\"", "\"access.token.claim\":\"false\""),
+                observed.replace("\"userinfo.token.claim\":\"false\"", "\"userinfo.token.claim\":\"true\""),
+                observed.replace("\"introspection.token.claim\":\"true\"", "\"introspection.token.claim\":\"false\""),
+                observed.replace("\"config\":{", "\"config\":{\"lightweight.claim\":\"true\","),
+                observed.replace("\"config\":{", "\"config\":{\"unexpected\":\"false\","),
+                observed.replace("\"config\":{", "\"config\":{\"included.client.audience\":\"other\","),
+                observed.replace("\"userinfo.token.claim\":\"false\"", "\"userinfo.token.claim\":null"),
+                observed.substring(0, observed.length()-1) + ",{}]"}) {
+            mapperJson = changed;
+            assertEquals(KeycloakM2mAdminException.Category.CONFLICT,
+                    category(() -> adapter.createDisabled(CLIENT)));
+        }
+        assertEquals(0, posts.get());
+        assertEquals(0, puts.get());
+    }
+
+    @Test void optionalKnownMapperDefaultsAreAcceptedButBusinessScopesAreRejected() {
+        exists = true;
+        mapperJson = mapperJson.replace("\"config\":{", "\"config\":{\"lightweight.claim\":\"false\",");
+        assertTrue(adapter.isAudienceCompliant(CLIENT));
+        defaultScopes = "[\"payment.read\"]";
+        assertEquals(KeycloakM2mAdminException.Category.CONFLICT,
+                category(() -> adapter.createDisabled(CLIENT)));
+        assertEquals(0, posts.get());
     }
 }

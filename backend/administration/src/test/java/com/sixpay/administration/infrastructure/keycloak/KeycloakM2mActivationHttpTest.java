@@ -24,6 +24,9 @@ class KeycloakM2mActivationHttpTest {
     volatile boolean managed = true, enabled = false;
     volatile boolean fullScope = false;
     volatile boolean mapperPresent = true;
+    private volatile String mapperJson = "[{\"id\":\"84429eac-f5c1-446c-ab02-eda09399237a\",\"name\":\"sixpay-api-audience\",\"protocol\":\"openid-connect\",\"protocolMapper\":\"oidc-audience-mapper\",\"consentRequired\":false,\"config\":{\"id.token.claim\":\"false\",\"access.token.claim\":\"true\",\"introspection.token.claim\":\"true\",\"included.custom.audience\":\"sixpay-api\",\"userinfo.token.claim\":\"false\"}}]";
+    private volatile String authorizationField = "";
+    private volatile String defaultScopes = "[]";
     volatile int putStatus = 204;
     volatile boolean persistBeforeError = false;
 
@@ -42,7 +45,7 @@ class KeycloakM2mActivationHttpTest {
     private void clients(HttpExchange e) throws IOException {
         String uri = e.getRequestURI().toString();
         if ("GET".equals(e.getRequestMethod()) && uri.endsWith("/protocol-mappers/models")) {
-            reply(e, 200, mapperPresent ? "[{\"name\":\"sixpay-api-audience\",\"protocol\":\"openid-connect\",\"protocolMapper\":\"oidc-audience-mapper\",\"config\":{\"included.custom.audience\":\"sixpay-api\",\"access.token.claim\":\"true\",\"id.token.claim\":\"false\"}}]" : "[]");
+            reply(e, 200, mapperPresent ? mapperJson : "[]");
         } else if ("GET".equals(e.getRequestMethod())) {
             if (uri.contains("clientId=" + CLIENT)) reply(e, 200, "[" + clientJson() + "]");
             else reply(e, 200, "[]");
@@ -56,7 +59,7 @@ class KeycloakM2mActivationHttpTest {
     private String clientJson() {
         return "{\"id\":\"" + UUID + "\",\"clientId\":\"" + CLIENT + "\","
                 + "\"enabled\":" + enabled + ",\"fullScopeAllowed\":" + fullScope + ","
-                + "\"protocol\":\"openid-connect\",\"publicClient\":false,\"serviceAccountsEnabled\":true,\"standardFlowEnabled\":false,\"implicitFlowEnabled\":false,\"directAccessGrantsEnabled\":false,\"authorizationServicesEnabled\":false,\"defaultClientScopes\":[],\"optionalClientScopes\":[],"
+                + "\"protocol\":\"openid-connect\",\"publicClient\":false,\"serviceAccountsEnabled\":true,\"standardFlowEnabled\":false,\"implicitFlowEnabled\":false,\"directAccessGrantsEnabled\":false," + authorizationField + "\"defaultClientScopes\":" + defaultScopes + ",\"optionalClientScopes\":[],"
                 + "\"attributes\":{\"" + (managed ? "sixpay.prov2.managed" : "unmanaged")
                 + "\":\"true\"}}";
     }
@@ -111,5 +114,23 @@ class KeycloakM2mActivationHttpTest {
         assertEquals(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME, failureCategory());
         assertEquals(1, puts.get());
         assertFalse(enabled);
+    }
+
+    @Test void authorizationServicesEnabledPreventsActivation() {
+        authorizationField = "\"authorizationServicesEnabled\":true,";
+        assertEquals(KeycloakM2mAdminException.Category.CONFLICT, failureCategory());
+        assertEquals(0, puts.get());
+    }
+
+    @Test void unexpectedMapperPropertyPreventsActivation() {
+        mapperJson = mapperJson.replace("\"config\":{", "\"config\":{\"unexpected\":\"false\",");
+        assertEquals(KeycloakM2mAdminException.Category.CONFLICT, failureCategory());
+        assertEquals(0, puts.get());
+    }
+
+    @Test void userInfoClaimPreventsActivation() {
+        mapperJson = mapperJson.replace("\"userinfo.token.claim\":\"false\"", "\"userinfo.token.claim\":\"true\"");
+        assertEquals(KeycloakM2mAdminException.Category.CONFLICT, failureCategory());
+        assertEquals(0, puts.get());
     }
 }

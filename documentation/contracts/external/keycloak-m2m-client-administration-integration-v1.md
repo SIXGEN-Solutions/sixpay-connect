@@ -44,6 +44,28 @@ Provider response 201 does not prove effective scope isolation. Verify realm def
 - No blind retry. Effective role isolation and concurrency require independent validation.
 - Local only; no production authorization.
 
+### PROV-4C.7B.2-HF1 — Keycloak 26.8.1 representation compatibility
+
+The local lab returned a disabled managed client with a null/omitted
+`authorizationServicesEnabled` and the expected audience mapper. Keycloak
+26.8.1 `ModelToRepresentation.toRepresentation(ClientModel, KeycloakSession)`
+sets the authorization flag to true only when the authorization feature is
+available and a resource server exists. The adapter therefore accepts only
+absent/null or boolean false for that flag, with no non-null authorization
+settings. True and malformed values remain rejected; all other client
+restrictions are unchanged.
+
+The dedicated mapper may include the following recognized provider defaults:
+`introspection.token.claim` = `"true"`, `userinfo.token.claim` = `"false"`, and
+`lightweight.claim` = `"false"`. Each is optional but, when present, must match
+its exact string value. The three original mapper properties remain mandatory.
+Additional audiences, unknown configuration keys, additional mappers and
+business scopes remain forbidden. No provider mutation, role grant, or scope
+repair is introduced by this normalization. Real JWT proof, effective role
+isolation and concurrency validation remain separate gates.
+
+Source: Keycloak 26.8.1 `server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java`.
+
 ## Security and uncertainty
 
 - Local trial showed `query-clients` + `view-clients` + `create-client` -> 403 for the Admin REST POST; adding `manage-clients` in disposable realm -> 201 and successful disable.

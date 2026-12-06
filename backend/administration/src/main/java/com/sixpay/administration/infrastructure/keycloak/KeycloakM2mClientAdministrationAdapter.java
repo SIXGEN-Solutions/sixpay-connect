@@ -195,9 +195,21 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
                 && Boolean.FALSE.equals(client.get("standardFlowEnabled"))
                 && Boolean.FALSE.equals(client.get("implicitFlowEnabled"))
                 && Boolean.FALSE.equals(client.get("directAccessGrantsEnabled"))
-                && Boolean.FALSE.equals(client.get("authorizationServicesEnabled"))
+                && authorizationServicesDisabled(client)
                 && List.of().equals(client.get("defaultClientScopes"))
                 && List.of().equals(client.get("optionalClientScopes"));
+    }
+
+    // Keycloak 26.8.1 ModelToRepresentation only sets this flag when a
+    // resource server exists. Absent/null is its disabled representation.
+    private static boolean authorizationServicesDisabled(Map<String, Object> client) {
+        Object enabled = client.get("authorizationServicesEnabled");
+        return (enabled == null || Boolean.FALSE.equals(enabled))
+                && client.get("authorizationSettings") == null;
+    }
+
+    private static boolean absentOrExpected(Map<?, ?> config, String key, String expected) {
+        return !config.containsKey(key) || expected.equals(config.get(key));
     }
 
     private boolean audienceCompliant(Map<String, Object> client, String token) {
@@ -216,8 +228,12 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
                     && "true".equals(config.get("access.token.claim"))
                     && "false".equals(config.get("id.token.claim"))
                     && !config.containsKey("included.client.audience")
+                    && absentOrExpected(config, "introspection.token.claim", "true")
+                    && absentOrExpected(config, "userinfo.token.claim", "false")
+                    && absentOrExpected(config, "lightweight.claim", "false")
                     && config.keySet().stream().allMatch(k -> List.of("included.custom.audience",
-                        "access.token.claim", "id.token.claim").contains(k));
+                        "access.token.claim", "id.token.claim", "introspection.token.claim",
+                        "userinfo.token.claim", "lightweight.claim").contains(k));
         } catch (RestClientResponseException ex) { throw classified(ex); }
           catch (RestClientException ex) { throw failure(KeycloakM2mAdminException.Category.PROVIDER_FAILURE); }
     }

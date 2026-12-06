@@ -1,20 +1,6 @@
-try {
-    $Response = Invoke-WebRequest `
-        -Uri $PaymentUrl `
-        -UseBasicParsing `
-        -Headers @{
-            Authorization = "Bearer $AccessToken"
-            "X-Correlation-Id" = "prov4cv-s03-valid-token"
-        } `
-        -ErrorAction Stop
+$Mappers = @(Invoke-RestMethod `
+    -Method Get `
+    -Uri "$KeycloakUrl/admin/realms/$Realm/clients/$ClientUuid/protocol-mappers/models" `
+    -Headers $Headers)
 
-    Write-Host "HTTP $($Response.StatusCode)"
-}
-catch {
-    if ($_.Exception.Response) {
-        Write-Host "HTTP $([int]$_.Exception.Response.StatusCode)"
-    }
-    else {
-        throw
-    }
-}
+$Mappers | ConvertTo-Json -Depth 10
