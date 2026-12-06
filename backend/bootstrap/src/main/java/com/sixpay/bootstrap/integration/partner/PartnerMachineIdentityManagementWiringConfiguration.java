@@ -1,6 +1,11 @@
 package com.sixpay.bootstrap.integration.partner;
 
 import com.sixpay.security.application.port.input.PartnerMachineIdentityManagementUseCase;
+import com.sixpay.security.application.port.input.M2mEntitlementManagementUseCase;
+import com.sixpay.security.application.port.input.M2mEntitlementAuthorizationUseCase;
+import com.sixpay.security.application.port.output.M2mEntitlementStore;
+import com.sixpay.security.application.service.M2mEntitlementManagementService;
+import com.sixpay.security.application.service.M2mEntitlementAuthorizationService;
 import com.sixpay.security.application.port.output.PartnerEligibilityPort;
 import com.sixpay.security.application.port.output.PartnerMachineIdentityManagementPort;
 import com.sixpay.security.application.port.output.SecurityAuditPort;
@@ -14,6 +19,17 @@ import org.springframework.context.annotation.Configuration;
 /** Composition only; Security owns management logic and persistence. */
 @Configuration(proxyBeanMethods = false)
 public class PartnerMachineIdentityManagementWiringConfiguration {
+    @Bean
+    M2mEntitlementManagementUseCase m2mEntitlementManagementUseCase(CurrentUserProvider users,
+            PartnerEligibilityPort eligibility, PartnerMachineIdentityManagementPort identities,
+            M2mEntitlementStore store, SecurityAuditPort audit) {
+        return new M2mEntitlementManagementService(users, eligibility, identities, store, audit);
+    }
+    @Bean
+    M2mEntitlementAuthorizationUseCase m2mEntitlementAuthorizationUseCase(
+            M2mEntitlementStore store, PartnerEligibilityPort eligibility) {
+        return new M2mEntitlementAuthorizationService(store, eligibility);
+    }
     @Bean
     PartnerMachineIdentityMutationService partnerMachineIdentityMutationService(
             PartnerMachineIdentityManagementPort port, SecurityAuditPort audit) {

@@ -1,6 +1,7 @@
 package com.sixpay.security.infrastructure.authentication.machine;
 
 import com.sixpay.security.authentication.AuthenticatedMachineIdentity;
+import com.sixpay.security.application.port.input.M2mEntitlementAuthorizationUseCase;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -37,9 +38,18 @@ public final class M2mJwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String VERIFY_SUFFIX = "/verify";
     private static final String RESEND_SUFFIX = "/resend";
     private final JwtDecoder decoder;
+    private final M2mEntitlementAuthorizationUseCase entitlementAuthorization;
 
+    /** Existing runtime construction retained until the strict profile/flag is approved. */
     public M2mJwtAuthenticationFilter(JwtDecoder decoder) {
         this.decoder = java.util.Objects.requireNonNull(decoder);
+        this.entitlementAuthorization = null;
+    }
+
+    /** Strict construction: a non-null authoritative guard is mandatory, with no fallback. */
+    public M2mJwtAuthenticationFilter(JwtDecoder decoder, M2mEntitlementAuthorizationUseCase entitlementAuthorization) {
+        this.decoder = java.util.Objects.requireNonNull(decoder);
+        this.entitlementAuthorization = java.util.Objects.requireNonNull(entitlementAuthorization);
     }
 
     public static boolean isInitiateRequest(HttpServletRequest request) {
@@ -150,6 +160,20 @@ public final class M2mJwtAuthenticationFilter extends OncePerRequestFilter {
         if (blank(clientId)) {
             reject(response, HttpServletResponse.SC_UNAUTHORIZED);
             return;
+        }
+
+        if (entitlementAuthorization != null) {
+            final boolean authorized;
+            try {
+                authorized = entitlementAuthorization.isAuthorized(clientId.strip(), required);
+            } catch (RuntimeException unavailable) {
+                reject(response, HttpServletResponse.SC_FORBIDDEN);
+                return;
+            }
+            if (!authorized) {
+                reject(response, HttpServletResponse.SC_FORBIDDEN);
+                return;
+            }
         }
 
         var machine = new AuthenticatedMachineIdentity(clientId.strip());
