@@ -1,6 +1,17 @@
 package com.sixpay.bootstrap.integration.persistence;
 
 import com.sixpay.SixpayApplication;
+import com.sixpay.administration.application.service.PartnerM2mEntitlementProjectionService;
+import com.sixpay.administration.application.port.output.KeycloakM2mEntitlementProjectionPort.ProjectionException;
+import com.sixpay.administration.application.port.output.KeycloakM2mEntitlementProjectionPort.Failure;
+import com.sixpay.security.infrastructure.authentication.machine.M2mJwtAuthenticationFilter;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.core.context.SecurityContextHolder;
+import java.time.Instant;
+import java.util.concurrent.atomic.AtomicBoolean;
 import com.sixpay.security.application.exception.M2mEntitlementConflictException;
 import com.sixpay.security.application.port.input.M2mEntitlementManagementUseCase;
 import com.sixpay.security.application.port.input.M2mEntitlementManagementUseCase.ReplaceCommand;
@@ -215,6 +226,143 @@ class M2mEntitlementPersistenceIT {
         assertThat(authorization.isAuthorized(client, INITIATE)).isFalse();
         assertThat(auditCount(client, "new-grant")).isEqualTo(1);
     }
+
+    // C.4: actual transactional Security + actual Administration HTTP adapter.
+    // JWT decoding alone is simulated: this is not a cryptographic or live Keycloak proof.
+    private M2mJwtAuthenticationFilter strictFilter(String client) {
+        JwtDecoder decoder = mock(JwtDecoder.class);
+        when(decoder.decode("fixture-same-token")).thenReturn(Jwt.withTokenValue("fixture-same-token")
+                .header("alg", "RS256").subject("fixture-service-account")
+                .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(300))
+                .claim("azp", client).claim("scope", READ).audience(List.of("sixpay-api")).build());
+        return new M2mJwtAuthenticationFilter(decoder, authorization);
+    }
+
+    private void checkRead(M2mJwtAuthenticationFilter filter, int expected) throws Exception {
+        var request = new MockHttpServletRequest("GET", "/api/v1/payments/PAY-01ARZ3NDEKTSV4RRFFQ69G5FAV");
+        request.addHeader("Authorization", "Bearer fixture-same-token");
+        var response = new MockHttpServletResponse();
+        var reached = new AtomicBoolean();
+        try {
+            filter.doFilter(request, response, (r, s) -> reached.set(true));
+            assertThat(response.getStatus()).isEqualTo(expected);
+            assertThat(reached.get()).isEqualTo(expected == 200);
+            assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        } finally { SecurityContextHolder.clearContext(); }
+    }
+
+    @Test void integratedProjectionReplayWithdrawalAndSameToken() throws Exception {
+        String client = activeMachine();
+        String other = activeMachine();
+        var filter = strictFilter(client);
+        try (var remote = new M2mEntitlementHttpFixture(client)) {
+            var service = new PartnerM2mEntitlementProjectionService(entitlements, (id, expected, desired) -> {
+                assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+                assertThat(entitlements.get(id).projectionStatus()).isEqualTo("PENDING");
+                assertThat(authorization.isAuthorized(id, READ)).isFalse();
+                return remote.adapter.replace(id, expected, desired);
+            });
+            checkRead(filter, 403);
+            var grant = command(0, "c4-grant", READ);
+            var result = service.replace(client, grant);
+            assertThat(result.projectionStatus()).isEqualTo("CONFIRMED");
+            assertThat(result.version()).isEqualTo(1);
+            assertThat(result.effectiveScopes()).containsExactly(READ);
+            assertThat(remote.assigned).containsExactly(READ);
+            assertThat(remote.writes).containsExactly("PUT " + READ);
+            assertThat(auditCount(client, "c4-grant")).isEqualTo(3);
+            checkRead(filter, 200); // filter-chain sentinel only, not a Payment HTTP response
+            checkRead(strictFilter(other), 403);
+            assertThat(service.replace(client, grant)).isEqualTo(result);
+            assertThrows(M2mEntitlementConflictException.class,
+                    () -> service.replace(client, command(0, "c4-grant", INITIATE)));
+            assertThat(remote.writes).containsExactly("PUT " + READ);
+            var replacement = service.replace(client, command(1, "c4-replace", INITIATE));
+            assertThat(replacement.effectiveScopes()).containsExactly(INITIATE);
+            assertThat(remote.writes).containsExactly("PUT " + READ, "DELETE " + READ, "PUT " + INITIATE);
+            assertThat(remote.assigned).containsExactly(INITIATE);
+            checkRead(filter, 403);
+            assertThat(service.replace(client, grant)).isEqualTo(result);
+            assertThat(entitlements.get(client).version()).isEqualTo(2);
+            assertThat(remote.writes).hasSize(3);
+            assertThat(auditCount(client, "c4-grant")).isEqualTo(3);
+            var empty = service.replace(client, command(2, "c4-withdraw"));
+            assertThat(empty.effectiveScopes()).isEmpty();
+            assertThat(remote.assigned).isEmpty();
+            assertThat(remote.writes).hasSize(4);
+            assertThat(remote.adapter.isAudienceCompliant(client)).isTrue();
+        }
+    }
+
+    @Test void integratedUnknownAfterRemoteMutationNeverReplays() throws Exception {
+        String client = activeMachine();
+        try (var remote = new M2mEntitlementHttpFixture(client)) {
+            var service = new PartnerM2mEntitlementProjectionService(entitlements, remote.adapter);
+            remote.mutationStatus = 503;
+            var cmd = command(0, "c4-unknown", READ);
+            assertThat(assertThrows(ProjectionException.class, () -> service.replace(client, cmd)).failure()).isEqualTo(Failure.UNKNOWN);
+            assertThat(remote.assigned).containsExactly(READ); // provider applied, response failed
+            assertThat(entitlements.get(client).projectionStatus()).isEqualTo("UNKNOWN");
+            assertThat(entitlements.get(client).effectiveScopes()).isEmpty();
+            checkRead(strictFilter(client), 403);
+            assertThat(auditCount(client, "c4-unknown")).isEqualTo(2);
+            assertThrows(ProjectionException.class, () -> service.replace(client, cmd));
+            assertThrows(M2mEntitlementConflictException.class, () -> service.replace(client, command(1, "c4-new", READ)));
+            assertThat(remote.writes).containsExactly("PUT " + READ);
+        }
+    }
+
+    @Test void integratedDriftNeverRepairsUnexpectedAssociation() throws Exception {
+        String client = activeMachine();
+        try (var remote = new M2mEntitlementHttpFixture(client)) {
+            remote.assigned.add(INITIATE);
+            var service = new PartnerM2mEntitlementProjectionService(entitlements, remote.adapter);
+            assertThat(assertThrows(ProjectionException.class, () -> service.replace(client, command(0, "c4-drift", READ))).failure()).isEqualTo(Failure.DRIFT);
+            assertThat(entitlements.get(client).projectionStatus()).isEqualTo("DRIFT");
+            assertThat(remote.writes).isEmpty();
+            assertThat(remote.assigned).containsExactly(INITIATE);
+            checkRead(strictFilter(client), 403);
+        }
+    }
+
+    @Test void integratedRevocationBetweenReadbackAndConfirmationDeniesGrant() throws Exception {
+        String client = activeMachine();
+        try (var remote = new M2mEntitlementHttpFixture(client)) {
+            // Deterministic interleaving at the provider boundary, not a D12 concurrency proof.
+            var service = new PartnerM2mEntitlementProjectionService(entitlements, (id, expected, desired) -> {
+                var verified = remote.adapter.replace(id, expected, desired);
+                identities.emergencyRevoke(id, PARTNER, "c4-emergency");
+                return verified;
+            });
+            assertThat(assertThrows(ProjectionException.class, () -> service.replace(client, command(0, "c4-revoked", READ))).failure()).isEqualTo(Failure.UNKNOWN);
+            assertThat(remote.assigned).containsExactly(READ);
+            assertThat(entitlements.get(client).projectionStatus()).isEqualTo("UNKNOWN");
+            assertThat(entitlements.get(client).effectiveScopes()).isEmpty();
+            checkRead(strictFilter(client), 403);
+            assertThat(remote.writes).hasSize(1);
+        }
+    }
+
+    @Test void integratedAuditFailureAfterProviderSuccessLeavesDurablePending() throws Exception {
+        String client = activeMachine();
+        try (var remote = new M2mEntitlementHttpFixture(client)) {
+            var service = new PartnerM2mEntitlementProjectionService(entitlements, (id, expected, desired) -> {
+                var verified = remote.adapter.replace(id, expected, desired);
+                doThrow(new IllegalStateException("synthetic audit failure")).when(audit).record(any());
+                return verified;
+            });
+            var cmd = command(0, "c4-audit-failure", READ);
+            assertThat(assertThrows(ProjectionException.class, () -> service.replace(client, cmd)).failure()).isEqualTo(Failure.UNKNOWN);
+            assertThat(remote.assigned).containsExactly(READ);
+            assertThat(entitlements.get(client).projectionStatus()).isEqualTo("PENDING");
+            assertThat(entitlements.get(client).effectiveScopes()).isEmpty();
+            assertThat(auditCount(client, "c4-audit-failure")).isEqualTo(1);
+            checkRead(strictFilter(client), 403);
+            assertThrows(ProjectionException.class, () -> service.replace(client, cmd));
+            assertThat(remote.writes).containsExactly("PUT " + READ);
+        }
+    }
+
     @Test void concurrentDifferentCorrelationsHaveExactlyOneReservation() throws Exception {
         String client = activeMachine();
         CountDownLatch ready = new CountDownLatch(2);
