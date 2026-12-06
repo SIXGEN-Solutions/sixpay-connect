@@ -83,6 +83,51 @@ class PartnerM2mSecretRotationServiceTest {
         verify(keycloak, never()).generate(anyString());
     }
 
+    @Test void reservedEmergencyRevocationBlocksStartAndFinalization() {
+        when(revocations.isReserved("machine-1")).thenReturn(true);
+        assertThrows(M2mSecretRotationConflictException.class,
+                () -> service.start("machine-1", "P1", "corr"));
+        assertThrows(M2mSecretRotationConflictException.class,
+                () -> service.finalizeRotation("machine-1", "P1", "corr"));
+        verifyNoInteractions(vault, keycloak, operations);
+    }
+
+    @Test void revocationBetweenReservationAndGenerateStopsProviderWrite() {
+        when(identities.isEmergencyRevoked("machine-1")).thenReturn(false, true);
+        assertThrows(M2mSecretRotationUnresolvedException.class,
+                () -> service.start("machine-1", "P1", "corr"));
+        verify(operations).transition("machine-1", "corr", "STARTED", "REMOTE_IN_FLIGHT");
+        verify(keycloak, never()).generate(anyString());
+        verify(vault, never()).stage(anyString(), anyString(), any(), anyString());
+        verify(operations, never()).transition(eq("machine-1"), eq("corr"),
+                eq("DELIVERY_IN_FLIGHT"), eq("OVERLAP_CONFIRMED"));
+    }
+
+    @Test void revocationAfterVaultStagePreventsOverlapConfirmation() {
+        when(identities.isEmergencyRevoked("machine-1")).thenReturn(false, false, true);
+        assertThrows(M2mSecretRotationUnresolvedException.class,
+                () -> service.start("machine-1", "P1", "corr"));
+        verify(keycloak, times(1)).generate("machine-1");
+        verify(vault).stage("machine-1", "P1", fresh, "corr");
+        verify(operations).transition("machine-1", "corr", "REMOTE_IN_FLIGHT", "DELIVERY_IN_FLIGHT");
+        verify(operations, never()).transition(eq("machine-1"), eq("corr"),
+                eq("DELIVERY_IN_FLIGHT"), eq("OVERLAP_CONFIRMED"));
+    }
+
+    @Test void revocationBeforeFinalizationDeleteLeavesOperationUnresolved() {
+        when(operations.load("machine-1", "corr")).thenReturn(new M2mSecretRotationOperationPort.Operation(
+                "machine-1", "P1", "corr", "OVERLAP_CONFIRMED"));
+        when(identities.isEmergencyRevoked("machine-1")).thenReturn(false, true);
+        assertThrows(M2mSecretRotationUnresolvedException.class,
+                () -> service.finalizeRotation("machine-1", "P1", "corr"));
+        verify(vault).requireAdopted("machine-1", "P1", "corr");
+        verify(operations).transition("machine-1", "corr", "OVERLAP_CONFIRMED", "FINALIZE_IN_FLIGHT");
+        verify(keycloak, never()).invalidatePrevious(anyString());
+        verify(vault, never()).promote(anyString(), anyString(), anyString());
+        verify(operations, never()).transition(eq("machine-1"), eq("corr"),
+                eq("FINALIZE_IN_FLIGHT"), eq("COMPLETED"));
+    }
+
     @Test void finalizeRequiresPartnerAdoption() {
         when(operations.load("machine-1", "corr")).thenReturn(new M2mSecretRotationOperationPort.Operation(
                 "machine-1", "P1", "corr", "OVERLAP_CONFIRMED"));
