@@ -193,6 +193,7 @@ contracts:
         - "Local ADMIN activation only; no production exposure without IAM, mTLS and end-to-end signoff"
         - "Activation may enable an existing owned Keycloak client and Security association; no Payment scopes, secret delivery or deployment"
         - "PROV-4B adds audited Security activation and durable Administration operation state"
+        - "Audience conformity required before activation and recovery; no mapper repair"
 
 
   # PROV-3C — ADMIN API approved by project owner for local implementation only; no production release.
@@ -224,6 +225,7 @@ contracts:
         - "No client activation, Payment scopes or secrets in API requests or responses"
         - "No new database schema, provider credential lifecycle or frontend in PROV-3C"
         - "Existing PROV-3A orchestration remains the only implementation of business workflow"
+        - "Dedicated environment-configured SIXPAY audience mapper required; no historical migration"
 
   # PROV-2B — outbound Keycloak M2M administration; approved for local implementation.
   # Production privileges, secret vault, realm isolation and deployment require separate validation.
@@ -257,6 +259,7 @@ contracts:
         - "Service account dedicated to Keycloak administration and secret externalized"
         - "No blind retry after uncertain remote mutation outcome"
         - "manage-clients privileges and inherited scopes require formal Security approval"
+        - "Dedicated client audience mapper creation and read-back only; no realm-wide mutation"
 
   # PROPOSAL ONLY. Must receive product, architecture and security approval before use.
   - id: "general-parameter-management-api-v1"

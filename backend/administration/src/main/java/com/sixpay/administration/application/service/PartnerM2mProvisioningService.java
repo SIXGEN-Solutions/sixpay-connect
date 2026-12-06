@@ -63,10 +63,13 @@ public final class PartnerM2mProvisioningService implements PartnerM2mProvisioni
             }
         }
 
+        if (machineIdentities.isEmergencyRevoked(clientId))
+            throw new IllegalStateException("Emergency-revoked client cannot be provisioned");
+
         // createDisabled checks existing client ownership and enabled=false, and reconciles
         // unknown remote POST outcomes by lookup without blind retry.
         KeycloakM2mClientView remote = keycloak.createDisabled(clientId);
-        if (!clientId.equals(remote.clientId()) || remote.enabled()) {
+        if (!clientId.equals(remote.clientId()) || remote.enabled() || !keycloak.isAudienceCompliant(clientId)) {
             throw new IllegalStateException("Keycloak client is not safely disabled");
         }
 
@@ -88,7 +91,8 @@ public final class PartnerM2mProvisioningService implements PartnerM2mProvisioni
         if (!clientId.equals(confirmedRemote.clientId()) || confirmedRemote.enabled()
                 || !clientId.equals(confirmedLink.machineSubject())
                 || !partnerIdentifier.equals(confirmedLink.partnerIdentifier())
-                || confirmedLink.enabled()) {
+                || confirmedLink.enabled() || machineIdentities.isEmergencyRevoked(clientId)
+                || !keycloak.isAudienceCompliant(clientId)) {
             throw new IllegalStateException("Provisioning state verification failed");
         }
         return new PartnerM2mProvisioningView(clientId, partnerIdentifier, false, false);

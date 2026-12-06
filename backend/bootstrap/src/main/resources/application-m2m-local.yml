@@ -1,6 +1,9 @@
 # M2M-only local overlay: activate alongside the existing SIXPAY runtime profile.
 # No human LOCAL/LDAP/OIDC settings are changed. Do not use in production.
 sixpay:
+  administration:
+    keycloak:
+      audience: ${SIXPAY_M2M_AUDIENCE:sixpay-api}
   security:
     m2m:
       enabled: ${SIXPAY_M2M_ENABLED:true}

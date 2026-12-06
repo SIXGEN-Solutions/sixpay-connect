@@ -35,6 +35,7 @@ class PartnerM2mProvisioningRecoveryTest {
         when(users.requireCurrentUser()).thenReturn(
                 new AuthenticatedUser("admin-subject", "admin", Set.of("ROLE_ADMIN")));
         when(partners.isActivePartner("PARTNER-1")).thenReturn(true);
+        when(keycloak.isAudienceCompliant("machine-1")).thenReturn(true);
         when(keycloak.createDisabled("machine-1")).thenAnswer(invocation -> {
             keycloakExists.set(true);
             return new KeycloakM2mClientView("machine-1", false);

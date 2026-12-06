@@ -66,7 +66,8 @@ public final class PartnerM2mRecoveryCompletionService implements PartnerM2mReco
         var kc = keycloak.findExact(client)
                 .orElseThrow(() -> new IllegalStateException("Keycloak client missing"));
         if (!client.equals(kc.clientId()) || !kc.enabled()
-                || !keycloak.isOwnedEnabledAndScopeRestricted(client))
+                || !keycloak.isOwnedEnabledAndScopeRestricted(client)
+                || !keycloak.isAudienceCompliant(client) || identities.isEmergencyRevoked(client))
             throw new IllegalStateException("Keycloak activation or ownership not confirmed");
         var link = identities.findAdministrative(client)
                 .orElseThrow(() -> new IllegalStateException("Security association missing"));

@@ -61,6 +61,8 @@ public final class PartnerM2mActivationService implements PartnerM2mActivationUs
                 var before = keycloak.findExact(client)
                         .orElseThrow(() -> new IllegalStateException("Keycloak client missing"));
                 if (before.enabled()) throw new IllegalStateException("Keycloak client already enabled");
+                if (!keycloak.isAudienceCompliant(client))
+                    throw new IllegalStateException("Keycloak audience not confirmed");
                 var enabled = keycloak.enable(client);
                 if (!enabled.enabled() || !client.equals(enabled.clientId()))
                     throw new IllegalStateException("Remote activation not confirmed");
@@ -104,7 +106,7 @@ public final class PartnerM2mActivationService implements PartnerM2mActivationUs
                 throw new IllegalStateException("Partner no longer active");
             var remote = keycloak.findExact(client)
                     .orElseThrow(() -> new IllegalStateException("Keycloak unavailable"));
-            if (!remote.enabled() || !client.equals(remote.clientId()))
+            if (!remote.enabled() || !client.equals(remote.clientId()) || !keycloak.isAudienceCompliant(client))
                 throw new IllegalStateException("Remote activation not confirmed");
             var link = identities.findAdministrative(client)
                     .orElseThrow(() -> new IllegalStateException("Association not found"));
@@ -131,7 +133,8 @@ public final class PartnerM2mActivationService implements PartnerM2mActivationUs
         if (!partners.isActivePartner(partner)) throw new IllegalStateException("Partner not active");
         var kc = keycloak.findExact(client).orElseThrow(() -> new IllegalStateException("Keycloak not found"));
         var link = identities.findAdministrative(client).orElseThrow(() -> new IllegalStateException("Association not found"));
-        if (!kc.enabled() || !link.enabled() || !partner.equals(link.partnerIdentifier()))
+        if (!kc.enabled() || !link.enabled() || !partner.equals(link.partnerIdentifier())
+                || identities.isEmergencyRevoked(client) || !keycloak.isAudienceCompliant(client))
             throw new IllegalStateException("Activation not confirmed");
         return new PartnerM2mActivationView(client, partner, true, true);
     }

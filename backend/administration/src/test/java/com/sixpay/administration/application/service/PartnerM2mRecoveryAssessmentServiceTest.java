@@ -44,6 +44,7 @@ class PartnerM2mRecoveryAssessmentServiceTest {
                 CLIENT, PARTNER, CORRELATION, "admin", "SECURITY_IN_FLIGHT"));
         when(identities.findAdministrative(CLIENT)).thenReturn(Optional.of(link(false)));
         when(partners.isActivePartner(PARTNER)).thenReturn(true);
+        when(keycloak.isAudienceCompliant(CLIENT)).thenReturn(true);
         when(keycloak.findExact(CLIENT)).thenReturn(Optional.of(new KeycloakM2mClientView(CLIENT, true)));
     }
 

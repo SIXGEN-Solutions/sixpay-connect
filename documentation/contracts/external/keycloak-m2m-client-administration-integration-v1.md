@@ -35,6 +35,15 @@
 
 Provider response 201 does not prove effective scope isolation. Verify realm defaults/mappers.
 
+## PROV-4C.7B — approved local audience foundation
+
+- Create a disabled client with its dedicated `sixpay-api-audience` mapper in the client representation.
+- GET `/admin/realms/{realm}/clients/{uuid}/protocol-mappers/models` verifies the mapper.
+- Mapper: `oidc-audience-mapper`, configured custom audience, access token true, ID token false.
+- No mapper repair, deletion, global scope change or automatic migration of historical clients.
+- No blind retry. Effective role isolation and concurrency require independent validation.
+- Local only; no production authorization.
+
 ## Security and uncertainty
 
 - Local trial showed `query-clients` + `view-clients` + `create-client` -> 403 for the Admin REST POST; adding `manage-clients` in disposable realm -> 201 and successful disable.

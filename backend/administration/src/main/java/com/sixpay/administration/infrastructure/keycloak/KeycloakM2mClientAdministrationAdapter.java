@@ -58,7 +58,7 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
         if (existing != null) {
             if (!owned(existing) || Boolean.TRUE.equals(existing.get("enabled")))
                 throw failure(KeycloakM2mAdminException.Category.CONFLICT);
-            return view(existing);
+            return confirmedDisabled(existing, token);
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("clientId", id);
@@ -74,19 +74,20 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
         body.put("defaultClientScopes", List.of());
         body.put("optionalClientScopes", List.of());
         body.put("attributes", Map.of(MARKER, "true"));
+        body.put("protocolMappers", List.of(audienceMapper()));
         try {
             http.post().uri(adminClientsPath()).headers(h -> h.setBearerAuth(token))
                     .contentType(MediaType.APPLICATION_JSON).body(body).retrieve().toBodilessEntity();
         } catch (RestClientResponseException ex) {
             if (ex.getStatusCode().value() == 409) {
                 var reloaded = lookup(id, token);
-                if (reloaded != null && owned(reloaded) && Boolean.FALSE.equals(reloaded.get("enabled"))) return view(reloaded);
+                if (reloaded != null && owned(reloaded) && Boolean.FALSE.equals(reloaded.get("enabled"))) return confirmedDisabled(reloaded, token);
                 throw failure(KeycloakM2mAdminException.Category.CONFLICT);
             }
             if (ex.getStatusCode().is5xxServerError() || ex.getStatusCode().value() == 429) {
                 try {
                     var reloaded = lookup(id, token);
-                    if (reloaded != null && owned(reloaded) && Boolean.FALSE.equals(reloaded.get("enabled"))) return view(reloaded);
+                    if (reloaded != null && owned(reloaded) && Boolean.FALSE.equals(reloaded.get("enabled"))) return confirmedDisabled(reloaded, token);
                 } catch (RuntimeException ignored) { /* retain unknown outcome */ }
                 throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME);
             }
@@ -95,14 +96,14 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
             // Outcome may be unknown: only a read, never a repeated POST.
             try {
                 var reloaded = lookup(id, token);
-                if (reloaded != null && owned(reloaded) && Boolean.FALSE.equals(reloaded.get("enabled"))) return view(reloaded);
+                if (reloaded != null && owned(reloaded) && Boolean.FALSE.equals(reloaded.get("enabled"))) return confirmedDisabled(reloaded, token);
             } catch (RuntimeException ignored) { /* retain unknown outcome */ }
             throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME);
         }
         var reloaded = lookup(id, token);
         if (reloaded == null || !owned(reloaded) || !Boolean.FALSE.equals(reloaded.get("enabled")))
             throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME);
-        return view(reloaded);
+        return confirmedDisabled(reloaded, token);
     }
 
     @Override public KeycloakM2mClientView disable(String clientId) {
@@ -154,6 +155,8 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
                 || !List.of().equals(existing.get("optionalClientScopes"))) {
             throw failure(KeycloakM2mAdminException.Category.CONFLICT);
         }
+        if (!audienceCompliant(existing, token))
+            throw failure(KeycloakM2mAdminException.Category.CONFLICT);
         if (Boolean.TRUE.equals(existing.get("enabled"))) return view(existing);
         Object uuid = existing.get("id");
         if (!(uuid instanceof String str) || !str.matches("[a-zA-Z0-9-]{16,64}"))
@@ -170,9 +173,67 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
             throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME);
         }
         var verified = lookup(id, token);
-        if (verified == null || !owned(verified) || !Boolean.TRUE.equals(verified.get("enabled")))
+        if (verified == null || !Boolean.TRUE.equals(verified.get("enabled")) || !audienceCompliant(verified, token))
             throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME);
         return view(verified);
+    }
+
+    private static final String AUDIENCE_MAPPER = "sixpay-api-audience";
+
+    private Map<String, Object> audienceMapper() {
+        return Map.of("name", AUDIENCE_MAPPER, "protocol", "openid-connect",
+                "protocolMapper", "oidc-audience-mapper", "config", Map.of(
+                    "included.custom.audience", settings.audience(),
+                    "access.token.claim", "true", "id.token.claim", "false"));
+    }
+
+    private boolean restricted(Map<String, Object> client) {
+        return owned(client) && "openid-connect".equals(client.get("protocol"))
+                && Boolean.FALSE.equals(client.get("publicClient"))
+                && Boolean.TRUE.equals(client.get("serviceAccountsEnabled"))
+                && Boolean.FALSE.equals(client.get("fullScopeAllowed"))
+                && Boolean.FALSE.equals(client.get("standardFlowEnabled"))
+                && Boolean.FALSE.equals(client.get("implicitFlowEnabled"))
+                && Boolean.FALSE.equals(client.get("directAccessGrantsEnabled"))
+                && Boolean.FALSE.equals(client.get("authorizationServicesEnabled"))
+                && List.of().equals(client.get("defaultClientScopes"))
+                && List.of().equals(client.get("optionalClientScopes"));
+    }
+
+    private boolean audienceCompliant(Map<String, Object> client, String token) {
+        if (!restricted(client)) return false;
+        if (!(client.get("id") instanceof String uuid) || !uuid.matches("[a-zA-Z0-9-]{16,64}"))
+            return false;
+        try {
+            List<?> mappers = http.get().uri(adminClientsPath() + "/" + uuid + "/protocol-mappers/models")
+                    .headers(h -> h.setBearerAuth(token)).retrieve().body(List.class);
+            if (mappers == null || mappers.size() != 1 || !(mappers.getFirst() instanceof Map<?, ?> mapper))
+                return false;
+            if (!AUDIENCE_MAPPER.equals(mapper.get("name")) || !"openid-connect".equals(mapper.get("protocol"))
+                    || !"oidc-audience-mapper".equals(mapper.get("protocolMapper"))
+                    || !(mapper.get("config") instanceof Map<?, ?> config)) return false;
+            return settings.audience().equals(config.get("included.custom.audience"))
+                    && "true".equals(config.get("access.token.claim"))
+                    && "false".equals(config.get("id.token.claim"))
+                    && !config.containsKey("included.client.audience")
+                    && config.keySet().stream().allMatch(k -> List.of("included.custom.audience",
+                        "access.token.claim", "id.token.claim").contains(k));
+        } catch (RestClientResponseException ex) { throw classified(ex); }
+          catch (RestClientException ex) { throw failure(KeycloakM2mAdminException.Category.PROVIDER_FAILURE); }
+    }
+
+    @Override public boolean isAudienceCompliant(String clientId) {
+        String id = validClientId(clientId);
+        if (id.equals(settings.adminClientId())) return false;
+        String token = accessToken();
+        var client = lookup(id, token);
+        return client != null && audienceCompliant(client, token);
+    }
+
+    private KeycloakM2mClientView confirmedDisabled(Map<String, Object> client, String token) {
+        if (!Boolean.FALSE.equals(client.get("enabled")) || !audienceCompliant(client, token))
+            throw failure(KeycloakM2mAdminException.Category.CONFLICT);
+        return view(client);
     }
 
     private String accessToken() {

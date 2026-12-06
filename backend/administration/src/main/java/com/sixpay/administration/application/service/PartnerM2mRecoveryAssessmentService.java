@@ -92,7 +92,8 @@ public final class PartnerM2mRecoveryAssessmentService implements PartnerM2mReco
         Disposition disposition;
         if (remote == ResourceState.MISSING) {
             disposition = Disposition.KEYCLOAK_MISSING;
-        } else if (remote != ResourceState.ENABLED || security != ResourceState.ENABLED) {
+        } else if (remote != ResourceState.ENABLED || security != ResourceState.ENABLED
+                || !keycloak.isAudienceCompliant(client) || identities.isEmergencyRevoked(client)) {
             disposition = Disposition.RESOURCE_DIVERGENCE;
         } else {
             // Both enabled is NOT proof that the Security audit committed or

@@ -35,6 +35,7 @@ class PartnerM2mProvisioningServiceTest {
         when(users.requireCurrentUser()).thenReturn(
                 new AuthenticatedUser("admin-subject", "admin", Set.of("ROLE_ADMIN")));
         when(partners.isActivePartner("PARTNER-1")).thenReturn(true);
+        when(keycloak.isAudienceCompliant("machine-1")).thenReturn(true);
         when(identities.findAdministrative("machine-1")).thenReturn(Optional.empty());
     }
 

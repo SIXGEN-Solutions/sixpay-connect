@@ -29,6 +29,7 @@ class PartnerM2mActivationServiceTest {
     @BeforeEach void setup() {
         when(users.requireCurrentUser()).thenReturn(new AuthenticatedUser("admin", "admin", Set.of("ROLE_ADMIN")));
         when(partners.isActivePartner("PARTNER-1")).thenReturn(true);
+        when(keycloak.isAudienceCompliant("machine-1")).thenReturn(true);
         when(identities.findAdministrative("machine-1")).thenReturn(Optional.of(link(false)));
     }
     private static PartnerMachineIdentityAdministrationView link(boolean enabled) {

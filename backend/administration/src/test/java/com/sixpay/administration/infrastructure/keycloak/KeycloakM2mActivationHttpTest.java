@@ -23,6 +23,7 @@ class KeycloakM2mActivationHttpTest {
     AtomicInteger puts = new AtomicInteger();
     volatile boolean managed = true, enabled = false;
     volatile boolean fullScope = false;
+    volatile boolean mapperPresent = true;
     volatile int putStatus = 204;
     volatile boolean persistBeforeError = false;
 
@@ -40,7 +41,9 @@ class KeycloakM2mActivationHttpTest {
 
     private void clients(HttpExchange e) throws IOException {
         String uri = e.getRequestURI().toString();
-        if ("GET".equals(e.getRequestMethod())) {
+        if ("GET".equals(e.getRequestMethod()) && uri.endsWith("/protocol-mappers/models")) {
+            reply(e, 200, mapperPresent ? "[{\"name\":\"sixpay-api-audience\",\"protocol\":\"openid-connect\",\"protocolMapper\":\"oidc-audience-mapper\",\"config\":{\"included.custom.audience\":\"sixpay-api\",\"access.token.claim\":\"true\",\"id.token.claim\":\"false\"}}]" : "[]");
+        } else if ("GET".equals(e.getRequestMethod())) {
             if (uri.contains("clientId=" + CLIENT)) reply(e, 200, "[" + clientJson() + "]");
             else reply(e, 200, "[]");
         } else if ("PUT".equals(e.getRequestMethod()) && uri.endsWith("/" + UUID)) {
@@ -53,7 +56,7 @@ class KeycloakM2mActivationHttpTest {
     private String clientJson() {
         return "{\"id\":\"" + UUID + "\",\"clientId\":\"" + CLIENT + "\","
                 + "\"enabled\":" + enabled + ",\"fullScopeAllowed\":" + fullScope + ","
-                + "\"defaultClientScopes\":[],\"optionalClientScopes\":[],"
+                + "\"protocol\":\"openid-connect\",\"publicClient\":false,\"serviceAccountsEnabled\":true,\"standardFlowEnabled\":false,\"implicitFlowEnabled\":false,\"directAccessGrantsEnabled\":false,\"authorizationServicesEnabled\":false,\"defaultClientScopes\":[],\"optionalClientScopes\":[],"
                 + "\"attributes\":{\"" + (managed ? "sixpay.prov2.managed" : "unmanaged")
                 + "\":\"true\"}}";
     }
@@ -75,6 +78,11 @@ class KeycloakM2mActivationHttpTest {
         assertTrue(adapter.enable(CLIENT).enabled());
         assertEquals(1, puts.get());
         assertTrue(enabled);
+    }
+    @Test void missingAudienceCannotBeEnabled() {
+        mapperPresent = false;
+        assertEquals(KeycloakM2mAdminException.Category.CONFLICT, failureCategory());
+        assertEquals(0, puts.get());
     }
     @Test void unmanagedClientCannotBeEnabled() {
         managed = false;

@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: SIXPAY CONNECT - Partner M2M Provisioning Administration API
-  version: 1.0.0
+  version: 1.1.0
   description: >-
     ADMIN-only internal request to provision a Keycloak M2M client and its
     machine-to-Partner association in a confirmed disabled state.
@@ -34,7 +34,9 @@ paths:
       summary: Provision a disabled Keycloak client and disabled Security association
       description: >-
         Repeated commands may reconcile an existing disabled state. Never
-        enables Keycloak or Payment. A 503 may indicate an uncertain outcome;
+        enables Keycloak or Payment. A dedicated environment-configured access-token
+        audience mapper and empty scope lists are required. Existing divergent
+        clients are not repaired automatically. A 503 may indicate an uncertain outcome;
         query authoritative state before any retry.
       requestBody:
         required: true
@@ -43,7 +45,7 @@ paths:
             schema: {$ref: '#/components/schemas/ProvisionRequest'}
       responses:
         '200':
-          description: Both resources confirmed disabled
+          description: Both resources confirmed disabled and dedicated SIXPAY audience mapper verified
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ProvisionResult'}

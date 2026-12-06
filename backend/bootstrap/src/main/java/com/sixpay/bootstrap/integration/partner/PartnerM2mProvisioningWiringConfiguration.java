@@ -20,7 +20,11 @@ public class PartnerM2mProvisioningWiringConfiguration {
             KeycloakM2mClientAdministrationPort keycloak,
             PartnerMachineIdentityManagementUseCase identities,
             PartnerEligibilityPort eligibility,
-            CurrentUserProvider users) {
+            CurrentUserProvider users,
+            @org.springframework.beans.factory.annotation.Value("${sixpay.administration.keycloak.audience:${SIXPAY_M2M_AUDIENCE:sixpay-api}}") String administrationAudience,
+            @org.springframework.beans.factory.annotation.Value("${sixpay.security.m2m.audience:${SIXPAY_M2M_AUDIENCE:sixpay-api}}") String securityAudience) {
+        if (administrationAudience.isBlank() || !administrationAudience.equals(securityAudience))
+            throw new IllegalStateException("M2M audience configuration mismatch");
         PartnerProvisioningEligibilityPort preflight = eligibility::isActivePartner;
         return new PartnerM2mProvisioningService(keycloak, identities, preflight, users);
     }

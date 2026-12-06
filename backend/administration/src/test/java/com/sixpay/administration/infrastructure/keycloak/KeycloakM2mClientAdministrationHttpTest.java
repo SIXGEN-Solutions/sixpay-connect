@@ -27,6 +27,7 @@ class KeycloakM2mClientAdministrationHttpTest {
     private volatile boolean persistCreate = true;
     private volatile int lookupStatus = 200;
     private volatile String postedBody;
+    private volatile boolean mapperPresent = true;
 
     @BeforeEach void setup() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -46,7 +47,9 @@ class KeycloakM2mClientAdministrationHttpTest {
     private void clients(HttpExchange e) throws IOException {
         String method = e.getRequestMethod();
         String path = e.getRequestURI().getPath();
-        if ("GET".equals(method)) {
+        if ("GET".equals(method) && path.endsWith("/protocol-mappers/models")) {
+            reply(e, 200, mapperPresent ? "[{\"name\":\"sixpay-api-audience\",\"protocol\":\"openid-connect\",\"protocolMapper\":\"oidc-audience-mapper\",\"config\":{\"included.custom.audience\":\"sixpay-api\",\"access.token.claim\":\"true\",\"id.token.claim\":\"false\"}}]" : "[]");
+        } else if ("GET".equals(method)) {
             if (lookupStatus != 200) {
                 reply(e, lookupStatus, "{\"error\":\"stubbed\"}");
             } else if (e.getRequestURI().getRawQuery() != null
@@ -76,7 +79,7 @@ class KeycloakM2mClientAdministrationHttpTest {
 
     private String clientJson() {
         return "{\"id\":\"" + UUID + "\",\"clientId\":\"" + CLIENT
-                + "\",\"enabled\":" + enabled + ",\"attributes\":{\""
+                + "\",\"enabled\":" + enabled + ",\"protocol\":\"openid-connect\",\"publicClient\":false,\"serviceAccountsEnabled\":true,\"standardFlowEnabled\":false,\"implicitFlowEnabled\":false,\"directAccessGrantsEnabled\":false,\"authorizationServicesEnabled\":false,\"fullScopeAllowed\":false,\"defaultClientScopes\":[],\"optionalClientScopes\":[],\"attributes\":{\""
                 + (managed ? "sixpay.prov2.managed" : "other.marker") + "\":\"true\"}}";
     }
 
@@ -107,6 +110,13 @@ class KeycloakM2mClientAdministrationHttpTest {
         assertTrue(postedBody.contains("\"fullScopeAllowed\":false"));
         assertTrue(postedBody.contains("\"defaultClientScopes\":[]"));
         assertFalse(postedBody.contains("payment.initiate"));
+    }
+
+    @Test void missingMapperOnExistingClientIsRejectedWithoutWrite() {
+        exists = true;
+        mapperPresent = false;
+        assertEquals(KeycloakM2mAdminException.Category.CONFLICT, category(() -> adapter.createDisabled(CLIENT)));
+        assertEquals(0, posts.get());
     }
 
     @Test void existingManagedDisabledIsReused() {

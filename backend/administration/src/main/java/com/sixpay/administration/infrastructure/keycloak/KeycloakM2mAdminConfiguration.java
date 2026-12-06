@@ -17,14 +17,15 @@ public class KeycloakM2mAdminConfiguration {
             @Value("${sixpay.administration.keycloak.base-url:}") String baseUrl,
             @Value("${sixpay.administration.keycloak.realm:}") String realm,
             @Value("${sixpay.administration.keycloak.admin-client-id:}") String clientId,
-            @Value("${sixpay.administration.keycloak.admin-client-secret:}") String secret) {
+            @Value("${sixpay.administration.keycloak.admin-client-secret:}") String secret,
+            @Value("${sixpay.administration.keycloak.audience:${SIXPAY_M2M_AUDIENCE:sixpay-api}}") String audience) {
         URI uri;
         try { uri = URI.create(baseUrl); }
         catch (IllegalArgumentException ex) {
             throw new KeycloakM2mAdminException(KeycloakM2mAdminException.Category.INVALID_CONFIGURATION);
         }
         return new KeycloakM2mClientAdministrationAdapter(
-                new KeycloakM2mAdminSettings(uri, realm, clientId, secret));
+                new KeycloakM2mAdminSettings(uri, realm, clientId, secret, audience));
     }
     @Bean
     @ConditionalOnProperty(prefix = "sixpay.administration.m2m-rotation", name = "enabled", havingValue = "true")

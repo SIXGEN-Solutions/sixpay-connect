@@ -36,6 +36,7 @@ class PartnerM2mRecoveryCompletionServiceTest {
         when(operations.claimRecovery(CLIENT, PARTNER, CORR, "SECURITY_IN_FLIGHT", "operator")).thenReturn(true);
         when(kc.findExact(CLIENT)).thenReturn(Optional.of(new KeycloakM2mClientView(CLIENT, true)));
         when(kc.isOwnedEnabledAndScopeRestricted(CLIENT)).thenReturn(true);
+        when(kc.isAudienceCompliant(CLIENT)).thenReturn(true);
         when(security.findAdministrative(CLIENT)).thenReturn(Optional.of(new PartnerMachineIdentityAdministrationView(
                 UUID.randomUUID(), CLIENT, PARTNER, true, null, null)));
         when(audit.hasCommittedEnable(CLIENT, PARTNER, CORR, "original-admin")).thenReturn(true);

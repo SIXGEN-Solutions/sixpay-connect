@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: SIXPAY CONNECT - Partner M2M Activation Administration API
-  version: 1.0.0
+  version: 1.1.0
   description: >-
     ADMIN-only activation of already-provisioned disabled M2M client and Security
     association. Requires durable operation, no automatic Payment scope or secret.
@@ -39,7 +39,8 @@ paths:
         LOCAL ONLY. Requires isolated maintenance runtime and independently verified
         quiescence of all prior workers. Acquires an exclusive durable claim; checks
         Keycloak, enabled Security link and matching committed audit. Never enables
-        resources. Unknown or divergent states remain blocked, with no automatic retry.
+        resources or repairs audience mappers. Dedicated audience conformity is required.
+        Unknown or divergent states remain blocked, with no automatic retry.
       requestBody:
         required: true
         content:
@@ -61,6 +62,8 @@ paths:
       summary: Activate a previously provisioned and disabled partner M2M identity
       description: >-
         Replays with the same correlationId may verify an already COMPLETED operation.
+        Dedicated audience conformity is required before enablement and confirmation.
+        Activation must not repair mappers or assign Payment scopes.
         UNKNOWN and interrupted operations require a separate operator procedure;
         an uncertain outcome never constitutes success.
       requestBody:
