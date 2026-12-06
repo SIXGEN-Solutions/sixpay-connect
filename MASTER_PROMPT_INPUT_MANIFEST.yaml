@@ -222,6 +222,8 @@ activeContractCapabilities:
       path: "documentation/contracts/external/keycloak-m2m-client-administration-integration-v1.md"
     - id: "partner-m2m-emergency-revocation-administration-api-v1"
       path: "documentation/contracts/internal/partner-m2m-emergency-revocation-administration-api-v1.yaml"
+    - id: "partner-m2m-entitlements-administration-api-v1"
+      path: "documentation/contracts/internal/partner-m2m-entitlements-administration-api-v1.yaml"
     - id: "partner-m2m-secret-rotation-administration-api-v1"
       path: "documentation/contracts/internal/partner-m2m-secret-rotation-administration-api-v1.yaml"
 

@@ -15,12 +15,15 @@ info:
     may consult only a Payment tied to its registered Partner and the original
     initiating machine identity (conservative current access policy).
     OAuth2 bearer JWT is required; mTLS is optional for these operations.
+    C-DEC-06 approval is limited to isolated local implementation; production
+    signoff remains outstanding. The existing initiating-machine ownership
+    rule is unchanged.
   x-sixpay-contract:
     registryId: payment-consultation-api-v1
     lifecycleStatus: ACTIVE_MVP
-    approvalStatus: PENDING_APPROVAL
-    generationPolicy: REFERENCE_ONLY
-    codeGenerationAllowed: false
+    approvalStatus: APPROVED
+    generationPolicy: ACTIVE
+    codeGenerationAllowed: true
     domain: payment
     capability: PAYMENT_CONSULTATION
     direction: PARTNER_TO_SIXPAY

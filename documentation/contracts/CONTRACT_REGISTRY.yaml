@@ -107,6 +107,36 @@ classificationModel:
         - "The physical contract declares info.x-sixpay-contract.capabilities"
         - "Physical metadata exactly matches registry entries sharing the path"
 contracts:
+  # PROV-4C.7C.1 — project-owner approved local contract; runtime exposure requires C.2/C.3/D coordination.
+  - id: "partner-m2m-entitlements-administration-api-v1"
+    path: "documentation/contracts/internal/partner-m2m-entitlements-administration-api-v1.yaml"
+    domain: "administration"
+    businessOwner: "administration"
+    deliveryOwner: "administration"
+    securityOwner: "security"
+    capability: "PARTNER_M2M_ENTITLEMENTS_ADMINISTRATION"
+    direction: "INTERNAL_CLIENT_TO_SIXPAY"
+    systemOfRecord: "SIXPAY"
+    lifecycleStatus: "ACTIVE_MVP"
+    approvalStatus: "APPROVED"
+    generationPolicy: "ACTIVE"
+    codeGenerationAllowed: true
+    security:
+      status: "APPROVED_FOR_LOCAL_IMPLEMENTATION"
+      authentication: ["HUMAN_SESSION_COOKIE", "CSRF_FOR_MUTATION"]
+      requiredRoles: ["ADMIN"]
+      dataClassification: "RESTRICTED"
+    mvpUsage:
+      included: true
+      readOnly: false
+      purpose:
+        - "Explicit complete replacement of the authoritative Security entitlement set"
+      constraints:
+        - "No default grants; no production deployment"
+        - "Runtime guard and durable inter-operation coordination required before exposure"
+        - "Keycloak optional scope projection only; no secret distribution"
+        - "No blind retry after uncertain provider outcome"
+
   # PROV-4B: approved for local implementation; NOT production release.
   # PROV-4C.5 — explicitly approved local-only rotation; no vault provider selected.
   - id: "partner-m2m-secret-rotation-administration-api-v1"
@@ -260,6 +290,7 @@ contracts:
         - "No blind retry after uncertain remote mutation outcome"
         - "manage-clients privileges and inherited scopes require formal Security approval"
         - "Dedicated client audience mapper creation and read-back only; no realm-wide mutation"
+        - "C.1 extension permits approved optional-scope associations only; runtime guard and durable coordination required before exposure"
 
   # PROPOSAL ONLY. Must receive product, architecture and security approval before use.
   - id: "general-parameter-management-api-v1"
@@ -320,8 +351,7 @@ contracts:
         - "Domain-specific semantics remain owned by the setting domain"
         - "Rollback never deletes prior history"
 
-  # Proposed partner-neutral replacement. PENDING_APPROVAL: do not generate
-  # or deploy externally before contract/security approval and legacy disposition.
+  # C-DEC-06 — project-owner approval for isolated local implementation; production signoff outstanding.
   - id: "payment-consultation-api-v1"
     path: "documentation/contracts/external/payment-consultation-api-v1.yaml"
     domain: "payment"
@@ -330,9 +360,9 @@ contracts:
     sourceSystem: "PARTNER"
     systemOfRecord: "SIXPAY"
     lifecycleStatus: "ACTIVE_MVP"
-    approvalStatus: "PENDING_APPROVAL"
-    generationPolicy: "REFERENCE_ONLY"
-    codeGenerationAllowed: false
+    approvalStatus: "APPROVED"
+    generationPolicy: "ACTIVE"
+    codeGenerationAllowed: true
     security:
       active: ["OAUTH2_CLIENT_CREDENTIALS"]
       optionalAuthentication: ["MUTUAL_TLS"]
@@ -344,7 +374,8 @@ contracts:
         - "Read-only partner-owned SIXPAY Payment consultation by paymentReference"
       constraints:
         - "No Core Banking call or Payment mutation"
-        - "Object ownership is checked from authenticated M2M partner binding"
+        - "Object ownership is checked from authenticated M2M partner binding and original initiating machine"
+        - "C-DEC-06 approval is limited to local implementation; production signoff outstanding"
         - "Prior TresorPay recovery contract requires separate retirement decision"
 
   - id: "tresorpay-payment-request-api-v1"

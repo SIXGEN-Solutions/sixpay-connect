@@ -97,3 +97,18 @@ It does not authorize production administration, scopes or secret delivery.
 - `uuid` is looked up by exact owned `clientId`, never inferred or used from an untrusted request.
 - Network/5xx uncertainty must remain unresolved, without automatic retry; no secret in logs, errors, database or response.
 - Runtime feature `sixpay.administration.m2m-rotation.enabled` defaults to false. No provider-specific vault API is approved.
+
+## PROV-4C.7C.1 — local entitlement projection extension
+
+C-DEC-01–07 approved by project owner for local implementation only. This extension covers explicit optional-scope associations, not realm mutations or changes to previously approved provisioning/rotation operations. Security owns desired and effective authorization. No runtime grant endpoint until the durable inter-operation barrier and per-request Security check are validated.
+
+Keycloak 26.8.1 Admin REST reference: https://www.keycloak.org/docs-api/26.8.1/rest-api/ . Resolve exact managed client by clientId as in B, then use provider UUID. Resolve the five pre-created client scopes by exact unique names using GET `/admin/realms/{realm}/client-scopes`. Scope configuration must be reviewed by an independent IAM operator: OIDC, included in token scope, no role mappings or protocol mappers that introduce privileges or extra audiences. Never create or modify realm scopes, role assignments or default scopes in this adapter.
+
+| Method | Path under `/admin/realms/{realm}` | Purpose |
+|---|---|---|
+| GET | `/clients/{client-uuid}/default-client-scopes` | Verify no default scopes |
+| GET | `/clients/{client-uuid}/optional-client-scopes` | Read exact assigned scopes |
+| PUT | `/clients/{client-uuid}/optional-client-scopes/{clientScopeId}` | Attach a previously approved optional scope |
+| DELETE | `/clients/{client-uuid}/optional-client-scopes/{clientScopeId}` | Detach a previously approved optional scope |
+
+Resolve scope IDs from provider catalog, never from untrusted client input. Preserve the dedicated audience mapper and all HF1 restrictions. No change to fullScopeAllowed, interactive flows, client enabled state, secrets, ownership marker or default scope set. Remove before add. Check exact readback, including absence of unexpected associations and non-empty IDs. Empty readback is not sufficient if the admin credential lacks scope visibility; prove visibility and permissions in the lab before any grant. 401/403 fail closed; 5xx or timeout leaves unknown state; no blind retry, no automatic grant or repair. No expansion of admin privileges is authorized. Effective JWT claims and cross-client isolation must be verified in the lab. See `documentation/architecture/security/m2m-entitlements.md` for durable reservation and runtime prerequisites.
