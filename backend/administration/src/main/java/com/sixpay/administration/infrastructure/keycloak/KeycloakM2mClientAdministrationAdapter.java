@@ -2,6 +2,8 @@ package com.sixpay.administration.infrastructure.keycloak;
 
 import com.sixpay.administration.application.model.KeycloakM2mClientView;
 import com.sixpay.administration.application.port.output.KeycloakM2mClientAdministrationPort;
+import com.sixpay.administration.application.port.output.KeycloakM2mEntitlementProjectionPort;
+import com.sixpay.security.authorization.M2mEntitlementCatalog;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
@@ -17,7 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /** Keycloak provider details are owned by Administration, not by shared Integration. */
-public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2mClientAdministrationPort {
+public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2mClientAdministrationPort, KeycloakM2mEntitlementProjectionPort {
     private static final String MARKER = "sixpay.prov2.managed";
     private final KeycloakM2mAdminSettings settings;
     private final RestClient http;
@@ -188,6 +190,10 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
     }
 
     private boolean restricted(Map<String, Object> client) {
+        return restrictedCore(client) && List.of().equals(client.get("optionalClientScopes"));
+    }
+
+    private boolean restrictedCore(Map<String, Object> client) {
         return owned(client) && "openid-connect".equals(client.get("protocol"))
                 && Boolean.FALSE.equals(client.get("publicClient"))
                 && Boolean.TRUE.equals(client.get("serviceAccountsEnabled"))
@@ -196,8 +202,7 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
                 && Boolean.FALSE.equals(client.get("implicitFlowEnabled"))
                 && Boolean.FALSE.equals(client.get("directAccessGrantsEnabled"))
                 && authorizationServicesDisabled(client)
-                && List.of().equals(client.get("defaultClientScopes"))
-                && List.of().equals(client.get("optionalClientScopes"));
+                && List.of().equals(client.get("defaultClientScopes"));
     }
 
     // Keycloak 26.8.1 ModelToRepresentation only sets this flag when a
@@ -213,7 +218,10 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
     }
 
     private boolean audienceCompliant(Map<String, Object> client, String token) {
-        if (!restricted(client)) return false;
+        return restricted(client) && mapperCompliant(client, token);
+    }
+
+    private boolean mapperCompliant(Map<String, Object> client, String token) {
         if (!(client.get("id") instanceof String uuid) || !uuid.matches("[a-zA-Z0-9-]{16,64}"))
             return false;
         try {
@@ -245,6 +253,110 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
         var client = lookup(id, token);
         return client != null && audienceCompliant(client, token);
     }
+
+    /** C.3-only path. Caller must hold the future durable inter-operation barrier.
+     * No realm scope mutation, no repair of pre-existing drift, no retry. */
+    @Override public java.util.Set<String> replace(String clientId, java.util.Set<String> expected,
+            java.util.Set<String> desired) {
+        String id = validClientId(clientId);
+        var previous = M2mEntitlementCatalog.validate(expected);
+        var target = M2mEntitlementCatalog.validate(desired);
+        if (id.equals(settings.adminClientId())) throw projectionDrift();
+        try {
+            String token = accessToken();
+            var catalog = scopeCatalog(token);
+            var client = lookup(id, token);
+            String uuid = projectionClientUuid(client);
+            boolean enabled = Boolean.TRUE.equals(client.get("enabled"));
+            var actual = new java.util.HashSet<>(previous);
+            verifyProjection(id, uuid, enabled, token, catalog, actual);
+            for (String scope : new java.util.TreeSet<>(previous)) {
+                if (!target.contains(scope)) {
+                    verifyProjection(id, uuid, enabled, token, catalog, actual);
+                    changeAssociation(uuid, catalog.get(scope), token, false);
+                    actual.remove(scope);
+                    verifyProjection(id, uuid, enabled, token, catalog, actual);
+                }
+            }
+            for (String scope : new java.util.TreeSet<>(target)) {
+                if (!actual.contains(scope)) {
+                    verifyProjection(id, uuid, enabled, token, catalog, actual);
+                    changeAssociation(uuid, catalog.get(scope), token, true);
+                    actual.add(scope);
+                    verifyProjection(id, uuid, enabled, token, catalog, actual);
+                }
+            }
+            verifyProjection(id, uuid, enabled, token, catalog, target);
+            return java.util.Set.copyOf(target);
+        } catch (KeycloakM2mAdminException | RestClientException ex) {
+            // A provider refusal or uncertain write never proves a final state.
+            throw new ProjectionException(Failure.UNKNOWN);
+        }
+    }
+
+    private String projectionClientUuid(Map<String, Object> client) {
+        if (client == null || !restrictedCore(client)
+                || !(client.get("enabled") instanceof Boolean)
+                || !(client.get("id") instanceof String uuid)
+                || !uuid.matches("[a-zA-Z0-9-]{16,64}")) throw projectionDrift();
+        return uuid;
+    }
+
+    private java.util.Map<String, String> scopeCatalog(String token) {
+        List<?> values = http.get().uri("/admin/realms/" + settings.realm() + "/client-scopes")
+                .headers(h -> h.setBearerAuth(token)).retrieve().body(List.class);
+        if (values == null) throw new ProjectionException(Failure.UNKNOWN);
+        var result = new java.util.HashMap<String, String>();
+        var ids = new java.util.HashSet<String>();
+        for (Object value : values) {
+            if (!(value instanceof Map<?, ?> scope) || !(scope.get("name") instanceof String name))
+                throw projectionDrift();
+            if (!M2mEntitlementCatalog.contains(name)) continue;
+            if (!(scope.get("id") instanceof String id) || !id.matches("[a-zA-Z0-9-]{16,64}")
+                    || !"openid-connect".equals(scope.get("protocol"))
+                    || !(scope.get("attributes") instanceof Map<?, ?> attributes)
+                    || !"true".equals(attributes.get("include.in.token.scope"))
+                    || (scope.get("protocolMappers") != null && !List.of().equals(scope.get("protocolMappers")))
+                    || result.putIfAbsent(name, id) != null || !ids.add(id)) throw projectionDrift();
+        }
+        if (result.size() != M2mEntitlementCatalog.values().size()) throw projectionDrift();
+        return java.util.Map.copyOf(result);
+    }
+
+    private void verifyProjection(String clientId, String uuid, boolean enabled, String token,
+            Map<String, String> catalog, java.util.Set<String> expected) {
+        var client = lookup(clientId, token);
+        if (!uuid.equals(projectionClientUuid(client)) || !Boolean.valueOf(enabled).equals(client.get("enabled")) || !mapperCompliant(client, token)
+                || !catalog.equals(scopeCatalog(token))) throw projectionDrift();
+        Object listed = client.get("optionalClientScopes");
+        if (!(listed instanceof List<?> names) || names.size() != expected.size()
+                || !expected.equals(new java.util.HashSet<>(names))) throw projectionDrift();
+        List<?> defaults = associationList(uuid, "default-client-scopes", token);
+        if (!defaults.isEmpty()) throw projectionDrift();
+        List<?> optionals = associationList(uuid, "optional-client-scopes", token);
+        var observed = new java.util.HashSet<String>();
+        for (Object value : optionals) {
+            if (!(value instanceof Map<?, ?> scope) || !(scope.get("name") instanceof String name)
+                    || !catalog.containsKey(name) || !catalog.get(name).equals(scope.get("id"))
+                    || !observed.add(name)) throw projectionDrift();
+        }
+        if (!expected.equals(observed)) throw projectionDrift();
+    }
+
+    private List<?> associationList(String uuid, String kind, String token) {
+        List<?> result = http.get().uri(adminClientsPath() + "/" + uuid + "/" + kind)
+                .headers(h -> h.setBearerAuth(token)).retrieve().body(List.class);
+        if (result == null) throw new ProjectionException(Failure.UNKNOWN);
+        return result;
+    }
+
+    private void changeAssociation(String uuid, String scopeId, String token, boolean add) {
+        String path = adminClientsPath() + "/" + uuid + "/optional-client-scopes/" + scopeId;
+        if (add) http.put().uri(path).headers(h -> h.setBearerAuth(token)).retrieve().toBodilessEntity();
+        else http.delete().uri(path).headers(h -> h.setBearerAuth(token)).retrieve().toBodilessEntity();
+    }
+
+    private static ProjectionException projectionDrift() { return new ProjectionException(Failure.DRIFT); }
 
     private KeycloakM2mClientView confirmedDisabled(Map<String, Object> client, String token) {
         if (!Boolean.FALSE.equals(client.get("enabled")) || !audienceCompliant(client, token))
