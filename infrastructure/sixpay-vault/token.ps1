@@ -1,32 +1,43 @@
-$KeycloakUrl = "http://localhost:8180"
+$KeycloakUrl = "http://127.0.0.1:8180"
 $Realm = "sixpay-m2m-local"
-$ClientId = "sixpay-m2m-prov4c6-lab-01"
+$AdminClientId = "sixpay-m2m-admin"
+$ClientId = "sixpay-m2m-prov4c7b3-lab-01"
 
-$TokenUrl = "$KeycloakUrl/realms/$Realm/protocol/openid-connect/token"
+Remove-Variable Headers, TokenResponse -ErrorAction SilentlyContinue
 
-$SecureSecret = Read-Host "Client secret courant" -AsSecureString
-$ClientSecret = [System.Net.NetworkCredential]::new("", $SecureSecret).Password
+$SecureSecret = Read-Host "Keycloak admin client secret" -AsSecureString
+$AdminSecret = [System.Net.NetworkCredential]::new("", $SecureSecret).Password
 
 try {
     $TokenResponse = Invoke-RestMethod `
-        -Uri $TokenUrl `
         -Method Post `
+        -Uri "$KeycloakUrl/realms/$Realm/protocol/openid-connect/token" `
         -ContentType "application/x-www-form-urlencoded" `
+        -ErrorAction Stop `
         -Body @{
-            grant_type    = "client_credentials"
-            client_id     = $ClientId
-            client_secret = $ClientSecret
+            grant_type = "client_credentials"
+            client_id = $AdminClientId
+            client_secret = $AdminSecret
         }
 
-    $AccessToken = $TokenResponse.access_token
-
-    [PSCustomObject]@{
-        TokenObtained = -not [string]::IsNullOrWhiteSpace($AccessToken)
-        TokenType     = $TokenResponse.token_type
-        ExpiresIn     = $TokenResponse.expires_in
-        Scope         = $TokenResponse.scope
+    if (-not $TokenResponse.access_token) {
+        throw "Aucun access token retourne par Keycloak"
     }
+
+    $Headers = @{
+        Authorization = "Bearer $($TokenResponse.access_token)"
+    }
+
+    Write-Host "[PASS] Authentification Keycloak ADMIN" -ForegroundColor Green
+    Write-Host "[INFO] Client : $AdminClientId"
+    Write-Host "[INFO] Expiration : $($TokenResponse.expires_in) secondes"
+}
+catch {
+    Remove-Variable Headers -ErrorAction SilentlyContinue
+    Write-Host "[FAIL] Authentification Keycloak ADMIN" -ForegroundColor Red
+    throw
 }
 finally {
-    Remove-Variable ClientSecret, SecureSecret -ErrorAction SilentlyContinue
+    Remove-Variable AdminSecret, SecureSecret, TokenResponse `
+        -ErrorAction SilentlyContinue
 }
