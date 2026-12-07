@@ -63,6 +63,17 @@ class KeycloakM2mEntitlementProjectionHttpTest {
         try { if (bytes.length == 0) e.sendResponseHeaders(status, -1); else { e.getResponseHeaders().set("Content-Type", "application/json"); e.sendResponseHeaders(status, bytes.length); e.getResponseBody().write(bytes); } }
         finally { e.close(); }
     }
+    @Test void exactProjectionReadRejectsUnexpectedScopesHiddenAssociationsAndUnmanagedClient() {
+        assigned.add("payment.read");
+        assertTrue(adapter.isProjectionCompliant("client",true,Set.of("payment.read")));
+        assertFalse(adapter.isProjectionCompliant("client",true,Set.of("payment.initiate")));
+        assertFalse(adapter.isProjectionCompliant("client",false,Set.of("payment.read")));
+        hidden = true;
+        assertFalse(adapter.isProjectionCompliant("client",true,Set.of("payment.read")));
+        hidden = false; managed = false;
+        assertFalse(adapter.isProjectionCompliant("client",true,Set.of("payment.read")));
+        assertTrue(writes.isEmpty());
+    }
     @Test void removesBeforeAddingAndPreservesLegacyEmptyScopeCheck() {
         assigned.add("payment.initiate");
         assertEquals(Set.of("payment.read"), adapter.replace("client", Set.of("payment.initiate"), Set.of("payment.read")));

@@ -13,6 +13,8 @@ public interface M2mLifecycleCoordinationPort {
     Client lockOrCreate(String client, String partner);
     boolean insert(Operation operation);
     Optional<Operation> find(UUID id);
+    Optional<Operation> find(String client, String correlation);
+    boolean hasLegacyBlocker(String client);
     boolean reserveRevocation(String client);
     boolean transition(Operation expected, State next);
 }

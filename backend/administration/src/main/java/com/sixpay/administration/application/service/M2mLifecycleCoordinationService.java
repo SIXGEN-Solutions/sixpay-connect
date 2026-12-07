@@ -23,6 +23,7 @@ public class M2mLifecycleCoordinationService {
         Objects.requireNonNull(kind);
         var guard = store.lockOrCreate(client, partner);
         if (!partner.equals(guard.partner()) || guard.revocationReserved()) return Optional.empty();
+        if (kind != Kind.REVOCATION && store.hasLegacyBlocker(client)) return Optional.empty();
         var op = new Operation(UUID.randomUUID(), client, partner, correlation, actor, kind, State.RESERVED, 0);
         if (!store.insert(op)) return Optional.empty();
         if (kind == Kind.REVOCATION && !store.reserveRevocation(client))
@@ -42,6 +43,19 @@ public class M2mLifecycleCoordinationService {
     }
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public Optional<Operation> find(UUID id) { return store.find(Objects.requireNonNull(id)); }
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
+    public Optional<Operation> find(String client, String correlation) {
+        return store.find(client, correlation);
+    }
+    /** Short, local revalidation; never holds a SQL lock across provider I/O. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void requireCurrent(Operation expected) {
+        Objects.requireNonNull(expected);
+        var guard = store.lockOrCreate(expected.client(), expected.partner());
+        var current = store.find(expected.id()).orElseThrow(() -> new IllegalStateException("Coordination missing"));
+        if (!expected.equals(current) || !expected.partner().equals(guard.partner()) || guard.revocationReserved())
+            throw new IllegalStateException("Coordination conflict");
+    }
     private static boolean allowed(State from, State to) {
         return (from == State.RESERVED && (to == State.IN_FLIGHT || to == State.UNRESOLVED))
                 || (from == State.IN_FLIGHT && (to == State.COMPLETED || to == State.UNRESOLVED));

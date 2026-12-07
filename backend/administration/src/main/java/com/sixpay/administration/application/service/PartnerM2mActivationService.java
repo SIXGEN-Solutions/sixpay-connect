@@ -9,6 +9,10 @@ import com.sixpay.administration.infrastructure.keycloak.KeycloakM2mAdminExcepti
 import com.sixpay.security.application.port.input.PartnerMachineIdentityManagementUseCase;
 import com.sixpay.security.authentication.CurrentUserProvider;
 import org.springframework.security.access.AccessDeniedException;
+import com.sixpay.administration.application.port.output.M2mLifecycleCoordinationPort.*;
+import com.sixpay.security.application.port.input.M2mEntitlementManagementUseCase;
+import java.util.Set;
+import java.util.Objects;
 
 /** PROV-4B local-only. Durable fail-closed orchestration, no distributed transaction. */
 public final class PartnerM2mActivationService implements PartnerM2mActivationUseCase {
@@ -17,12 +21,23 @@ public final class PartnerM2mActivationService implements PartnerM2mActivationUs
     private final PartnerProvisioningEligibilityPort partners;
     private final CurrentUserProvider users;
     private final M2mActivationOperationPort operations;
+    private M2mLifecycleGuard lifecycle;
+    private M2mEntitlementManagementUseCase entitlements;
 
     public PartnerM2mActivationService(KeycloakM2mClientAdministrationPort keycloak,
             PartnerMachineIdentityManagementUseCase identities, PartnerProvisioningEligibilityPort partners,
             CurrentUserProvider users, M2mActivationOperationPort operations) {
         this.keycloak = keycloak; this.identities = identities; this.partners = partners;
         this.users = users; this.operations = operations;
+    }
+
+    public PartnerM2mActivationService(KeycloakM2mClientAdministrationPort keycloak,
+            PartnerMachineIdentityManagementUseCase identities, PartnerProvisioningEligibilityPort partners,
+            CurrentUserProvider users, M2mActivationOperationPort operations,
+            M2mLifecycleCoordinationService coordination, M2mEntitlementManagementUseCase entitlements) {
+        this(keycloak, identities, partners, users, operations);
+        this.lifecycle = new M2mLifecycleGuard(coordination);
+        this.entitlements = Objects.requireNonNull(entitlements);
     }
 
     @Override public PartnerM2mActivationView activate(String rawClient, String rawPartner, String rawCorrelation) {
@@ -40,13 +55,26 @@ public final class PartnerM2mActivationService implements PartnerM2mActivationUs
         if (identities.isEmergencyRevoked(client))
             throw new IllegalStateException("Emergency-revoked client cannot be activated");
 
+        if (entitlements != null) M2mLifecycleGuard.confirmedScopes(entitlements, client, partner);
+        Operation claim = lifecycle == null ? null : lifecycle.begin(client, partner, correlation, actor, Kind.ACTIVATION, true);
+        try {
+        Set<String> scopes = entitlements == null ? Set.of() : M2mLifecycleGuard.confirmedScopes(entitlements, client, partner);
+        if (claim != null && claim.state() == State.COMPLETED) {
+            var result = confirmed(client, partner);
+            lifecycle.check(claim);
+            return result;
+        }
         // A unique client_id protects against a different correlation. A repeated
         // correlation must never start a second remote mutation while one is in flight.
         operations.reserve(client, partner, correlation, actor);
         var op = operations.load(client);
         if (!partner.equals(op.partnerIdentifier()) || !correlation.equals(op.correlationId()))
             throw new IllegalStateException("Concurrent or conflicting M2M activation");
-        if ("COMPLETED".equals(op.status())) return confirmed(client, partner);
+        if ("COMPLETED".equals(op.status())) {
+            var result = confirmed(client, partner);
+            if (claim != null) lifecycle.complete(claim);
+            return result;
+        }
 
         if ("STARTED".equals(op.status())) {
             // The durable claim is committed before ANY provider mutation.
@@ -61,9 +89,10 @@ public final class PartnerM2mActivationService implements PartnerM2mActivationUs
                 var before = keycloak.findExact(client)
                         .orElseThrow(() -> new IllegalStateException("Keycloak client missing"));
                 if (before.enabled()) throw new IllegalStateException("Keycloak client already enabled");
-                if (!keycloak.isAudienceCompliant(client))
+                if (!projectionCompliant(client, false, scopes))
                     throw new IllegalStateException("Keycloak audience not confirmed");
-                var enabled = keycloak.enable(client);
+                if (claim != null) lifecycle.check(claim);
+                var enabled = lifecycle == null ? keycloak.enable(client) : keycloak.enable(client, scopes);
                 if (!enabled.enabled() || !client.equals(enabled.clientId()))
                     throw new IllegalStateException("Remote activation not confirmed");
                 var verified = keycloak.findExact(client)
@@ -106,7 +135,7 @@ public final class PartnerM2mActivationService implements PartnerM2mActivationUs
                 throw new IllegalStateException("Partner no longer active");
             var remote = keycloak.findExact(client)
                     .orElseThrow(() -> new IllegalStateException("Keycloak unavailable"));
-            if (!remote.enabled() || !client.equals(remote.clientId()) || !keycloak.isAudienceCompliant(client))
+            if (!remote.enabled() || !client.equals(remote.clientId()) || !projectionCompliant(client, true, scopes))
                 throw new IllegalStateException("Remote activation not confirmed");
             var link = identities.findAdministrative(client)
                     .orElseThrow(() -> new IllegalStateException("Association not found"));
@@ -116,9 +145,13 @@ public final class PartnerM2mActivationService implements PartnerM2mActivationUs
             if (identities.isEmergencyRevoked(client))
                 throw new IllegalStateException("Emergency-revoked client cannot be activated");
             // Security owns eligibility, row lock and audit in its transaction.
+            if (claim != null) lifecycle.check(claim);
+            if (entitlements != null && !scopes.equals(M2mLifecycleGuard.confirmedScopes(entitlements, client, partner)))
+                throw new IllegalStateException("Entitlement policy changed");
             identities.enable(client, partner, correlation);
             var result = confirmed(client, partner);
             operations.transition(client, correlation, "SECURITY_IN_FLIGHT", "COMPLETED");
+            if (claim != null) lifecycle.complete(claim);
             return result;
         } catch (RuntimeException failure) {
             // Security may already have committed its association and audit.
@@ -127,6 +160,14 @@ public final class PartnerM2mActivationService implements PartnerM2mActivationUs
             // do not rewrite it to the phase-ambiguous legacy UNKNOWN status.
             throw failure;
         }
+        } catch (RuntimeException failure) {
+            if (claim != null) lifecycle.unresolved(claim);
+            throw failure;
+        }
+    }
+
+    private boolean projectionCompliant(String client, boolean enabled, Set<String> scopes) {
+        return lifecycle == null ? keycloak.isAudienceCompliant(client) : keycloak.isProjectionCompliant(client, enabled, scopes);
     }
 
     private PartnerM2mActivationView confirmed(String client, String partner) {
@@ -134,7 +175,8 @@ public final class PartnerM2mActivationService implements PartnerM2mActivationUs
         var kc = keycloak.findExact(client).orElseThrow(() -> new IllegalStateException("Keycloak not found"));
         var link = identities.findAdministrative(client).orElseThrow(() -> new IllegalStateException("Association not found"));
         if (!kc.enabled() || !link.enabled() || !partner.equals(link.partnerIdentifier())
-                || identities.isEmergencyRevoked(client) || !keycloak.isAudienceCompliant(client))
+                || identities.isEmergencyRevoked(client) || !projectionCompliant(client, true,
+                        entitlements == null ? Set.of() : M2mLifecycleGuard.confirmedScopes(entitlements, client, partner)))
             throw new IllegalStateException("Activation not confirmed");
         return new PartnerM2mActivationView(client, partner, true, true);
     }

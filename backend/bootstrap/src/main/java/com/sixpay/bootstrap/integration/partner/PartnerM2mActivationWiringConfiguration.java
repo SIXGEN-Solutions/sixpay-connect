@@ -13,6 +13,9 @@ import com.sixpay.administration.application.port.output.KeycloakM2mClientAdmini
 import com.sixpay.administration.application.port.output.M2mActivationOperationPort;
 import com.sixpay.administration.application.port.output.PartnerProvisioningEligibilityPort;
 import com.sixpay.administration.application.service.PartnerM2mActivationService;
+import com.sixpay.administration.application.service.M2mLifecycleCoordinationService;
+import com.sixpay.administration.infrastructure.persistence.JdbcM2mLifecycleCoordinationAdapter;
+import com.sixpay.security.application.port.input.M2mEntitlementManagementUseCase;
 import com.sixpay.administration.application.service.PartnerM2mRecoveryAssessmentService;
 import com.sixpay.administration.infrastructure.persistence.JdbcM2mActivationOperationAdapter;
 import com.sixpay.security.application.port.input.PartnerMachineIdentityManagementUseCase;
@@ -27,6 +30,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "sixpay.administration.keycloak", name = "enabled", havingValue = "true")
 public class PartnerM2mActivationWiringConfiguration {
+    @Bean
+    M2mLifecycleCoordinationService m2mLifecycleCoordinationService(JdbcTemplate jdbc) {
+        return new M2mLifecycleCoordinationService(new JdbcM2mLifecycleCoordinationAdapter(jdbc));
+    }
+
     @Bean
     M2mEmergencyRevocationOperationPort m2mEmergencyRevocationOperationPort(JdbcTemplate jdbc) {
         return new JdbcM2mEmergencyRevocationOperationAdapter(jdbc);
@@ -67,9 +75,10 @@ public class PartnerM2mActivationWiringConfiguration {
     @Bean
     PartnerM2mActivationUseCase partnerM2mActivationUseCase(KeycloakM2mClientAdministrationPort keycloak,
             PartnerMachineIdentityManagementUseCase identities, PartnerEligibilityPort eligibility,
-            CurrentUserProvider users, M2mActivationOperationPort operations) {
+            CurrentUserProvider users, M2mActivationOperationPort operations,
+            M2mLifecycleCoordinationService coordination, M2mEntitlementManagementUseCase entitlements) {
         PartnerProvisioningEligibilityPort partner = eligibility::isActivePartner;
-        return new PartnerM2mActivationService(keycloak, identities, partner, users, operations);
+        return new PartnerM2mActivationService(keycloak, identities, partner, users, operations, coordination, entitlements);
     }
     @Bean
     @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
@@ -90,10 +99,11 @@ public class PartnerM2mActivationWiringConfiguration {
                     com.sixpay.administration.application.port.output.M2mSecretRotationOperationPort operations,
                     M2mEmergencyRevocationOperationPort revocations,
                     PartnerMachineIdentityManagementUseCase identities,
-                    PartnerEligibilityPort eligibility, CurrentUserProvider users) {
+                    PartnerEligibilityPort eligibility, CurrentUserProvider users,
+                    M2mLifecycleCoordinationService coordination, M2mEntitlementManagementUseCase entitlements) {
         return new com.sixpay.administration.application.service.PartnerM2mSecretRotationService(
                 clients, rotation, vault, operations, revocations, identities,
-                eligibility::isActivePartner, users);
+                eligibility::isActivePartner, users, coordination, entitlements);
     }
 
 }

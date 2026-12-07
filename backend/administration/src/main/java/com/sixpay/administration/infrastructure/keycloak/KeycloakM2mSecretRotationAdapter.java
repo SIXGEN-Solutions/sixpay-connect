@@ -30,7 +30,12 @@ public final class KeycloakM2mSecretRotationAdapter implements KeycloakM2mSecret
     }
 
     @Override public SecretValue generate(String clientId) {
-        String path = secretPath(clientId);
+        return generateAt(secretPath(clientId, null));
+    }
+    @Override public SecretValue generate(String clientId, java.util.Set<String> scopes) {
+        return generateAt(secretPath(clientId, Objects.requireNonNull(scopes)));
+    }
+    private SecretValue generateAt(String path) {
         try {
             @SuppressWarnings("unchecked")
             Map<String, Object> result = http.post().uri(path)
@@ -45,7 +50,12 @@ public final class KeycloakM2mSecretRotationAdapter implements KeycloakM2mSecret
     }
 
     @Override public void invalidatePrevious(String clientId) {
-        String path = secretPath(clientId) + "/rotated";
+        invalidateAt(secretPath(clientId, null) + "/rotated");
+    }
+    @Override public void invalidatePrevious(String clientId, java.util.Set<String> scopes) {
+        invalidateAt(secretPath(clientId, Objects.requireNonNull(scopes)) + "/rotated");
+    }
+    private void invalidateAt(String path) {
         try {
             http.delete().uri(path).headers(h -> h.setBearerAuth(adminToken()))
                     .retrieve().toBodilessEntity();
@@ -71,9 +81,11 @@ public final class KeycloakM2mSecretRotationAdapter implements KeycloakM2mSecret
         }
     }
 
-    private String secretPath(String client) {
+    private String secretPath(String client, java.util.Set<String> scopes) {
         String id = validClient(client);
-        if (id.equals(settings.adminClientId()) || !ownership.isOwnedEnabledAndScopeRestricted(id))
+        if (id.equals(settings.adminClientId()) || !(scopes == null
+                ? ownership.isOwnedEnabledAndScopeRestricted(id)
+                : ownership.isProjectionCompliant(id, true, scopes)))
             throw new IllegalStateException("Unapproved Keycloak client");
         String token = adminToken();
         try {

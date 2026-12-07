@@ -8,6 +8,14 @@ public interface KeycloakM2mSecretRotationPort {
     boolean authenticates(String clientId, SecretValue secret);
     /** Mutating: delete previous/rotated credential, never retry automatically. */
     void invalidatePrevious(String clientId);
+    default SecretValue generate(String clientId, java.util.Set<String> scopes) {
+        if (scopes.isEmpty()) return generate(clientId);
+        throw new IllegalStateException("Exact provider projection required");
+    }
+    default void invalidatePrevious(String clientId, java.util.Set<String> scopes) {
+        if (!scopes.isEmpty()) throw new IllegalStateException("Exact provider projection required");
+        invalidatePrevious(clientId);
+    }
 
     final class SecretValue {
         private final String value;

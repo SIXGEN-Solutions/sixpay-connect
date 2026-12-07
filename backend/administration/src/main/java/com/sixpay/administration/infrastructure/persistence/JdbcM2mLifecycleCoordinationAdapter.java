@@ -18,7 +18,7 @@ public class JdbcM2mLifecycleCoordinationAdapter implements M2mLifecycleCoordina
         requireTransaction();
         jdbc.update("""
             INSERT INTO administration_m2m_lifecycle_clients(client_id, partner_identifier)
-            VALUES (?, ?) ON CONFLICT (client_id) DO NOTHING
+            VALUES (?, ?) ON CONFLICT DO NOTHING
             """, client, partner);
         return jdbc.queryForObject("""
             SELECT partner_identifier, revocation_reserved FROM administration_m2m_lifecycle_clients
@@ -47,6 +47,22 @@ public class JdbcM2mLifecycleCoordinationAdapter implements M2mLifecycleCoordina
             """, (rs, row) -> new Operation(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),
             rs.getString(4), rs.getString(5), Kind.valueOf(rs.getString(6)), State.valueOf(rs.getString(7)), rs.getLong(8)), id)
             .stream().findFirst();
+    }
+    @Override public Optional<Operation> find(String client, String correlation) {
+        return jdbc.query("""
+            SELECT operation_id, client_id, partner_identifier, correlation_id, actor_subject, operation_type, status, version
+            FROM administration_m2m_lifecycle_operations WHERE client_id=? AND correlation_id=?
+            """, (rs, row) -> new Operation(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),
+            rs.getString(4), rs.getString(5), Kind.valueOf(rs.getString(6)), State.valueOf(rs.getString(7)), rs.getLong(8)),
+            client, correlation).stream().findFirst();
+    }
+    @Override public boolean hasLegacyBlocker(String client) {
+        requireTransaction();
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS (SELECT 1 FROM administration_m2m_activation_operations WHERE client_id=? AND status<>'COMPLETED')
+                OR EXISTS (SELECT 1 FROM administration_m2m_secret_rotations WHERE client_id=? AND status<>'COMPLETED')
+                OR EXISTS (SELECT 1 FROM administration_m2m_emergency_revocations WHERE client_id=?)
+            """, Boolean.class, client, client, client));
     }
     @Override public boolean transition(Operation op, State next) {
         requireTransaction();

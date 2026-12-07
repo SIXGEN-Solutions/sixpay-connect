@@ -4,6 +4,8 @@ import com.sixpay.administration.application.port.input.PartnerM2mProvisioningUs
 import com.sixpay.administration.application.port.output.KeycloakM2mClientAdministrationPort;
 import com.sixpay.administration.application.port.output.PartnerProvisioningEligibilityPort;
 import com.sixpay.administration.application.service.PartnerM2mProvisioningService;
+import com.sixpay.administration.application.service.M2mLifecycleCoordinationService;
+import com.sixpay.security.application.port.input.M2mEntitlementManagementUseCase;
 import com.sixpay.security.application.port.input.PartnerMachineIdentityManagementUseCase;
 import com.sixpay.security.application.port.output.PartnerEligibilityPort;
 import com.sixpay.security.authentication.CurrentUserProvider;
@@ -21,11 +23,13 @@ public class PartnerM2mProvisioningWiringConfiguration {
             PartnerMachineIdentityManagementUseCase identities,
             PartnerEligibilityPort eligibility,
             CurrentUserProvider users,
+            M2mLifecycleCoordinationService coordination,
+            M2mEntitlementManagementUseCase entitlements,
             @org.springframework.beans.factory.annotation.Value("${sixpay.administration.keycloak.audience:${SIXPAY_M2M_AUDIENCE:sixpay-api}}") String administrationAudience,
             @org.springframework.beans.factory.annotation.Value("${sixpay.security.m2m.audience:${SIXPAY_M2M_AUDIENCE:sixpay-api}}") String securityAudience) {
         if (administrationAudience.isBlank() || !administrationAudience.equals(securityAudience))
             throw new IllegalStateException("M2M audience configuration mismatch");
         PartnerProvisioningEligibilityPort preflight = eligibility::isActivePartner;
-        return new PartnerM2mProvisioningService(keycloak, identities, preflight, users);
+        return new PartnerM2mProvisioningService(keycloak, identities, preflight, users, coordination, entitlements);
     }
 }

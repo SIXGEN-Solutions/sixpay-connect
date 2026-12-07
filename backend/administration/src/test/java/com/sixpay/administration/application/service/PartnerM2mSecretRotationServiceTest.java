@@ -2,6 +2,8 @@ package com.sixpay.administration.application.service;
 
 import com.sixpay.administration.application.port.output.*;
 import com.sixpay.administration.application.port.output.KeycloakM2mSecretRotationPort.SecretValue;
+import com.sixpay.administration.application.port.output.M2mLifecycleCoordinationPort.*;
+import com.sixpay.security.application.port.input.M2mEntitlementManagementUseCase;
 import com.sixpay.security.application.model.PartnerMachineIdentityAdministrationView;
 import com.sixpay.security.application.port.input.PartnerMachineIdentityManagementUseCase;
 import com.sixpay.security.authentication.AuthenticatedUser;
@@ -41,6 +43,40 @@ class PartnerM2mSecretRotationServiceTest {
         when(keycloak.authenticates("machine-1", fresh)).thenReturn(true);
         when(keycloak.generate("machine-1")).thenReturn(fresh);
         when(operations.reserve("machine-1", "P1", "corr", "admin")).thenReturn(true);
+    }
+
+    @Test void coordinatedRotationUsesExactScopesAndKeepsClaimUntilAdoptionAndPromotion() {
+        var coordination = mock(M2mLifecycleCoordinationService.class);
+        var entitlements = mock(M2mEntitlementManagementUseCase.class);
+        var scopes = Set.of("payment.read");
+        when(entitlements.get("machine-1")).thenReturn(new M2mEntitlementManagementUseCase.PolicyView(
+                "machine-1","P1",scopes,scopes,1,"CONFIRMED"));
+        when(clients.isProjectionCompliant("machine-1",true,scopes)).thenReturn(true);
+        when(keycloak.generate("machine-1",scopes)).thenReturn(fresh);
+        var id = UUID.randomUUID();
+        var reserved = new Operation(id,"machine-1","P1","corr","admin",Kind.ROTATION,State.RESERVED,0);
+        var active = new Operation(id,"machine-1","P1","corr","admin",Kind.ROTATION,State.IN_FLIGHT,1);
+        when(coordination.reserve("machine-1","P1","corr","admin",Kind.ROTATION)).thenReturn(Optional.of(reserved));
+        when(coordination.transition(id,0,State.RESERVED,State.IN_FLIGHT)).thenReturn(active);
+        when(coordination.find("machine-1","corr")).thenReturn(Optional.of(active));
+        when(operations.load("machine-1","corr")).thenReturn(new M2mSecretRotationOperationPort.Operation(
+                "machine-1","P1","corr","OVERLAP_CONFIRMED"));
+        doAnswer(invocation -> { when(keycloak.authenticates("machine-1",old)).thenReturn(false); return null; })
+                .when(keycloak).invalidatePrevious("machine-1",scopes);
+        var coordinated = new PartnerM2mSecretRotationService(clients,keycloak,vault,operations,revocations,
+                identities,partners,users,coordination,entitlements);
+        assertEquals("OVERLAP_CONFIRMED",coordinated.start("machine-1","P1","corr").status());
+        verify(coordination,never()).transition(id,1,State.IN_FLIGHT,State.COMPLETED);
+        assertEquals("COMPLETED",coordinated.finalizeRotation("machine-1","P1","corr").status());
+        var order = inOrder(coordination,keycloak,vault,operations);
+        order.verify(coordination).transition(id,0,State.RESERVED,State.IN_FLIGHT);
+        order.verify(keycloak).generate("machine-1",scopes);
+        order.verify(vault).stage("machine-1","P1",fresh,"corr");
+        order.verify(vault).requireAdopted("machine-1","P1","corr");
+        order.verify(keycloak).invalidatePrevious("machine-1",scopes);
+        order.verify(vault).promote("machine-1","P1","corr");
+        order.verify(coordination).transition(id,1,State.IN_FLIGHT,State.COMPLETED);
+        verify(keycloak,never()).generate("machine-1");
     }
 
     @Test void rejectsNonAdminBeforeAnyMutation() {

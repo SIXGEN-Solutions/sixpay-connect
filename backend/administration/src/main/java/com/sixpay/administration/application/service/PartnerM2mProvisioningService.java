@@ -11,6 +11,9 @@ import com.sixpay.security.authentication.CurrentUserProvider;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.util.Objects;
+import com.sixpay.administration.application.port.output.M2mLifecycleCoordinationPort.*;
+import com.sixpay.security.application.port.input.M2mEntitlementManagementUseCase;
+import java.util.Set;
 
 /**
  * PROV-3A disabled-only orchestration. No distributed transaction, no Payment grant.
@@ -24,6 +27,8 @@ public final class PartnerM2mProvisioningService implements PartnerM2mProvisioni
     private final PartnerMachineIdentityManagementUseCase machineIdentities;
     private final PartnerProvisioningEligibilityPort partners;
     private final CurrentUserProvider users;
+    private M2mLifecycleGuard lifecycle;
+    private M2mEntitlementManagementUseCase entitlements;
 
     public PartnerM2mProvisioningService(KeycloakM2mClientAdministrationPort keycloak,
             PartnerMachineIdentityManagementUseCase machineIdentities,
@@ -34,11 +39,21 @@ public final class PartnerM2mProvisioningService implements PartnerM2mProvisioni
         this.users = Objects.requireNonNull(users);
     }
 
+    public PartnerM2mProvisioningService(KeycloakM2mClientAdministrationPort keycloak,
+            PartnerMachineIdentityManagementUseCase machineIdentities, PartnerProvisioningEligibilityPort partners,
+            CurrentUserProvider users, M2mLifecycleCoordinationService coordination,
+            M2mEntitlementManagementUseCase entitlements) {
+        this(keycloak, machineIdentities, partners, users);
+        this.lifecycle = new M2mLifecycleGuard(coordination);
+        this.entitlements = Objects.requireNonNull(entitlements);
+    }
+
     @Override
     public PartnerM2mProvisioningView provisionDisabled(
             String rawClientId, String rawPartnerIdentifier, String rawCorrelationId) {
         // Fail before contacting Keycloak: never let an unauthorised caller mutate the provider.
-        if (!users.requireCurrentUser().hasAuthority("ROLE_ADMIN")) {
+        var actor = users.requireCurrentUser();
+        if (!actor.hasAuthority("ROLE_ADMIN")) {
             throw new AccessDeniedException("ADMIN role required");
         }
         String clientId = require(rawClientId, "clientId", 128);
@@ -66,6 +81,14 @@ public final class PartnerM2mProvisioningService implements PartnerM2mProvisioni
         if (machineIdentities.isEmergencyRevoked(clientId))
             throw new IllegalStateException("Emergency-revoked client cannot be provisioned");
 
+        if (lifecycle != null && before.isPresent()
+                && !M2mLifecycleGuard.confirmedScopes(entitlements, clientId, partnerIdentifier).isEmpty())
+            throw new IllegalStateException("Provisioning requires zero entitlements");
+        Operation claim = lifecycle == null ? null : lifecycle.begin(clientId, partnerIdentifier, correlationId,
+                actor.subject(), Kind.PROVISIONING, true);
+        try {
+        if (claim == null || claim.state() != State.COMPLETED) {
+        if (claim != null) lifecycle.check(claim);
         // createDisabled checks existing client ownership and enabled=false, and reconciles
         // unknown remote POST outcomes by lookup without blind retry.
         KeycloakM2mClientView remote = keycloak.createDisabled(clientId);
@@ -75,6 +98,7 @@ public final class PartnerM2mProvisioningService implements PartnerM2mProvisioni
 
         // Existing Security use case owns ROLE_ADMIN, active Partner checks, audit,
         // idempotency, ownership conflicts and rollback on audit failure.
+        if (claim != null) lifecycle.check(claim);
         PartnerMachineIdentityAdministrationView link = machineIdentities.createDisabled(
                 clientId, partnerIdentifier, correlationId);
         if (!clientId.equals(link.machineSubject())
@@ -82,6 +106,7 @@ public final class PartnerM2mProvisioningService implements PartnerM2mProvisioni
             throw new IllegalStateException("Machine association is not safely disabled");
         }
 
+        }
         // Read-after-write. If either resource cannot be verified as disabled, fail closed;
         // no rollback-by-enable, no distributed transaction and no Payment permissions.
         var confirmedRemote = keycloak.findExact(clientId)
@@ -95,7 +120,12 @@ public final class PartnerM2mProvisioningService implements PartnerM2mProvisioni
                 || !keycloak.isAudienceCompliant(clientId)) {
             throw new IllegalStateException("Provisioning state verification failed");
         }
+        if (claim != null) lifecycle.complete(claim);
         return new PartnerM2mProvisioningView(clientId, partnerIdentifier, false, false);
+        } catch (RuntimeException ex) {
+            if (claim != null) lifecycle.unresolved(claim);
+            throw ex;
+        }
     }
 
     private static String require(String raw, String name, int max) {

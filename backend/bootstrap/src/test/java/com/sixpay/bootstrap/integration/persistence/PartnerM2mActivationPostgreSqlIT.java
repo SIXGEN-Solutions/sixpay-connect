@@ -195,16 +195,16 @@ class PartnerM2mActivationPostgreSqlIT {
         identities.createDisabled(subject, "IT_PARTNER", unique());
         when(keycloak.findExact(subject)).thenReturn(
                 java.util.Optional.of(new KeycloakM2mClientView(subject, false)));
-        when(keycloak.isAudienceCompliant(subject)).thenReturn(true);
-        when(keycloak.enable(subject)).thenThrow(
+        when(keycloak.isProjectionCompliant(subject, false, Set.of())).thenReturn(true);
+        when(keycloak.enable(subject, Set.of())).thenThrow(
                 new KeycloakM2mAdminException(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME));
         assertThrows(KeycloakM2mAdminException.class,
                 () -> activation.activate(subject, "IT_PARTNER", corr));
         assertThat(operations.load(subject).status()).isEqualTo("UNKNOWN");
         assertThat(query.findByMachineSubject(subject)).isEmpty();
-        verify(keycloak, times(1)).enable(subject);
+        verify(keycloak, times(1)).enable(subject, Set.of());
         assertThrows(IllegalStateException.class,
                 () -> activation.activate(subject, "IT_PARTNER", corr));
-        verify(keycloak, times(1)).enable(subject); // No blind remote retry.
+        verify(keycloak, times(1)).enable(subject, Set.of()); // No blind remote retry.
     }
 }

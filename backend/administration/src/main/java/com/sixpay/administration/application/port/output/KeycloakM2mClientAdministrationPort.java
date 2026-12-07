@@ -13,4 +13,10 @@ public interface KeycloakM2mClientAdministrationPort {
     KeycloakM2mClientView createDisabled(String clientId);
     KeycloakM2mClientView disable(String clientId);
     KeycloakM2mClientView enable(String clientId);
+    /** Exact read-only projection; no fallback for non-empty scope sets. */
+    default boolean isProjectionCompliant(String clientId, boolean enabled, java.util.Set<String> scopes) { return false; }
+    default KeycloakM2mClientView enable(String clientId, java.util.Set<String> scopes) {
+        if (scopes.isEmpty()) return enable(clientId);
+        throw new IllegalStateException("Exact provider projection required");
+    }
 }

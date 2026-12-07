@@ -5,13 +5,16 @@ import com.sixpay.administration.application.service.M2mLifecycleCoordinationSer
 import com.sixpay.administration.infrastructure.persistence.JdbcM2mLifecycleCoordinationAdapter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.SpringBootConfiguration;
-import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.flywaydb.core.Flyway;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
+import javax.sql.DataSource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -21,28 +24,38 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(classes = M2mLifecycleCoordinationPostgreSqlIT.TestApplication.class,
-        webEnvironment = SpringBootTest.WebEnvironment.NONE,
-        properties = {"spring.flyway.enabled=true", "spring.flyway.schemas=sixpay",
-                "spring.flyway.default-schema=sixpay", "spring.flyway.locations=classpath:db/migration",
-                "spring.flyway.out-of-order=true", "spring.jpa.hibernate.ddl-auto=none"})
+@SpringJUnitConfig(M2mLifecycleCoordinationPostgreSqlIT.TestApplication.class)
 @Testcontainers
 class M2mLifecycleCoordinationPostgreSqlIT {
-    @SpringBootConfiguration
-    @EnableAutoConfiguration
+    // Only the actual persistence dependencies: no Boot module auto-configuration.
+    @Configuration(proxyBeanMethods = false)
+    @EnableTransactionManagement
     static class TestApplication {
+        @Bean DataSource dataSource() {
+            String url = POSTGRES.getJdbcUrl();
+            return new DriverManagerDataSource(
+                    url + (url.contains("?") ? "&" : "?") + "currentSchema=sixpay",
+                    POSTGRES.getUsername(), POSTGRES.getPassword());
+        }
+        @Bean(initMethod = "migrate") Flyway flyway(DataSource dataSource) {
+            return Flyway.configure().dataSource(dataSource)
+                    .schemas("sixpay").defaultSchema("sixpay").createSchemas(true)
+                    .locations("classpath:db/migration").outOfOrder(true)
+                    .validateOnMigrate(true).baselineOnMigrate(false).cleanDisabled(true)
+                    .load();
+        }
+        @Bean @DependsOn("flyway") JdbcTemplate jdbcTemplate(DataSource dataSource) {
+            return new JdbcTemplate(dataSource);
+        }
+        @Bean JdbcTransactionManager transactionManager(DataSource dataSource) {
+            return new JdbcTransactionManager(dataSource);
+        }
         @Bean M2mLifecycleCoordinationService coordination(JdbcTemplate jdbc) {
             return new M2mLifecycleCoordinationService(new JdbcM2mLifecycleCoordinationAdapter(jdbc));
         }
     }
     @Container static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine")
             .withDatabaseName("sixpay_d12").withUsername("sixpay").withPassword("sixpay-test");
-    @DynamicPropertySource static void properties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", () -> POSTGRES.getJdbcUrl()+"?currentSchema=sixpay");
-        registry.add("spring.datasource.username", POSTGRES::getUsername);
-        registry.add("spring.datasource.password", POSTGRES::getPassword);
-        registry.add("spring.datasource.hikari.schema", () -> "sixpay");
-    }
     @Autowired M2mLifecycleCoordinationService service;
     @Autowired JdbcTemplate jdbc;
     static String unique() { return UUID.randomUUID().toString(); }
@@ -76,6 +89,25 @@ class M2mLifecycleCoordinationPostgreSqlIT {
         service.transition(revoke.id(),0,State.RESERVED,State.IN_FLIGHT);
         service.transition(revoke.id(),1,State.IN_FLIGHT,State.COMPLETED);
         assertTrue(service.reserve(client,"P",unique(),"admin",Kind.ROTATION).isEmpty());
+    }
+    @Test void legacyUnresolvedActivationAndRevocationBlockNewOrdinaryClaims() {
+        String client = unique();
+        jdbc.update("INSERT INTO administration_m2m_activation_operations(client_id,partner_identifier,correlation_id,actor_subject,status) VALUES (?,?,?,?,?)",
+                client, "P", unique(), "admin", "UNKNOWN");
+        assertTrue(service.reserve(client,"P",unique(),"admin",Kind.ROTATION).isEmpty());
+        String revoked = unique();
+        jdbc.update("INSERT INTO administration_m2m_emergency_revocations(client_id,partner_identifier,correlation_id,actor_subject,status) VALUES (?,?,?,?,?)",
+                revoked, "P", unique(), "admin", "COMPLETED");
+        assertTrue(service.reserve(revoked,"P",unique(),"admin",Kind.ENTITLEMENTS).isEmpty());
+    }
+    @Test void currentClaimIsRevalidatedAfterRevocationAndCanBeFoundByCorrelation() {
+        String client = unique();
+        var op = reserve(client, Kind.ROTATION);
+        var active = service.transition(op.id(),0,State.RESERVED,State.IN_FLIGHT);
+        assertEquals(active, service.find(client,op.correlation()).orElseThrow());
+        service.requireCurrent(active);
+        reserve(client,Kind.REVOCATION);
+        assertThrows(IllegalStateException.class, () -> service.requireCurrent(active));
     }
     @Test void concurrentDifferentKindsOnlyOneWins() throws Exception {
         String client=unique(); var ready=new CountDownLatch(2); var start=new CountDownLatch(1);

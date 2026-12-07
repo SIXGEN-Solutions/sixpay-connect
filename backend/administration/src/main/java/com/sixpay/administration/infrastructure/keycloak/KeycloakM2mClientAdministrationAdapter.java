@@ -180,6 +180,60 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
         return view(verified);
     }
 
+    @Override public boolean isProjectionCompliant(String clientId, boolean enabled, java.util.Set<String> scopes) {
+        String id = validClientId(clientId);
+        if (id.equals(settings.adminClientId())) return false;
+        var expected = M2mEntitlementCatalog.validate(scopes);
+        String token = accessToken();
+        var client = lookup(id, token);
+        if (client == null || !Boolean.valueOf(enabled).equals(client.get("enabled"))) return false;
+        try {
+            if (expected.isEmpty()) {
+                if (!audienceCompliant(client, token)) return false;
+                String uuid = projectionClientUuid(client);
+                return associationList(uuid, "default-client-scopes", token).isEmpty()
+                        && associationList(uuid, "optional-client-scopes", token).isEmpty();
+            }
+            var catalog = scopeCatalog(token);
+            verifyProjection(id, projectionClientUuid(client), enabled, token, catalog, expected);
+            return true;
+        } catch (ProjectionException ex) { return false; }
+          catch (RestClientException ex) { throw failure(KeycloakM2mAdminException.Category.PROVIDER_FAILURE); }
+    }
+
+    @Override public KeycloakM2mClientView enable(String clientId, java.util.Set<String> scopes) {
+        var expected = M2mEntitlementCatalog.validate(scopes);
+        if (expected.isEmpty()) {
+            var before = findExact(clientId).orElseThrow(() -> failure(KeycloakM2mAdminException.Category.CONFLICT));
+            if (!isProjectionCompliant(clientId, before.enabled(), expected))
+                throw failure(KeycloakM2mAdminException.Category.CONFLICT);
+            var result = enable(clientId);
+            if (!isProjectionCompliant(clientId, true, expected))
+                throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME);
+            return result;
+        }
+        String id = validClientId(clientId);
+        if (id.equals(settings.adminClientId())) throw failure(KeycloakM2mAdminException.Category.FORBIDDEN);
+        String token = accessToken();
+        try {
+        var client = lookup(id, token);
+        String uuid = projectionClientUuid(client);
+        boolean enabled = Boolean.TRUE.equals(client.get("enabled"));
+        var catalog = scopeCatalog(token);
+        verifyProjection(id, uuid, enabled, token, catalog, expected);
+        if (!enabled) {
+            try {
+                http.put().uri(adminClientsPath()+"/"+uuid).headers(h -> h.setBearerAuth(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(Map.of("id", uuid, "clientId", id, "enabled", true)).retrieve().toBodilessEntity();
+            } catch (RestClientException ex) { throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME); }
+        }
+        verifyProjection(id, uuid, true, token, catalog, expected);
+        return new KeycloakM2mClientView(id, true);
+        } catch (RestClientException ex) { throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME); }
+          catch (ProjectionException ex) { throw failure(KeycloakM2mAdminException.Category.CONFLICT); }
+    }
+
     private static final String AUDIENCE_MAPPER = "sixpay-api-audience";
 
     private Map<String, Object> audienceMapper() {
