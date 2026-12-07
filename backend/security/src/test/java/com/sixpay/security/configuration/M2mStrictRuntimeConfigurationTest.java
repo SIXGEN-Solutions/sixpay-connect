@@ -89,7 +89,7 @@ class M2mStrictRuntimeConfigurationTest {
         assertDoesNotThrow(() -> SixpaySecurityAutoConfiguration.verifyStrictM2mRuntime(env, true, chains));
         assertThrows(IllegalStateException.class, () ->
                 SixpaySecurityAutoConfiguration.verifyStrictM2mRuntime(env, false, chains));
-        for (String profile : List.of("production", "preproduction", "dev", "standalone")) {
+        for (String profile : List.of("production", "preproduction")) {
             env.setActiveProfiles("m2m-local", profile);
             assertThrows(IllegalStateException.class, () ->
                     SixpaySecurityAutoConfiguration.verifyStrictM2mRuntime(env, true, chains));

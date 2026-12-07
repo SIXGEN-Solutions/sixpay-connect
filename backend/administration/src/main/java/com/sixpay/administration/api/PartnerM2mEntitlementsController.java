@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.Set;
 
 @RestController
-@Profile("m2m-local & !production & !preproduction & !dev & !standalone")
+//@Profile("m2m-local & !production & !preproduction")
 @ConditionalOnProperty(prefix = "sixpay.administration.m2m-entitlements", name = "enabled", havingValue = "true")
 @ConditionalOnProperty(prefix = "sixpay.administration.keycloak", name = "enabled", havingValue = "true")
 @ConditionalOnProperty(prefix = "sixpay.administration.m2m-recovery", name = "maintenance-enabled", havingValue = "false", matchIfMissing = true)

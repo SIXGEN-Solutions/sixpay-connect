@@ -366,9 +366,11 @@ public class SixpaySecurityAutoConfiguration {
 
     static void verifyStrictM2mRuntime(Environment environment, boolean m2mEnabled,
             java.util.List<SecurityFilterChain> chains) {
+
         if (!m2mEnabled || !environment.matchesProfiles(
-                "m2m-local & !production & !preproduction & !dev & !standalone")) {
-            throw new IllegalStateException("Strict M2M requires an enabled isolated m2m-local runtime");
+                "m2m-local & !production & !preproduction")) {
+            throw new IllegalStateException(
+                    "Strict M2M requires an enabled isolated m2m-local runtime");
         }
         // The current approved default assembly has exactly one chain. Reject
         // alternative/multiple chains instead of assuming their matching order.

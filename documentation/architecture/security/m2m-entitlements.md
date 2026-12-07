@@ -234,3 +234,27 @@ une décision explicite; aucun retry automatique. Une réponse incertaine bloque
 les mutations de la page et requiert une réconciliation opérateur. Une nouvelle
 page ne constitue pas une preuve de réconciliation. Aucun flag, contrat, secret,
 rotation ou production modifié. Validations 4D.2 et preuve réelle : NOT_RUN.
+
+## PROV-4D.3 — Campagne navigateur réelle, locale et explicite
+
+Le script `frontend/scripts/prov4d3-real-m2m.mjs` utilise Chromium Playwright
+avec le serveur Angular integration déjà démarré, le backend réel et Keycloak.
+Il est hors des suites automatiques : aucune interception, aucun retry, aucun
+changement de flags, aucune création de paiement automatique. L'opérateur
+confirme le laboratoire, se connecte avec sa session ADMIN et choisit un
+partenaire actif. Chaque campagne crée un nouveau client de test unique.
+Le secret est lu sans écho après provisionnement, hors de SIXPAY, et conservé
+uniquement en mémoire. Aucun trace, screenshot, stockage de session ou rapport
+contenant des credentials. L'opérateur crée un paiement de laboratoire par
+le parcours approuvé avec cette identité avant la vérification Payment.
+
+Exécuter depuis `frontend` dans un terminal interactif (PowerShell conseillé) :
+`node scripts/prov4d3-real-m2m.mjs withdraw`, puis avec un nouveau client
+`node scripts/prov4d3-real-m2m.mjs revoke`. Les deux campagnes sont distinctes.
+Le retrait de payment.read n'est jamais restauré automatiquement. En mode
+withdraw, la révocation finale nettoie l'accès mais ne prouve pas séparément
+le refus d'un JWT auparavant autorisé par révocation ; le mode revoke le fait.
+Les preuves IAM indépendantes, PostgreSQL, ADMIN négatif, CSRF négatif,
+concurrence et panne restent à documenter séparément. En cas d'échec, aucune
+compensation ni nouvelle mutation automatique ; réconciliation opérateur.
+Les campagnes et toutes les gates restent NOT_RUN. Aucun GO production.
