@@ -222,3 +222,15 @@ corrélation et réconcilier côté opérateur avant de rouvrir le parcours.
 Les tests HTTP unitaires et Playwright avec réponses simulées restent NOT_RUN;
 la preuve de bout en bout avec backend réel et Keycloak est distincte.
 Aucun GO production.
+
+### PROV-4D.2 — Remplacement Angular des habilitations
+
+Le même écran utilise le PUT approuvé après lecture de la politique CONFIRMED,
+avec session ADMIN et CSRF Angular même origine. La sélection représente tout
+le nouvel ensemble (vide autorisé), le motif est obligatoire, la version lue
+et la corrélation sont transmises. Une version non représentable exactement
+par JavaScript interdit l'édition. Un conflit impose une nouvelle lecture et
+une décision explicite; aucun retry automatique. Une réponse incertaine bloque
+les mutations de la page et requiert une réconciliation opérateur. Une nouvelle
+page ne constitue pas une preuve de réconciliation. Aucun flag, contrat, secret,
+rotation ou production modifié. Validations 4D.2 et preuve réelle : NOT_RUN.

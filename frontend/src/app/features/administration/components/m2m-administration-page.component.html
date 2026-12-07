@@ -81,6 +81,44 @@
       <p>{{ state.projectionStatus }} — version {{ state.version }}</p>
       <p>Désirés : {{ state.desiredScopes.join(', ') || 'Aucun' }}</p>
       <p>Effectifs : {{ state.effectiveScopes.join(', ') || 'Aucun' }}</p>
+      <fieldset [disabled]="!canEditEntitlements()">
+        <legend>Remplacement complet des habilitations</legend>
+        @for (scope of scopes; track scope) {
+          <label>
+            <input
+              type="checkbox"
+              #scopeCheckbox
+              [checked]="draft().includes(scope)"
+              (change)="toggleScope(scope, scopeCheckbox.checked)"
+            />
+            {{ scope }}
+          </label>
+        }
+        <label>
+          Motif du changement
+          <textarea [(ngModel)]="reason" maxlength="500" rows="3"></textarea>
+        </label>
+        <p>Une sélection vide retire toutes les habilitations. Aucun droit implicite.</p>
+        <button
+          type="button"
+          [disabled]="!canSubmitEntitlements()"
+          (click)="prepareEntitlements()"
+        >
+          Préparer le remplacement
+        </button>
+      </fieldset>
+      @if (entitlementPending(); as change) {
+        <p>
+          Confirmer le remplacement pour {{ clientId }} / {{ change.partnerIdentifier }}, version
+          {{ change.expectedVersion }} ?
+        </p>
+        <p>Nouvel ensemble : {{ change.scopes.join(', ') || 'Aucun' }}</p>
+        <p>Motif : {{ change.reason }}</p>
+        <button type="button" [disabled]="busy() || blocked()" (click)="confirmEntitlements()">
+          Confirmer les habilitations
+        </button>
+        <button type="button" (click)="entitlementPending.set(null)">Annuler le remplacement</button>
+      }
     } @else {
       <p>Politique non consultée.</p>
     }

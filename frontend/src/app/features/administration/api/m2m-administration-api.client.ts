@@ -2,7 +2,13 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import { M2mCommand, M2mOperation, M2mPolicy, M2mResult } from '../models/m2m-administration';
+import {
+  M2mCommand,
+  M2mOperation,
+  M2mPolicy,
+  M2mReplaceEntitlementsRequest,
+  M2mResult,
+} from '../models/m2m-administration';
 
 const ROOT = '/internal/api/v1/administration';
 const PATHS: Record<M2mOperation, string> = {
@@ -21,5 +27,11 @@ export class M2mAdministrationApiClient {
 
   policy(clientId: string): Observable<M2mPolicy> {
     return this.http.get<M2mPolicy>(`${ROOT}/m2m-entitlements/${encodeURIComponent(clientId)}`);
+  }
+
+  replaceEntitlements(clientId: string, body: M2mReplaceEntitlementsRequest): Observable<M2mPolicy> {
+    return this.http.put<M2mPolicy>(`${ROOT}/m2m-entitlements/${encodeURIComponent(clientId)}`, body, {
+      headers: { 'X-Correlation-ID': body.correlationId },
+    });
   }
 }

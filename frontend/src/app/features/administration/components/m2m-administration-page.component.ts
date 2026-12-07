@@ -9,11 +9,21 @@ import { SpToolbarComponent } from '../../../shared/components/toolbar/sp-toolba
 import { PartnersService } from '../../partners/services/partners.service';
 import { Partner, PartnerPage } from '../../partners/models/partners';
 import { M2mAdministrationApiClient } from '../api/m2m-administration-api.client';
-import { M2mCommand, M2mOperation, M2mPolicy, M2mResult } from '../models/m2m-administration';
+import {
+  editablePolicy,
+  M2M_SCOPES,
+  M2mCommand,
+  M2mOperation,
+  M2mPolicy,
+  M2mReplaceEntitlementsRequest,
+  M2mResult,
+  M2mScope,
+  sameScopes,
+} from '../models/m2m-administration';
 import { m2mLocalAvailable } from '../guards/m2m-local.guard';
 
 interface OperationEntry {
-  readonly operation: M2mOperation;
+  readonly operation: M2mOperation | 'entitlements';
   readonly command: M2mCommand;
   readonly outcome: string;
 }
@@ -62,6 +72,10 @@ export class M2mAdministrationPageComponent {
   protected readonly entries = signal<readonly OperationEntry[]>([]);
   protected readonly pending = signal<M2mOperation | null>(null);
   protected readonly blocked = signal(false);
+  protected readonly scopes = M2M_SCOPES;
+  protected readonly draft = signal<readonly M2mScope[]>([]);
+  protected readonly entitlementPending = signal<M2mReplaceEntitlementsRequest | null>(null);
+  protected reason = '';
   protected clientId = '';
   protected partnerId = '';
 
@@ -100,7 +114,7 @@ export class M2mAdministrationPageComponent {
 
   protected clearView(): void {
     this.result.set(null);
-    this.policy.set(null);
+    this.resetEntitlements();
     this.pending.set(null);
     this.error.set('');
   }
@@ -118,6 +132,7 @@ export class M2mAdministrationPageComponent {
 
   protected request(operation: M2mOperation): void {
     if (!this.validTarget() || this.blocked()) return;
+    this.entitlementPending.set(null);
     this.pending.set(operation);
   }
 
@@ -134,7 +149,7 @@ export class M2mAdministrationPageComponent {
     this.busy.set(true);
     this.error.set('');
     this.result.set(null);
-    this.policy.set(null);
+    this.resetEntitlements();
     this.api
       .execute(operation, command)
       .pipe(finalize(() => this.busy.set(false)))
@@ -165,7 +180,8 @@ export class M2mAdministrationPageComponent {
     const client = this.clientId;
     const partner = this.partner()?.partnerIdentifier;
     this.busy.set(true);
-    this.policy.set(null);
+    this.pending.set(null);
+    this.resetEntitlements();
     this.error.set('');
     this.api
       .policy(client)
@@ -177,16 +193,142 @@ export class M2mAdministrationPageComponent {
             return;
           }
           this.policy.set(value);
+          if (editablePolicy(value)) {
+            this.draft.set(this.scopes.filter((scope) => value.desiredScopes.includes(scope)));
+          }
         },
         error: () => this.error.set('Politique indisponible ou client inconnu.'),
       });
   }
 
-  private record(operation: M2mOperation, command: M2mCommand, outcome: string): void {
+  private resetEntitlements(): void {
+    this.policy.set(null);
+    this.draft.set([]);
+    this.reason = '';
+    this.entitlementPending.set(null);
+  }
+
+  protected canEditEntitlements(): boolean {
+    const policy = this.policy();
+    return (
+      this.validTarget() &&
+      !this.blocked() &&
+      !this.pending() &&
+      !this.entitlementPending() &&
+      policy !== null &&
+      policy.clientId === this.clientId &&
+      policy.partnerIdentifier === this.partner()?.partnerIdentifier &&
+      editablePolicy(policy)
+    );
+  }
+
+  protected toggleScope(scope: M2mScope, checked: boolean): void {
+    if (!this.canEditEntitlements()) return;
+    this.draft.update((current) =>
+      this.scopes.filter((item) => (item === scope ? checked : current.includes(item))),
+    );
+  }
+
+  protected canSubmitEntitlements(): boolean {
+    const policy = this.policy();
+    return (
+      this.canEditEntitlements() &&
+      policy !== null &&
+      !sameScopes(policy.desiredScopes, this.draft()) &&
+      this.reason.trim().length > 0 &&
+      this.reason.length <= 500 &&
+      this.reason === this.reason.trim() &&
+      !Array.from(this.reason).some((char) => {
+        const code = char.charCodeAt(0);
+        return code < 32 || (code >= 127 && code <= 159);
+      })
+    );
+  }
+
+  protected prepareEntitlements(): void {
+    const policy = this.policy();
+    if (!policy || !this.canSubmitEntitlements()) return;
+    this.entitlementPending.set({
+      partnerIdentifier: policy.partnerIdentifier,
+      scopes: [...this.draft()],
+      expectedVersion: policy.version,
+      correlationId: crypto.randomUUID(),
+      reason: this.reason,
+    });
+  }
+
+  protected confirmEntitlements(): void {
+    const body = this.entitlementPending();
+    const policy = this.policy();
+    const clientId = this.clientId;
+    if (
+      !body ||
+      !policy ||
+      !this.validTarget() ||
+      this.blocked() ||
+      this.pending() ||
+      !editablePolicy(policy) ||
+      policy.clientId !== clientId ||
+      policy.partnerIdentifier !== this.partner()?.partnerIdentifier ||
+      body.partnerIdentifier !== policy.partnerIdentifier ||
+      body.expectedVersion !== policy.version
+    ) {
+      return;
+    }
+    const command: M2mCommand = {
+      clientId,
+      partnerIdentifier: body.partnerIdentifier,
+      correlationId: body.correlationId,
+    };
+    this.busy.set(true);
+    this.error.set('');
+    this.resetEntitlements();
+    this.api
+      .replaceEntitlements(clientId, body)
+      .pipe(finalize(() => this.busy.set(false)))
+      .subscribe({
+        next: (value) => {
+          if (
+            !value ||
+            value.clientId !== clientId ||
+            value.partnerIdentifier !== body.partnerIdentifier ||
+            value.version !== body.expectedVersion + 1 ||
+            !editablePolicy(value) ||
+            !sameScopes(value.desiredScopes, body.scopes)
+          ) {
+            this.uncertain('entitlements', command, 'Réponse non conforme.');
+            return;
+          }
+          this.policy.set(value);
+          this.draft.set(this.scopes.filter((scope) => value.desiredScopes.includes(scope)));
+          this.record('entitlements', command, 'Habilitations confirmées par le backend');
+        },
+        error: (error: unknown) => {
+          const status = error instanceof HttpErrorResponse ? error.status : 0;
+          if (status === 409) {
+            const message = 'Conflit (HTTP 409). Relire la politique et vérifier la situation.';
+            this.record('entitlements', command, message);
+            this.error.set(message);
+            return;
+          }
+          this.uncertain('entitlements', command, `Commande non confirmée (HTTP ${status}).`);
+        },
+      });
+  }
+
+  private record(
+    operation: M2mOperation | 'entitlements',
+    command: M2mCommand,
+    outcome: string,
+  ): void {
     this.entries.update((items) => [{ operation, command, outcome }, ...items]);
   }
 
-  private uncertain(operation: M2mOperation, command: M2mCommand, message: string): void {
+  private uncertain(
+    operation: M2mOperation | 'entitlements',
+    command: M2mCommand,
+    message: string,
+  ): void {
     this.blocked.set(true);
     this.record(operation, command, message);
     this.error.set(`${message} Vérifier les preuves autoritatives avant toute nouvelle commande.`);

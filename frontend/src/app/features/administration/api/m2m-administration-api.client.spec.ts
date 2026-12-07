@@ -62,4 +62,24 @@ describe('M2mAdministrationApiClient', () => {
     });
     await response;
   });
+
+  it('replaces the complete set, including an empty set, without retry', async () => {
+    const body = {
+      partnerIdentifier: 'PARTNER-01',
+      scopes: [],
+      expectedVersion: 3,
+      correlationId: 'corr',
+      reason: 'Retrait explicite',
+    };
+    const response = firstValueFrom(client.replaceEntitlements('lab-client', body));
+    const assertion = expect(response).rejects.toMatchObject({ status: 503 });
+    const url = '/internal/api/v1/administration/m2m-entitlements/lab-client';
+    const request = http.expectOne(url);
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual(body);
+    expect(request.request.headers.get('X-Correlation-ID')).toBe('corr');
+    request.flush(null, { status: 503, statusText: 'Unavailable' });
+    await assertion;
+    http.expectNone(url);
+  });
 });
