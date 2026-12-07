@@ -63,6 +63,13 @@ class KeycloakM2mEntitlementProjectionHttpTest {
         try { if (bytes.length == 0) e.sendResponseHeaders(status, -1); else { e.getResponseHeaders().set("Content-Type", "application/json"); e.sendResponseHeaders(status, bytes.length); e.getResponseBody().write(bytes); } }
         finally { e.close(); }
     }
+    @Test void strictNonEmptyProjectionRejectsAlreadyEnabledClient() {
+        assigned.add("payment.read");
+        assertEquals(KeycloakM2mAdminException.Category.CONFLICT,
+                assertThrows(KeycloakM2mAdminException.class,
+                        () -> adapter.enable("client", Set.of("payment.read"))).category());
+        assertTrue(writes.isEmpty());
+    }
     @Test void exactProjectionReadRejectsUnexpectedScopesHiddenAssociationsAndUnmanagedClient() {
         assigned.add("payment.read");
         assertTrue(adapter.isProjectionCompliant("client",true,Set.of("payment.read")));

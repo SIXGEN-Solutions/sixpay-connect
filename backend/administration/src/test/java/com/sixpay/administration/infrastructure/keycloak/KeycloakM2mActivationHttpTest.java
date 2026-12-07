@@ -46,6 +46,10 @@ class KeycloakM2mActivationHttpTest {
         String uri = e.getRequestURI().toString();
         if ("GET".equals(e.getRequestMethod()) && uri.endsWith("/protocol-mappers/models")) {
             reply(e, 200, mapperPresent ? mapperJson : "[]");
+        } else if ("GET".equals(e.getRequestMethod()) && uri.endsWith("/default-client-scopes")) {
+            reply(e, 200, "[]");
+        } else if ("GET".equals(e.getRequestMethod()) && uri.endsWith("/optional-client-scopes")) {
+            reply(e, 200, "[]");
         } else if ("GET".equals(e.getRequestMethod())) {
             if (uri.contains("clientId=" + CLIENT)) reply(e, 200, "[" + clientJson() + "]");
             else reply(e, 200, "[]");
@@ -81,6 +85,25 @@ class KeycloakM2mActivationHttpTest {
         assertTrue(adapter.enable(CLIENT).enabled());
         assertEquals(1, puts.get());
         assertTrue(enabled);
+    }
+    @Test void strictEmptyProjectionEnablesDisabledClient() {
+        assertTrue(adapter.enable(CLIENT, java.util.Set.of()).enabled());
+        assertEquals(1, puts.get());
+    }
+    @Test void strictEmptyProjectionRejectsAlreadyEnabledClient() {
+        enabled = true;
+        assertEquals(KeycloakM2mAdminException.Category.CONFLICT,
+                assertThrows(KeycloakM2mAdminException.class,
+                        () -> adapter.enable(CLIENT, java.util.Set.of())).category());
+        assertEquals(0, puts.get());
+    }
+    @Test void strictActivationTimeoutNeverRetries() {
+        putStatus = 503;
+        persistBeforeError = true;
+        assertEquals(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME,
+                assertThrows(KeycloakM2mAdminException.class,
+                        () -> adapter.enable(CLIENT, java.util.Set.of())).category());
+        assertEquals(1, puts.get());
     }
     @Test void missingAudienceCannotBeEnabled() {
         mapperPresent = false;

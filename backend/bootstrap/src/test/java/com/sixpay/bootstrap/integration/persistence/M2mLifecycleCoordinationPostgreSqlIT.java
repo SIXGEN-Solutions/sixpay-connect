@@ -109,6 +109,21 @@ class M2mLifecycleCoordinationPostgreSqlIT {
         reserve(client,Kind.REVOCATION);
         assertThrows(IllegalStateException.class, () -> service.requireCurrent(active));
     }
+    @Test void completedActivationCannotBeVerifiedDuringAnotherOrdinaryOperation() {
+        for (Kind kind : new Kind[]{Kind.ENTITLEMENTS, Kind.ROTATION, Kind.PROVISIONING}) {
+            String client = unique();
+            var activation = reserve(client, Kind.ACTIVATION);
+            var active = service.transition(activation.id(), 0, State.RESERVED, State.IN_FLIGHT);
+            var completed = service.transition(active.id(), 1, State.IN_FLIGHT, State.COMPLETED);
+            service.requireCurrent(completed);
+            var competing = reserve(client, kind);
+            assertThrows(IllegalStateException.class, () -> service.requireCurrent(completed));
+            service.transition(competing.id(), 0, State.RESERVED, State.IN_FLIGHT);
+            assertThrows(IllegalStateException.class, () -> service.requireCurrent(completed));
+            service.transition(competing.id(), 1, State.IN_FLIGHT, State.COMPLETED);
+            service.requireCurrent(completed);
+        }
+    }
     @Test void concurrentDifferentKindsOnlyOneWins() throws Exception {
         String client=unique(); var ready=new CountDownLatch(2); var start=new CountDownLatch(1);
         try(var pool=Executors.newFixedThreadPool(2)) {

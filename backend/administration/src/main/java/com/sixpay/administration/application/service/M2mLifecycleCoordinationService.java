@@ -55,6 +55,10 @@ public class M2mLifecycleCoordinationService {
         var current = store.find(expected.id()).orElseThrow(() -> new IllegalStateException("Coordination missing"));
         if (!expected.equals(current) || !expected.partner().equals(guard.partner()) || (guard.revocationReserved() && expected.kind() != Kind.REVOCATION))
             throw new IllegalStateException("Coordination conflict");
+        // A completed activation may be verified, not replayed across a live mutation.
+        if (expected.kind() == Kind.ACTIVATION && expected.state() == State.COMPLETED
+                && (store.hasUnfinishedOrdinary(expected.client()) || store.hasLegacyBlocker(expected.client())))
+            throw new IllegalStateException("Activation verification conflicts with unfinished operation");
     }
     /** Operator-only claim, after attested quiescence. No remote mutation here. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)

@@ -203,35 +203,56 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
 
     @Override public KeycloakM2mClientView enable(String clientId, java.util.Set<String> scopes) {
         var expected = M2mEntitlementCatalog.validate(scopes);
-        if (expected.isEmpty()) {
-            var before = findExact(clientId).orElseThrow(() -> failure(KeycloakM2mAdminException.Category.CONFLICT));
-            if (!isProjectionCompliant(clientId, before.enabled(), expected))
-                throw failure(KeycloakM2mAdminException.Category.CONFLICT);
-            var result = enable(clientId);
-            if (!isProjectionCompliant(clientId, true, expected))
-                throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME);
-            return result;
-        }
         String id = validClientId(clientId);
         if (id.equals(settings.adminClientId())) throw failure(KeycloakM2mAdminException.Category.FORBIDDEN);
         String token = accessToken();
+        String uuid;
+        Map<String, String> catalog;
         try {
-        var client = lookup(id, token);
-        String uuid = projectionClientUuid(client);
-        boolean enabled = Boolean.TRUE.equals(client.get("enabled"));
-        var catalog = scopeCatalog(token);
-        verifyProjection(id, uuid, enabled, token, catalog, expected);
-        if (!enabled) {
-            try {
-                http.put().uri(adminClientsPath()+"/"+uuid).headers(h -> h.setBearerAuth(token))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(Map.of("id", uuid, "clientId", id, "enabled", true)).retrieve().toBodilessEntity();
-            } catch (RestClientException ex) { throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME); }
+            var client = lookup(id, token);
+            uuid = projectionClientUuid(client);
+            catalog = expected.isEmpty() ? Map.of() : scopeCatalog(token);
+            // A new activation is not a replay of an already enabled provider client.
+            verifyActivationProjection(id, uuid, false, token, catalog, expected);
+        } catch (ProjectionException ex) {
+            throw failure(KeycloakM2mAdminException.Category.CONFLICT);
+        } catch (RestClientException ex) {
+            throw failure(KeycloakM2mAdminException.Category.PROVIDER_FAILURE);
         }
-        verifyProjection(id, uuid, true, token, catalog, expected);
+        try {
+            http.put().uri(adminClientsPath()+"/"+uuid).headers(h -> h.setBearerAuth(token))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("id", uuid, "clientId", id, "enabled", true)).retrieve().toBodilessEntity();
+        } catch (RestClientResponseException ex) {
+            if (ex.getStatusCode().is5xxServerError() || ex.getStatusCode().value() == 429)
+                throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME);
+            throw classified(ex);
+        } catch (RestClientException ex) {
+            throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME);
+        }
+        try {
+            verifyActivationProjection(id, uuid, true, token, catalog, expected);
+        } catch (RuntimeException ex) {
+            // A mutation has already been attempted; no verified success or replay.
+            throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME);
+        }
         return new KeycloakM2mClientView(id, true);
-        } catch (RestClientException ex) { throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME); }
-          catch (ProjectionException ex) { throw failure(KeycloakM2mAdminException.Category.CONFLICT); }
+    }
+
+    private void verifyActivationProjection(String id, String uuid, boolean enabled, String token,
+            Map<String, String> catalog, java.util.Set<String> expected) {
+        if (!expected.isEmpty()) {
+            verifyProjection(id, uuid, enabled, token, catalog, expected);
+            return;
+        }
+        // Zero entitlements need no realm catalogue, but do require exact associations.
+        var client = lookup(id, token);
+        if (!uuid.equals(projectionClientUuid(client))
+                || !Boolean.valueOf(enabled).equals(client.get("enabled"))
+                || !audienceCompliant(client, token)
+                || !associationList(uuid, "default-client-scopes", token).isEmpty()
+                || !associationList(uuid, "optional-client-scopes", token).isEmpty())
+            throw projectionDrift();
     }
 
     private static final String AUDIENCE_MAPPER = "sixpay-api-audience";
