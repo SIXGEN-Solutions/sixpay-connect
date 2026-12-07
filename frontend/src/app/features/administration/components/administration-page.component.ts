@@ -6,6 +6,7 @@ import { SpCardComponent } from '../../../shared/components/card/sp-card.compone
 import { SpToolbarComponent } from '../../../shared/components/toolbar/sp-toolbar.component';
 import { AdministrationOverview } from '../models/administration';
 import { AdministrationService } from '../services/administration.service';
+import { m2mLocalAvailable } from '../guards/m2m-local.guard';
 
 @Component({
   selector: 'sp-administration-page',
@@ -16,6 +17,12 @@ import { AdministrationService } from '../services/administration.service';
         title="Administration"
         description="Configuration, utilisateurs et sécurité opérationnelle SIXPAY."
       />
+
+      @if (m2mAvailable()) {
+        <sp-card title="Applications techniques M2M" subtitle="Laboratoire local">
+          <a spCardActions routerLink="m2m"> Ouvrir </a>
+        </sp-card>
+      }
 
       @if (overview(); as data) {
         <div class="sp-kpis">
@@ -110,6 +117,8 @@ import { AdministrationService } from '../services/administration.service';
 })
 export class AdministrationPageComponent {
   private readonly service = inject(AdministrationService);
+
+  protected readonly m2mAvailable = m2mLocalAvailable;
 
   protected readonly overview = signal<AdministrationOverview | null>(null);
 

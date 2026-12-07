@@ -203,3 +203,22 @@ pour restaurer automatiquement le test : la fraîcheur des anciens JWT après
 réattribution reste une décision ouverte. La récupération des interruptions
 entre journaux et des opérations incertaines reste une limite connue. Aucun
 GO production, aucune évolution de contrat ou de politique mTLS.
+
+## PROV-4D — Administration Angular locale
+
+La route `/administration/m2m` réutilise la session humaine, le guard ADMIN,
+les clients Partner et les contrats M2M approuvés. L'accès UI est limité à
+une origine loopback, au mode API même origine, hors production et standalone.
+Ce contrôle frontend ne remplace jamais la sécurité backend. Les flags
+backend existants restent inchangés et désactivés par défaut selon leur registre.
+
+Les états Keycloak/Security affichés sont les dernières réponses confirmées,
+non une lecture temps réel. La politique Security est consultable par clientId.
+Le suivi des commandes est temporaire et ne constitue pas un journal durable.
+Les incidents utilisent la feature existante. Aucun listing global M2M,
+aucune rotation, aucun secret, aucun Vault, aucune récupération automatique.
+Une commande non confirmée bloque les mutations dans la page; conserver la
+corrélation et réconcilier côté opérateur avant de rouvrir le parcours.
+Les tests HTTP unitaires et Playwright avec réponses simulées restent NOT_RUN;
+la preuve de bout en bout avec backend réel et Keycloak est distincte.
+Aucun GO production.

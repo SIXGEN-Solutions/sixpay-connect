@@ -1,0 +1,100 @@
+<section>
+  <a routerLink="/administration">Retour à l'administration</a>
+  <sp-toolbar
+    title="Applications techniques M2M"
+    description="Laboratoire local uniquement. Aucune gestion des secrets."
+  />
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+  @if (busy()) {
+    <p role="status">Opération en cours…</p>
+  }
+  <sp-card title="Identification">
+    <div class="fields">
+      <label>
+        Partenaire existant
+        <select [ngModel]="partnerId" (ngModelChange)="selectPartner($event)" [disabled]="busy()">
+          <option value="">Sélectionner</option>
+          @for (item of page()?.items ?? []; track item.id) {
+            <option [value]="item.id">{{ item.legalName }} — {{ item.status }}</option>
+          }
+        </select>
+      </label>
+      @if (page(); as data) {
+        <button type="button" [disabled]="busy() || data.page === 0" (click)="load(data.page - 1)">
+          Précédent
+        </button>
+        <button
+          type="button"
+          [disabled]="busy() || data.page + 1 >= data.totalPages"
+          (click)="load(data.page + 1)"
+        >
+          Suivant
+        </button>
+      }
+      <label>
+        Identifiant technique
+        <input [(ngModel)]="clientId" (ngModelChange)="clearView()" [disabled]="busy()" maxlength="128" />
+      </label>
+    </div>
+    @if (partner(); as selected) {
+      <p>Identifiant métier : {{ selected.partnerIdentifier }} — {{ selected.status }}</p>
+    }
+    <div class="actions">
+      <button type="button" [disabled]="!validTarget() || blocked()" (click)="request('provision')">
+        Provisionner
+      </button>
+      <button type="button" [disabled]="!validTarget() || blocked()" (click)="request('activate')">
+        Activer
+      </button>
+      <button type="button" [disabled]="!validTarget() || blocked()" (click)="request('revoke')">
+        Révoquer
+      </button>
+      <button type="button" [disabled]="!validTarget()" (click)="readPolicy()">
+        Consulter les habilitations
+      </button>
+    </div>
+    @if (pending(); as operation) {
+      <p>Confirmer {{ operation }} pour {{ clientId }} / {{ partner()?.partnerIdentifier }} ?</p>
+      <button type="button" (click)="confirm()">Confirmer la commande</button>
+      <button type="button" (click)="pending.set(null)">Annuler</button>
+    }
+    @if (blocked()) {
+      <p>Mutations bloquées dans cette session de page. Réconciliation opérateur nécessaire.</p>
+    }
+  </sp-card>
+  <sp-card title="Derniers états confirmés">
+    @if (result(); as state) {
+      <dl>
+        <dt>Client</dt><dd>{{ state.clientId }}</dd>
+        <dt>Partenaire</dt><dd>{{ state.partnerIdentifier }}</dd>
+        <dt>Keycloak</dt><dd>{{ state.keycloakEnabled ? 'Activé' : 'Désactivé' }}</dd>
+        <dt>Security</dt><dd>{{ state.machineAssociationEnabled ? 'Activée' : 'Désactivée' }}</dd>
+      </dl>
+    } @else {
+      <p>Aucun état confirmé par une commande de cette page. Pas de lecture temps réel disponible.</p>
+    }
+  </sp-card>
+  <sp-card title="Politique Security">
+    @if (policy(); as state) {
+      <p>{{ state.projectionStatus }} — version {{ state.version }}</p>
+      <p>Désirés : {{ state.desiredScopes.join(', ') || 'Aucun' }}</p>
+      <p>Effectifs : {{ state.effectiveScopes.join(', ') || 'Aucun' }}</p>
+    } @else {
+      <p>Politique non consultée.</p>
+    }
+  </sp-card>
+  <sp-card title="Opérations de cette session de page">
+    <ul>
+      @for (entry of entries(); track entry.command.correlationId) {
+        <li>
+          {{ entry.operation }} — {{ entry.command.clientId }} — {{ entry.command.partnerIdentifier }}
+          — {{ entry.outcome }} — {{ entry.command.correlationId }}
+        </li>
+      }
+    </ul>
+    <p>Ce journal temporaire ne remplace pas les preuves backend.</p>
+    <a routerLink="/incidents">Consulter les incidents opérationnels</a>
+  </sp-card>
+</section>

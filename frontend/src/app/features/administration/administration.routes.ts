@@ -1,10 +1,20 @@
 import { Routes } from '@angular/router';
 
 import { roleGuard } from '../../core/auth/role.guard';
+import { m2mLocalGuard } from './guards/m2m-local.guard';
 
 const ADMIN_ONLY = ['ADMIN'] as const;
 
 export const ADMINISTRATION_ROUTES: Routes = [
+  {
+    path: 'm2m',
+    canActivate: [roleGuard, m2mLocalGuard],
+    data: { roles: ADMIN_ONLY },
+    loadComponent: () =>
+      import('./components/m2m-administration-page.component').then(
+        (component) => component.M2mAdministrationPageComponent,
+      ),
+  },
   {
     path: '',
     canActivate: [roleGuard],
