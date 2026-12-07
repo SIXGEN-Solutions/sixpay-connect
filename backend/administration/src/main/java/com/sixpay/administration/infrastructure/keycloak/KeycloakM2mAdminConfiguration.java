@@ -13,7 +13,7 @@ import java.net.URI;
 @ConditionalOnProperty(prefix = "sixpay.administration.keycloak", name = "enabled", havingValue = "true")
 public class KeycloakM2mAdminConfiguration {
     @Bean
-    KeycloakM2mClientAdministrationPort keycloakM2mClientAdministrationPort(
+    KeycloakM2mClientAdministrationAdapter keycloakM2mClientAdministrationPort(
             @Value("${sixpay.administration.keycloak.base-url:}") String baseUrl,
             @Value("${sixpay.administration.keycloak.realm:}") String realm,
             @Value("${sixpay.administration.keycloak.admin-client-id:}") String clientId,

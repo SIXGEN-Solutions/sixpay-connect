@@ -47,8 +47,8 @@ public final class PartnerM2mEntitlementProjectionService {
             String partner = metadata(command.partnerIdentifier(), 64);
             String correlation = metadata(command.correlationId(), 150);
             metadata(command.reason(), 500);
-            if (!before.partnerIdentifier().equals(partner)
-                    || command.expectedVersion() < 0 || command.expectedVersion() == Long.MAX_VALUE)
+            if (!before.partnerIdentifier().equals(partner)) throw new M2mEntitlementConflictException();
+            if (command.expectedVersion() < 0 || command.expectedVersion() == Long.MAX_VALUE)
                 throw new IllegalArgumentException("Invalid entitlement command");
             if (!lifecycle.hasCompleted(clientId, partner, correlation, Kind.ENTITLEMENTS)
                     && (before.version() != command.expectedVersion() || !"CONFIRMED".equals(before.projectionStatus())))

@@ -31,6 +31,19 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @ConditionalOnProperty(prefix = "sixpay.administration.keycloak", name = "enabled", havingValue = "true")
 public class PartnerM2mActivationWiringConfiguration {
     @Bean
+    @ConditionalOnProperty(prefix = "sixpay.administration.m2m-entitlements", name = "enabled", havingValue = "true")
+    @org.springframework.context.annotation.Profile("m2m-local & !production & !preproduction & !dev & !standalone")
+    @ConditionalOnProperty(prefix = "sixpay.security.m2m", name = {"enabled", "strict-entitlements-enabled"}, havingValue = "true")
+    @ConditionalOnProperty(prefix = "sixpay.administration.m2m-recovery", name = "maintenance-enabled", havingValue = "false", matchIfMissing = true)
+    com.sixpay.administration.application.service.PartnerM2mEntitlementProjectionService partnerM2mEntitlementProjectionService(
+            M2mEntitlementManagementUseCase entitlements,
+            com.sixpay.administration.application.port.output.KeycloakM2mEntitlementProjectionPort projection,
+            M2mLifecycleCoordinationService coordination, CurrentUserProvider users) {
+        return new com.sixpay.administration.application.service.PartnerM2mEntitlementProjectionService(
+                entitlements, projection, coordination, users);
+    }
+
+    @Bean
     M2mLifecycleCoordinationService m2mLifecycleCoordinationService(JdbcTemplate jdbc) {
         return new M2mLifecycleCoordinationService(new JdbcM2mLifecycleCoordinationAdapter(jdbc));
     }

@@ -2,6 +2,8 @@
 # No human LOCAL/LDAP/OIDC settings are changed. Do not use in production.
 sixpay:
   administration:
+    m2m-entitlements:
+      enabled: ${SIXPAY_M2M_ENTITLEMENTS_ENABLED:false}
     keycloak:
       audience: ${SIXPAY_M2M_AUDIENCE:sixpay-api}
   security:

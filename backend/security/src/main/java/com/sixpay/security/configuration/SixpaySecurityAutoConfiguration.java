@@ -419,6 +419,10 @@ public class SixpaySecurityAutoConfiguration {
                                     HttpHeaders.AUTHORIZATION
                             );
 
+                    String path = request.getRequestURI().substring(request.getContextPath().length());
+                    if (path.startsWith("/internal/api/v1/administration/m2m-entitlements/")) {
+                        return false;
+                    }
                     return authorization != null
                             && authorization
                             .startsWith(

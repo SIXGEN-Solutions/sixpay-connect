@@ -141,4 +141,14 @@ Les tests de composition Spring et les tests existants du filtre et de la
 persistance doivent être exécutés localement. Ils ne remplacent pas la preuve
 Keycloak réelle. Les clients sans politique confirmée sont refusés : ne pas
 utiliser le mode strict pour le trafic existant sans préparer les habilitations
-par le parcours approuvé. L'API d'administration reste hors périmètre.
+par le parcours approuvé. L'API d'administration relève du lot E.2.
+
+### E.2 — Exposition locale conditionnelle
+
+Le flag `sixpay.administration.m2m-entitlements.enabled` reste false par défaut.
+Le contrôleur et le service coordonné exigent Keycloak administration, M2M et
+le garde strict actifs, le profil m2m-local isolé et la maintenance désactivée.
+GET et PUT exigent une session humaine ADMIN ; PUT conserve le contrôle CSRF,
+y compris en présence d'un header Authorization (refusé par le contrôleur).
+Aucun contrat ni migration modifié. Avant activation locale, effectuer la revue
+IAM du catalogue et des privilèges. Aucun GO production. Tests E.2 NOT_RUN.
