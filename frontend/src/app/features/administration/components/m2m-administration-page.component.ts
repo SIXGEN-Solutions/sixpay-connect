@@ -1,6 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { SpButtonComponent } from '../../../shared/components/button/sp-button.component';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 
@@ -30,33 +33,109 @@ interface OperationEntry {
 
 @Component({
   selector: 'sp-m2m-administration-page',
-  imports: [FormsModule, RouterLink, SpCardComponent, SpToolbarComponent],
+  imports: [
+    FormsModule,
+    RouterLink,
+    MatFormFieldModule,
+    MatInputModule,
+    SpButtonComponent,
+    SpCardComponent,
+    SpToolbarComponent,
+  ],
   templateUrl: './m2m-administration-page.component.html',
   styles: `
-    :host,
-    section {
+    :host {
+      display: block;
+      min-width: 0;
+    }
+    .sp-m2m-page {
       display: grid;
       gap: var(--sp-space-4);
+      min-width: 0;
     }
-    .fields,
-    .actions {
+    .back-link {
+      justify-self: start;
+    }
+    .fields {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: start;
+      gap: var(--sp-space-3);
+    }
+    .actions,
+    .pagination {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: var(--sp-space-3);
-    }
-    label {
-      display: grid;
       gap: var(--sp-space-2);
     }
-    input,
-    select,
-    button {
-      font: inherit;
-      padding: 0.5rem;
+    .pagination {
+      padding-top: 0.4rem;
     }
-    dd {
+    mat-form-field {
+      width: 100%;
+      min-width: 0;
+    }
+    .sp-message {
+      padding: var(--sp-space-3);
+      border-radius: var(--sp-radius-md);
       overflow-wrap: anywhere;
+    }
+    .sp-message--error {
+      color: var(--sp-color-error-text);
+      background: var(--sp-color-error-container);
+    }
+    .confirmation {
+      margin-top: var(--sp-space-3);
+      padding: var(--sp-space-3);
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: var(--sp-radius-md);
+      overflow-wrap: anywhere;
+    }
+    .state-details {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--sp-space-2) var(--sp-space-3);
+    }
+    .state-details dd {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+    .state-details dt {
+      font-weight: 600;
+    }
+    fieldset {
+      display: grid;
+      gap: var(--sp-space-3);
+      min-width: 0;
+      margin: 0;
+      padding: var(--sp-space-3);
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: var(--sp-radius-md);
+    }
+    .scope-option {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-space-2);
+      overflow-wrap: anywhere;
+    }
+    .scope-option input {
+      accent-color: var(--sp-color-primary);
+      width: 1.125rem;
+      height: 1.125rem;
+      flex-shrink: 0;
+    }
+    li,
+    p {
+      overflow-wrap: anywhere;
+    }
+    @media (max-width: 1000px) {
+      .fields {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .pagination {
+        padding-top: 0;
+      }
     }
   `,
 })

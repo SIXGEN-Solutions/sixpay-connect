@@ -1,79 +1,132 @@
-<section>
-  <a routerLink="/administration">Retour à l'administration</a>
+<section class="sp-m2m-page sp-page">
+  <a class="back-link" routerLink="/administration">Retour à l'administration</a>
   <sp-toolbar
     title="Applications techniques M2M"
     description="Administration des identités techniques. Aucune gestion des secrets."
   />
   @if (error()) {
-    <p role="alert">{{ error() }}</p>
+    <p role="alert" class="sp-message sp-message--error">{{ error() }}</p>
   }
   @if (busy()) {
     <p role="status">Opération en cours…</p>
   }
   <sp-card title="Identification">
     <div class="fields">
-      <label>
-        Partenaire existant
-        <select [ngModel]="partnerId" (ngModelChange)="selectPartner($event)" [disabled]="busy()">
+      <mat-form-field appearance="outline">
+        <mat-label>Partenaire existant</mat-label>
+        <select
+          matNativeControl
+          [ngModel]="partnerId"
+          (ngModelChange)="selectPartner($event)"
+          [disabled]="busy()"
+        >
           <option value="">Sélectionner</option>
           @for (item of page()?.items ?? []; track item.id) {
             <option [value]="item.id">{{ item.legalName }} — {{ item.status }}</option>
           }
         </select>
-      </label>
+      </mat-form-field>
       @if (page(); as data) {
-        <button type="button" [disabled]="busy() || data.page === 0" (click)="load(data.page - 1)">
-          Précédent
-        </button>
-        <button
-          type="button"
-          [disabled]="busy() || data.page + 1 >= data.totalPages"
-          (click)="load(data.page + 1)"
-        >
-          Suivant
-        </button>
+        <div class="pagination">
+          <sp-button
+            type="button"
+            [disabled]="busy() || data.page === 0"
+            (buttonClick)="load(data.page - 1)"
+            variant="secondary"
+          >
+            Précédent
+          </sp-button>
+          <sp-button
+            type="button"
+            [disabled]="busy() || data.page + 1 >= data.totalPages"
+            (click)="load(data.page + 1)"
+          >
+            Suivant
+          </sp-button>
+        </div>
       }
-      <label>
-        Identifiant technique
-        <input [(ngModel)]="clientId" (ngModelChange)="clearView()" [disabled]="busy()" maxlength="128" />
-      </label>
+      <mat-form-field appearance="outline">
+        <mat-label>Identifiant technique</mat-label>
+        <input
+          matInput
+          [(ngModel)]="clientId"
+          (ngModelChange)="clearView()"
+          [disabled]="busy()"
+          maxlength="128"
+        />
+      </mat-form-field>
     </div>
     @if (partner(); as selected) {
       <p>Identifiant métier : {{ selected.partnerIdentifier }} — {{ selected.status }}</p>
     }
     <div class="actions">
-      <button type="button" [disabled]="!validTarget() || blocked()" (click)="request('provision')">
+      <sp-button
+        type="button"
+        [disabled]="!validTarget() || blocked()"
+        (buttonClick)="request('provision')"
+      >
         Provisionner
-      </button>
-      <button type="button" [disabled]="!validTarget() || blocked()" (click)="request('activate')">
+      </sp-button>
+      <sp-button
+        type="button"
+        [disabled]="!validTarget() || blocked()"
+        (buttonClick)="request('activate')"
+      >
         Activer
-      </button>
-      <button type="button" [disabled]="!validTarget() || blocked()" (click)="request('revoke')">
+      </sp-button>
+      <sp-button
+        type="button"
+        [disabled]="!validTarget() || blocked()"
+        (buttonClick)="request('revoke')"
+        variant="danger"
+      >
         Révoquer
-      </button>
-      <button type="button" [disabled]="!validTarget()" (click)="readPolicy()">
+      </sp-button>
+      <sp-button
+        type="button"
+        [disabled]="!validTarget()"
+        (buttonClick)="readPolicy()"
+        variant="secondary"
+      >
         Consulter les habilitations
-      </button>
+      </sp-button>
     </div>
     @if (pending(); as operation) {
-      <p>Confirmer {{ operation }} pour {{ clientId }} / {{ partner()?.partnerIdentifier }} ?</p>
-      <button type="button" (click)="confirm()">Confirmer la commande</button>
-      <button type="button" (click)="pending.set(null)">Annuler</button>
+      <div class="confirmation">
+        <p>Confirmer {{ operation }} pour {{ clientId }} / {{ partner()?.partnerIdentifier }} ?</p>
+        <sp-button
+          type="button"
+          (buttonClick)="confirm()"
+          [variant]="operation === 'revoke' ? 'danger' : 'primary'"
+          >Confirmer la commande</sp-button
+        >
+        <sp-button type="button" (buttonClick)="pending.set(null)" variant="secondary"
+          >Annuler</sp-button
+        >
+      </div>
     }
     @if (blocked()) {
-      <p>Mutations bloquées dans cette session de page. Réconciliation opérateur nécessaire.</p>
+      <p class="sp-message sp-message--error">
+        Mutations bloquées dans cette session de page. Réconciliation opérateur nécessaire.
+      </p>
     }
   </sp-card>
   <sp-card title="Derniers états confirmés">
     @if (result(); as state) {
-      <dl>
-        <dt>Client</dt><dd>{{ state.clientId }}</dd>
-        <dt>Partenaire</dt><dd>{{ state.partnerIdentifier }}</dd>
-        <dt>Keycloak</dt><dd>{{ state.keycloakEnabled ? 'Activé' : 'Désactivé' }}</dd>
-        <dt>Security</dt><dd>{{ state.machineAssociationEnabled ? 'Activée' : 'Désactivée' }}</dd>
+      <dl class="state-details">
+        <dt>Client</dt>
+        <dd>{{ state.clientId }}</dd>
+        <dt>Partenaire</dt>
+        <dd>{{ state.partnerIdentifier }}</dd>
+        <dt>Keycloak</dt>
+        <dd>{{ state.keycloakEnabled ? 'Activé' : 'Désactivé' }}</dd>
+        <dt>Security</dt>
+        <dd>{{ state.machineAssociationEnabled ? 'Activée' : 'Désactivée' }}</dd>
       </dl>
     } @else {
-      <p>Aucun état confirmé par une commande de cette page. Pas de lecture temps réel disponible.</p>
+      <p>
+        Aucun état confirmé par une commande de cette page. Pas de lecture temps réel disponible.
+      </p>
     }
   </sp-card>
   <sp-card title="Politique Security">
@@ -84,7 +137,7 @@
       <fieldset [disabled]="!canEditEntitlements()">
         <legend>Remplacement complet des habilitations</legend>
         @for (scope of scopes; track scope) {
-          <label>
+          <label class="scope-option">
             <input
               type="checkbox"
               #scopeCheckbox
@@ -94,30 +147,44 @@
             {{ scope }}
           </label>
         }
-        <label>
-          Motif du changement
-          <textarea [(ngModel)]="reason" maxlength="500" rows="3"></textarea>
-        </label>
+        <mat-form-field appearance="outline">
+          <mat-label>Motif du changement</mat-label>
+          <textarea
+            matInput
+            [(ngModel)]="reason"
+            [disabled]="!canEditEntitlements()"
+            maxlength="500"
+            rows="3"
+          ></textarea>
+        </mat-form-field>
         <p>Une sélection vide retire toutes les habilitations. Aucun droit implicite.</p>
-        <button
+        <sp-button
           type="button"
           [disabled]="!canSubmitEntitlements()"
-          (click)="prepareEntitlements()"
+          (buttonClick)="prepareEntitlements()"
         >
           Préparer le remplacement
-        </button>
+        </sp-button>
       </fieldset>
       @if (entitlementPending(); as change) {
-        <p>
-          Confirmer le remplacement pour {{ clientId }} / {{ change.partnerIdentifier }}, version
-          {{ change.expectedVersion }} ?
-        </p>
-        <p>Nouvel ensemble : {{ change.scopes.join(', ') || 'Aucun' }}</p>
-        <p>Motif : {{ change.reason }}</p>
-        <button type="button" [disabled]="busy() || blocked()" (click)="confirmEntitlements()">
-          Confirmer les habilitations
-        </button>
-        <button type="button" (click)="entitlementPending.set(null)">Annuler le remplacement</button>
+        <div class="confirmation">
+          <p>
+            Confirmer le remplacement pour {{ clientId }} / {{ change.partnerIdentifier }}, version
+            {{ change.expectedVersion }} ?
+          </p>
+          <p>Nouvel ensemble : {{ change.scopes.join(', ') || 'Aucun' }}</p>
+          <p>Motif : {{ change.reason }}</p>
+          <sp-button
+            type="button"
+            [disabled]="busy() || blocked()"
+            (buttonClick)="confirmEntitlements()"
+          >
+            Confirmer les habilitations
+          </sp-button>
+          <sp-button type="button" (buttonClick)="entitlementPending.set(null)" variant="secondary"
+            >Annuler le remplacement</sp-button
+          >
+        </div>
       }
     } @else {
       <p>Politique non consultée.</p>
@@ -127,8 +194,9 @@
     <ul>
       @for (entry of entries(); track entry.command.correlationId) {
         <li>
-          {{ entry.operation }} — {{ entry.command.clientId }} — {{ entry.command.partnerIdentifier }}
-          — {{ entry.outcome }} — {{ entry.command.correlationId }}
+          {{ entry.operation }} — {{ entry.command.clientId }} —
+          {{ entry.command.partnerIdentifier }} — {{ entry.outcome }} —
+          {{ entry.command.correlationId }}
         </li>
       }
     </ul>
