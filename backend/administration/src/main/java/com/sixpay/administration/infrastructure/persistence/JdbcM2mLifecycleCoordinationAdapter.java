@@ -64,6 +64,13 @@ public class JdbcM2mLifecycleCoordinationAdapter implements M2mLifecycleCoordina
                 OR EXISTS (SELECT 1 FROM administration_m2m_emergency_revocations WHERE client_id=?)
             """, Boolean.class, client, client, client));
     }
+    @Override public boolean hasUnfinishedOrdinary(String client) {
+        requireTransaction();
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS (SELECT 1 FROM administration_m2m_lifecycle_operations
+                WHERE client_id=? AND operation_type<>'REVOCATION' AND status<>'COMPLETED')
+            """, Boolean.class, client));
+    }
     @Override public boolean transition(Operation op, State next) {
         requireTransaction();
         return jdbc.update("""

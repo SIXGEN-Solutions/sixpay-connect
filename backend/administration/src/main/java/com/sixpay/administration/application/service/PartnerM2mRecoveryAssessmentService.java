@@ -9,6 +9,7 @@ import com.sixpay.security.authentication.CurrentUserProvider;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.util.Objects;
+import com.sixpay.security.application.port.input.M2mEntitlementManagementUseCase;
 
 import static com.sixpay.administration.application.port.input.PartnerM2mRecoveryAssessmentUseCase.Disposition;
 import static com.sixpay.administration.application.port.input.PartnerM2mRecoveryAssessmentUseCase.ResourceState;
@@ -26,6 +27,7 @@ public final class PartnerM2mRecoveryAssessmentService implements PartnerM2mReco
     private final PartnerProvisioningEligibilityPort partners;
     private final CurrentUserProvider users;
     private final M2mActivationOperationPort operations;
+    private M2mEntitlementManagementUseCase entitlements;
 
     public PartnerM2mRecoveryAssessmentService(KeycloakM2mClientAdministrationPort keycloak,
             PartnerMachineIdentityManagementUseCase identities, PartnerProvisioningEligibilityPort partners,
@@ -35,6 +37,14 @@ public final class PartnerM2mRecoveryAssessmentService implements PartnerM2mReco
         this.partners = Objects.requireNonNull(partners);
         this.users = Objects.requireNonNull(users);
         this.operations = Objects.requireNonNull(operations);
+    }
+
+    public PartnerM2mRecoveryAssessmentService(KeycloakM2mClientAdministrationPort keycloak,
+            PartnerMachineIdentityManagementUseCase identities, PartnerProvisioningEligibilityPort partners,
+            CurrentUserProvider users, M2mActivationOperationPort operations,
+            M2mEntitlementManagementUseCase entitlements) {
+        this(keycloak, identities, partners, users, operations);
+        this.entitlements = Objects.requireNonNull(entitlements);
     }
 
     @Override
@@ -93,7 +103,7 @@ public final class PartnerM2mRecoveryAssessmentService implements PartnerM2mReco
         if (remote == ResourceState.MISSING) {
             disposition = Disposition.KEYCLOAK_MISSING;
         } else if (remote != ResourceState.ENABLED || security != ResourceState.ENABLED
-                || !keycloak.isAudienceCompliant(client) || identities.isEmergencyRevoked(client)) {
+                || identities.isEmergencyRevoked(client) || !projectionCompliant(client, partner)) {
             disposition = Disposition.RESOURCE_DIVERGENCE;
         } else {
             // Both enabled is NOT proof that the Security audit committed or
@@ -101,6 +111,14 @@ public final class PartnerM2mRecoveryAssessmentService implements PartnerM2mReco
             disposition = Disposition.BOTH_ENABLED_AUDIT_UNVERIFIED;
         }
         return new Assessment(operation.status(), remote, security, disposition);
+    }
+
+    private boolean projectionCompliant(String client, String partner) {
+        if (entitlements == null) return keycloak.isAudienceCompliant(client);
+        try {
+            return keycloak.isProjectionCompliant(client, true,
+                    M2mLifecycleGuard.confirmedScopes(entitlements, client, partner));
+        } catch (RuntimeException uncertain) { return false; }
     }
 
     private static String required(String value, int maximumLength) {

@@ -44,8 +44,8 @@ public class PartnerM2mActivationWiringConfiguration {
     PartnerM2mEmergencyRevocationUseCase partnerM2mEmergencyRevocationUseCase(
             KeycloakM2mClientAdministrationPort keycloak,
             PartnerMachineIdentityManagementUseCase identities, CurrentUserProvider users,
-            M2mEmergencyRevocationOperationPort operations) {
-        return new PartnerM2mEmergencyRevocationService(keycloak, identities, users, operations);
+            M2mEmergencyRevocationOperationPort operations, M2mLifecycleCoordinationService coordination) {
+        return new PartnerM2mEmergencyRevocationService(keycloak, identities, users, operations, coordination);
     }
 
     @Bean
@@ -56,9 +56,9 @@ public class PartnerM2mActivationWiringConfiguration {
     PartnerM2mRecoveryAssessmentUseCase partnerM2mRecoveryAssessmentUseCase(
             KeycloakM2mClientAdministrationPort keycloak,
             PartnerMachineIdentityManagementUseCase identities, PartnerEligibilityPort eligibility,
-            CurrentUserProvider users, M2mActivationOperationPort operations) {
+            CurrentUserProvider users, M2mActivationOperationPort operations, M2mEntitlementManagementUseCase entitlements) {
         PartnerProvisioningEligibilityPort partner = eligibility::isActivePartner;
-        return new PartnerM2mRecoveryAssessmentService(keycloak, identities, partner, users, operations);
+        return new PartnerM2mRecoveryAssessmentService(keycloak, identities, partner, users, operations, entitlements);
     }
 
     @Bean
@@ -67,9 +67,10 @@ public class PartnerM2mActivationWiringConfiguration {
             KeycloakM2mClientAdministrationPort keycloak,
             PartnerMachineIdentityManagementUseCase identities, PartnerEligibilityPort eligibility,
             CurrentUserProvider users, M2mActivationOperationPort operations,
-            PartnerM2mActivationAuditEvidenceQuery audits) {
+            PartnerM2mActivationAuditEvidenceQuery audits, M2mLifecycleCoordinationService coordination,
+            M2mEntitlementManagementUseCase entitlements) {
         return new PartnerM2mRecoveryCompletionService(keycloak, identities,
-                eligibility::isActivePartner, users, operations, audits);
+                eligibility::isActivePartner, users, operations, audits, coordination, entitlements);
     }
 
     @Bean

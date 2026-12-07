@@ -11,6 +11,8 @@ import com.sixpay.security.authentication.CurrentUserProvider;
 import org.springframework.security.access.AccessDeniedException;
 import java.util.Objects;
 import java.util.Set;
+import com.sixpay.administration.application.port.output.M2mLifecycleCoordinationPort.*;
+import com.sixpay.security.application.port.input.M2mEntitlementManagementUseCase;
 
 /**
  * Recovery only after operator-enforced quiescence of ALL previous SIXPAY workers.
@@ -26,6 +28,8 @@ public final class PartnerM2mRecoveryCompletionService implements PartnerM2mReco
     private final CurrentUserProvider users;
     private final M2mActivationOperationPort operations;
     private final PartnerM2mActivationAuditEvidenceQuery audits;
+    private M2mLifecycleCoordinationService coordination;
+    private M2mEntitlementManagementUseCase entitlements;
 
     public PartnerM2mRecoveryCompletionService(KeycloakM2mClientAdministrationPort keycloak,
             PartnerMachineIdentityManagementUseCase identities,
@@ -37,6 +41,16 @@ public final class PartnerM2mRecoveryCompletionService implements PartnerM2mReco
         this.users = Objects.requireNonNull(users);
         this.operations = Objects.requireNonNull(operations);
         this.audits = Objects.requireNonNull(audits);
+    }
+
+    public PartnerM2mRecoveryCompletionService(KeycloakM2mClientAdministrationPort keycloak,
+            PartnerMachineIdentityManagementUseCase identities,
+            PartnerProvisioningEligibilityPort partners, CurrentUserProvider users,
+            M2mActivationOperationPort operations, PartnerM2mActivationAuditEvidenceQuery audits,
+            M2mLifecycleCoordinationService coordination, M2mEntitlementManagementUseCase entitlements) {
+        this(keycloak, identities, partners, users, operations, audits);
+        this.coordination = Objects.requireNonNull(coordination);
+        this.entitlements = Objects.requireNonNull(entitlements);
     }
 
     @Override
@@ -58,6 +72,10 @@ public final class PartnerM2mRecoveryCompletionService implements PartnerM2mReco
             throw new IllegalStateException("Recovery operation mismatch");
         if (!partners.isActivePartner(partner)) throw new IllegalStateException("Partner inactive");
 
+        if (coordination != null && identities.isEmergencyRevoked(client))
+            throw new IllegalStateException("Emergency-revoked identity");
+        Operation claim = coordination == null ? null : coordination.claimActivationRecovery(
+                client, partner, correlation, required(actor.subject(), 150), priorWorkersStopped);
         // Durable exclusive claim BEFORE reading resources. A failed verification
         // intentionally leaves the claim; retry requires separate manual incident review.
         if (!operations.claimRecovery(client, partner, correlation, expectedStatus, required(actor.subject(), 150)))
@@ -66,8 +84,11 @@ public final class PartnerM2mRecoveryCompletionService implements PartnerM2mReco
         var kc = keycloak.findExact(client)
                 .orElseThrow(() -> new IllegalStateException("Keycloak client missing"));
         if (!client.equals(kc.clientId()) || !kc.enabled()
-                || !keycloak.isOwnedEnabledAndScopeRestricted(client)
-                || !keycloak.isAudienceCompliant(client) || identities.isEmergencyRevoked(client))
+                || !(entitlements == null
+                    ? keycloak.isOwnedEnabledAndScopeRestricted(client) && keycloak.isAudienceCompliant(client)
+                    : keycloak.isProjectionCompliant(client, true,
+                        M2mLifecycleGuard.confirmedScopes(entitlements, client, partner)))
+                || identities.isEmergencyRevoked(client))
             throw new IllegalStateException("Keycloak activation or ownership not confirmed");
         var link = identities.findAdministrative(client)
                 .orElseThrow(() -> new IllegalStateException("Security association missing"));
@@ -77,7 +98,10 @@ public final class PartnerM2mRecoveryCompletionService implements PartnerM2mReco
             throw new IllegalStateException("Security audit unverified or superseded");
         if (!partners.isActivePartner(partner)) throw new IllegalStateException("Partner became inactive");
 
+        if (claim != null) coordination.requireCurrent(claim);
+        if (identities.isEmergencyRevoked(client)) throw new IllegalStateException("Emergency-revoked identity");
         operations.transition(client, correlation, "RECOVERY_IN_FLIGHT", "COMPLETED");
+        if (claim != null) coordination.transition(claim.id(), claim.version(), State.RECOVERY_IN_FLIGHT, State.COMPLETED);
         return new PartnerM2mActivationView(client, partner, true, true);
     }
 

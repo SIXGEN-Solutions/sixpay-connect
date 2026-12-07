@@ -9,6 +9,7 @@ import com.sixpay.security.authentication.CurrentUserProvider;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.util.Objects;
+import com.sixpay.administration.application.port.output.M2mLifecycleCoordinationPort.*;
 
 /** Emergency containment before remote disable. No provider replay after UNKNOWN. */
 public final class PartnerM2mEmergencyRevocationService implements PartnerM2mEmergencyRevocationUseCase {
@@ -16,6 +17,7 @@ public final class PartnerM2mEmergencyRevocationService implements PartnerM2mEme
     private final PartnerMachineIdentityManagementUseCase identities;
     private final CurrentUserProvider users;
     private final M2mEmergencyRevocationOperationPort operations;
+    private M2mLifecycleCoordinationService coordination;
 
     public PartnerM2mEmergencyRevocationService(KeycloakM2mClientAdministrationPort keycloak,
             PartnerMachineIdentityManagementUseCase identities, CurrentUserProvider users,
@@ -24,6 +26,13 @@ public final class PartnerM2mEmergencyRevocationService implements PartnerM2mEme
         this.identities = Objects.requireNonNull(identities);
         this.users = Objects.requireNonNull(users);
         this.operations = Objects.requireNonNull(operations);
+    }
+
+    public PartnerM2mEmergencyRevocationService(KeycloakM2mClientAdministrationPort keycloak,
+            PartnerMachineIdentityManagementUseCase identities, CurrentUserProvider users,
+            M2mEmergencyRevocationOperationPort operations, M2mLifecycleCoordinationService coordination) {
+        this(keycloak, identities, users, operations);
+        this.coordination = Objects.requireNonNull(coordination);
     }
 
     @Override
@@ -39,6 +48,13 @@ public final class PartnerM2mEmergencyRevocationService implements PartnerM2mEme
         var link = identities.findAdministrative(client)
                 .orElseThrow(() -> new M2mEmergencyRevocationConflictException());
         if (!partner.equals(link.partnerIdentifier())) throw new M2mEmergencyRevocationConflictException();
+        Operation claim = null;
+        if (coordination != null) {
+            var reserved = coordination.reserve(client, partner, correlation, actor, Kind.REVOCATION)
+                    .orElseThrow(M2mEmergencyRevocationConflictException::new);
+            claim = coordination.transition(reserved.id(), reserved.version(), State.RESERVED, State.IN_FLIGHT);
+        }
+        try {
         // Provider ownership is verified by the existing Keycloak adapter before any provider mutation.
         // Do not claim success or retry if the operation has already been reserved.
         if (!operations.reserve(client, partner, correlation, actor))
@@ -60,8 +76,14 @@ public final class PartnerM2mEmergencyRevocationService implements PartnerM2mEme
                 || !identities.isEmergencyRevoked(client)
                 || identities.findAdministrative(client).map(current -> current.enabled()).orElse(true))
             throw new IllegalStateException("Emergency revocation unconfirmed");
+        if (claim != null) coordination.requireRevocationConvergence(claim);
         operations.transition(client, correlation, "REMOTE_IN_FLIGHT", "COMPLETED");
+        if (claim != null) coordination.transition(claim.id(), claim.version(), State.IN_FLIGHT, State.COMPLETED);
         return new PartnerM2mEmergencyRevocationView(client, partner, false, false);
+        } catch (RuntimeException failure) {
+            if (claim != null) new M2mLifecycleGuard(coordination).unresolved(claim);
+            throw failure;
+        }
     }
 
     private static String required(String value, int max) {
