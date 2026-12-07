@@ -7,6 +7,7 @@ sixpay:
   security:
     m2m:
       enabled: ${SIXPAY_M2M_ENABLED:true}
+      strict-entitlements-enabled: ${SIXPAY_M2M_STRICT_ENTITLEMENTS_ENABLED:false}
       issuer-uri: ${SIXPAY_M2M_ISSUER_URI:http://localhost:8180/realms/sixpay-m2m-local}
       jwk-set-uri: ${SIXPAY_M2M_JWK_SET_URI:http://localhost:8180/realms/sixpay-m2m-local/protocol/openid-connect/certs}
       audience: ${SIXPAY_M2M_AUDIENCE:sixpay-api}

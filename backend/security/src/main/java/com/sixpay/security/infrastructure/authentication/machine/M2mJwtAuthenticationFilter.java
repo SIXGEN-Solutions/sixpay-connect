@@ -40,7 +40,7 @@ public final class M2mJwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtDecoder decoder;
     private final M2mEntitlementAuthorizationUseCase entitlementAuthorization;
 
-    /** Existing runtime construction retained until the strict profile/flag is approved. */
+    /** Legacy construction retained for explicitly non-strict runtimes and isolated tests. */
     public M2mJwtAuthenticationFilter(JwtDecoder decoder) {
         this.decoder = java.util.Objects.requireNonNull(decoder);
         this.entitlementAuthorization = null;
@@ -50,6 +50,11 @@ public final class M2mJwtAuthenticationFilter extends OncePerRequestFilter {
     public M2mJwtAuthenticationFilter(JwtDecoder decoder, M2mEntitlementAuthorizationUseCase entitlementAuthorization) {
         this.decoder = java.util.Objects.requireNonNull(decoder);
         this.entitlementAuthorization = java.util.Objects.requireNonNull(entitlementAuthorization);
+    }
+
+    /** Runtime composition evidence; exposes neither credentials nor the authorization port. */
+    public boolean usesAuthoritativeEntitlements() {
+        return entitlementAuthorization != null;
     }
 
     public static boolean isInitiateRequest(HttpServletRequest request) {

@@ -84,14 +84,13 @@ Révision de constat : `5d606b8487ee7fd9f379d3833e7effb8ee01ce4b`.
 Les tests D.6 sont déclarés réussis par le propriétaire ; aucune nouvelle
 preuve d’exécution n’est enregistrée dans cette section.
 
-Le filtre construit par SixpaySecurityAutoConfiguration utilise encore le
-constructeur sans M2mEntitlementAuthorizationUseCase. La projection coordonnée
-PartnerM2mEntitlementProjectionService n’est pas exposée par le câblage observé.
-L'ouverture de l'API d'habilitations est donc bloquée par les préconditions
-contractuelles : garde autoritatif runtime, coordination validée et revue IAM.
-Le raccordement strict et sa configuration de sécurité nécessitent une décision
-humaine. Ne pas contourner par un grant SQL, un changement manuel de scopes
-sur un client géré ou un JWT simulé. Aucun changement de flag ni de contrat.
+Le filtre construit par SixpaySecurityAutoConfiguration dispose maintenant
+d'un raccordement strict opt-in à M2mEntitlementAuthorizationUseCase. La
+projection coordonnée PartnerM2mEntitlementProjectionService reste non exposée.
+L'ouverture de l'API d'habilitations reste conditionnée aux preuves du garde
+runtime, de la coordination durable et de la revue IAM. Ne pas contourner par
+un grant SQL, un changement manuel de scopes sur un client géré ou un JWT simulé.
+Aucun contrat modifié. Les validations du raccordement restent NOT_RUN.
 
 ### Campagne locale à compléter après levée des préconditions
 
@@ -121,3 +120,25 @@ Une réponse 404 sans droit valide ne démontre pas l'ownership. Un test de
 retrait doit d'abord établir un 200 sur le même paiement et le même JWT non expiré.
 La réattribution et la fraîcheur des anciens JWT restent une décision ouverte.
 Aucun GO production ; le MVP ne doit pas dépendre de Vault.
+
+### Raccordement strict du garde runtime
+
+Le mode `sixpay.security.m2m.strict-entitlements-enabled` est désactivé par
+défaut. Dans le laboratoire isolé uniquement, ajouter le profil `m2m-local`
+au profil sécurisé existant et définir `SIXPAY_M2M_STRICT_ENTITLEMENTS_ENABLED=true`
+avec `SIXPAY_M2M_ENABLED=true`. Ne pas combiner avec production, preproduction,
+dev ou standalone. Les configurations qui n'installent pas exactement un
+filtre strict dans une chaîne unique sont rejetées au démarrage. Le mode strict
+exige le port Security existant : aucune substitution JWT-only en cas de bean
+manquant, ambigu ou indisponible. Le mode historique reste inchangé lorsque
+le flag est false ; il ne constitue pas une validation du garde strict.
+
+Le filtre conserve les vérifications de signature, issuer, audience, expiration,
+scope exact et azp. Le service autoritatif lit à chaque requête l'association,
+la révocation, la politique CONFIRMED et les scopes désiré/effectif, puis vérifie
+l'éligibilité du partenaire. Aucune mise en cache ni mutation d'habilitation.
+Les tests de composition Spring et les tests existants du filtre et de la
+persistance doivent être exécutés localement. Ils ne remplacent pas la preuve
+Keycloak réelle. Les clients sans politique confirmée sont refusés : ne pas
+utiliser le mode strict pour le trafic existant sans préparer les habilitations
+par le parcours approuvé. L'API d'administration reste hors périmètre.

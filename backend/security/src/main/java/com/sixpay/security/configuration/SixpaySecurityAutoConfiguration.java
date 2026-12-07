@@ -7,6 +7,7 @@ import com.sixpay.security.application.port.input.AuthenticateLdapIdentityUseCas
 import com.sixpay.security.application.port.input.AuthenticateLdapUserUseCase;
 import com.sixpay.security.application.port.input.DirectoryUserLookupUseCase;
 import com.sixpay.security.application.port.input.GetCurrentSessionUseCase;
+import com.sixpay.security.application.port.input.M2mEntitlementAuthorizationUseCase;
 import com.sixpay.security.application.port.output.DirectoryUserLookupPort;
 import com.sixpay.security.application.port.output.ExternalIdentityResolver;
 import com.sixpay.security.application.port.output.SecurityAuditPort;
@@ -25,6 +26,7 @@ import com.sixpay.security.infrastructure.authentication.session.SpringSecurityS
 import com.sixpay.security.infrastructure.authentication.subscription.TresorPaySubscriptionKeyFilter;
 import com.sixpay.security.jwt.SixpayJwtAuthoritiesConverter;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -34,6 +36,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -41,6 +44,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.ExceptionTranslationFilter;
@@ -337,6 +341,48 @@ public class SixpaySecurityAutoConfiguration {
         );
     }
 
+    static M2mJwtAuthenticationFilter createM2mFilter(JwtDecoder decoder,
+            boolean strictEntitlementsEnabled,
+            ObjectProvider<M2mEntitlementAuthorizationUseCase> authorizationProvider) {
+        // getObject intentionally fails on missing or ambiguous authority; no fallback.
+        return strictEntitlementsEnabled
+                ? new M2mJwtAuthenticationFilter(decoder, authorizationProvider.getObject())
+                : new M2mJwtAuthenticationFilter(decoder);
+    }
+
+    @Bean
+    SmartInitializingSingleton strictM2mRuntimeGuard(Environment environment,
+            ObjectProvider<SecurityFilterChain> chains,
+            @Value("${sixpay.security.m2m.enabled:false}") boolean m2mEnabled,
+            @Value("${sixpay.security.m2m.strict-entitlements-enabled:false}") boolean strictEntitlementsEnabled) {
+        // Independent of the conditional default chain: detect alternate chains too.
+        // Use the same Boolean conversion as the chain, including environment overrides.
+        return () -> {
+            if (strictEntitlementsEnabled) {
+                verifyStrictM2mRuntime(environment, m2mEnabled, chains.stream().toList());
+            }
+        };
+    }
+
+    static void verifyStrictM2mRuntime(Environment environment, boolean m2mEnabled,
+            java.util.List<SecurityFilterChain> chains) {
+        if (!m2mEnabled || !environment.matchesProfiles(
+                "m2m-local & !production & !preproduction & !dev & !standalone")) {
+            throw new IllegalStateException("Strict M2M requires an enabled isolated m2m-local runtime");
+        }
+        // The current approved default assembly has exactly one chain. Reject
+        // alternative/multiple chains instead of assuming their matching order.
+        if (chains.size() != 1) {
+            throw new IllegalStateException("Strict M2M requires exactly one security filter chain");
+        }
+        var filters = chains.getFirst().getFilters().stream()
+                .filter(M2mJwtAuthenticationFilter.class::isInstance)
+                .map(M2mJwtAuthenticationFilter.class::cast).toList();
+        if (filters.size() != 1 || !filters.getFirst().usesAuthoritativeEntitlements()) {
+            throw new IllegalStateException("Strict M2M guard is not installed in the runtime chain");
+        }
+    }
+
     @Bean
     @ConditionalOnMissingBean(
             SecurityFilterChain.class
@@ -358,6 +404,8 @@ public class SixpaySecurityAutoConfiguration {
                     restrictedLocalSessionFilter,
             ObjectProvider<TresorPaySubscriptionKeyFilter>
                     tresorPaySubscriptionKeyFilterProvider,
+            ObjectProvider<M2mEntitlementAuthorizationUseCase> entitlementAuthorizationProvider,
+            @Value("${sixpay.security.m2m.strict-entitlements-enabled:false}") boolean strictEntitlementsEnabled,
             @Value("${sixpay.security.m2m.enabled:false}") boolean m2mEnabled,
             @Value("${sixpay.security.m2m.issuer-uri:}") String m2mIssuer,
             @Value("${sixpay.security.m2m.jwk-set-uri:}") String m2mJwkSetUri,
@@ -558,9 +606,9 @@ public class SixpaySecurityAutoConfiguration {
 
         if (m2mEnabled) {
             http.addFilterBefore(
-                    new M2mJwtAuthenticationFilter(
-                            M2mJwtAuthenticationFilter.decoder(
-                                    m2mIssuer, m2mJwkSetUri, m2mAudience)),
+                    createM2mFilter(M2mJwtAuthenticationFilter.decoder(
+                            m2mIssuer, m2mJwkSetUri, m2mAudience),
+                            strictEntitlementsEnabled, entitlementAuthorizationProvider),
                     BearerTokenAuthenticationFilter.class);
         }
 
