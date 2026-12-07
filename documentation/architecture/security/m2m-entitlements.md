@@ -152,3 +152,54 @@ GET et PUT exigent une session humaine ADMIN ; PUT conserve le contrôle CSRF,
 y compris en présence d'un header Authorization (refusé par le contrôleur).
 Aucun contrat ni migration modifié. Avant activation locale, effectuer la revue
 IAM du catalogue et des privilèges. Aucun GO production. Tests E.2 NOT_RUN.
+
+### E.3 — Campagne HTTP réelle (préparation, NOT_RUN)
+
+Révision de référence : `1ccf48469805c7bf4be0159472069b41733684b6`.
+Les gates E.1/E.2 sont déclarées réussies par le propriétaire. Aucun résultat
+Keycloak réel E.3 n'est attesté. Le script `infrastructure/docker/m2m-keycloak/prov4c7e3_validate.py`
+utilise uniquement les endpoints existants et des JWT réellement émis. Il ne
+modifie ni configuration, ni schéma, ni données directement en SQL. Il ne
+provisionne pas, ne déclenche aucun paiement et ne réinitialise aucun service.
+
+Avant exécution : laboratoire isolé, données synthétiques, deux clients gérés
+jetables distincts (hors client de rotation existant), deux paiements initiés
+par les machines respectives via le parcours approuvé, politiques CONFIRMED
+avec payment.read, sessions humaines ADMIN et non-ADMIN. Vérifier les flags
+M2M, strict et entitlements ainsi que l'administration Keycloak et l'absence
+de maintenance. Revue IAM indépendante obligatoire : visibilité effective des
+cinq scopes précréés, absence de role mappings/mappers additionnels, isolation
+inter-realm et privilèges minimaux. Ne pas attribuer de droits directement dans
+Keycloak ou SQL ; utiliser le parcours approuvé. La création de paiements se
+fait uniquement dans le bac bancaire de test, jamais en production.
+
+L'outil accepte des origines loopback HTTP(S) sans redirection ni proxy et
+saisit les secrets/cookies sans écho. Sans `--withdraw-read`, il exécute les
+lectures et contrôles négatifs (PUT qui doivent être refusés), et retourne 2
+pour une campagne partielle. Avec cette option et confirmation explicite,
+il retire payment.read du premier client en conservant ses autres scopes,
+prouve le 403 sur le même JWT encore valide après un 200, vérifie le replay
+et le conflit de contenu. Aucune restauration automatique ni retry après
+incertitude. En cas d'échec, arrêter et examiner les journaux autoritatifs.
+Les preuves HTTP ne remplacent pas les lectures indépendantes Keycloak,
+PostgreSQL et audit. Aucun secret, JWT, cookie ou corps de réponse à conserver.
+
+| Preuve E.3 | Modalité | État |
+|---|---|---|
+| Catalogue IAM et isolation inter-realm | revue indépendante et lectures fournisseur | NOT_RUN |
+| Provisionnement/activation zéro scope implicite | parcours réel approuvé | NOT_RUN |
+| Attribution initiale et readback exact | PUT ADMIN, GET Security, lecture Keycloak | NOT_RUN |
+| Session ADMIN, CSRF, ownership, version | outil HTTP et session non-ADMIN manuelle | NOT_RUN |
+| JWT valide/invalide et ownership Payment | outil HTTP, deux paiements connus | NOT_RUN |
+| JWT sans scope | token réel sans payment.read, GET 403 | NOT_RUN |
+| Retrait même JWT et replay | outil HTTP, vérification indépendante absence de mutation replay | NOT_RUN |
+| Concurrence et révocation prioritaire | laboratoire dédié et preuves PostgreSQL D12 | NOT_RUN |
+| Incertitude fournisseur et arrêt sans retry | injection de panne contrôlée, laboratoire dédié | NOT_RUN |
+| Rotation, audit, non-régression humaine | preuves existantes à compléter pour la campagne globale | NOT_RUN |
+
+Les scénarios nécessitant mutation, panne, concurrence ou révocation ne doivent
+jamais cibler le client déjà validé en rotation. Ne pas réattribuer payment.read
+pour restaurer automatiquement le test : la fraîcheur des anciens JWT après
+réattribution reste une décision ouverte. La récupération des interruptions
+entre journaux et des opérations incertaines reste une limite connue. Aucun
+GO production, aucune évolution de contrat ou de politique mTLS.
