@@ -41,25 +41,36 @@ function equalScopes(a, b) {
     b.every((scope) => a.includes(scope));
 }
 
+// One readline instance for the whole session; never detach stdin after a secret.
+let hideInput = false;
+function openTerminal() {
+  const output = new Writable({
+    write(chunk, encoding, callback) {
+      if (hideInput) callback();
+      else process.stdout.write(chunk, encoding, callback);
+    },
+  });
+  output.isTTY = true;
+  output.columns = process.stdout.columns || 80;
+  return createInterface({ input: process.stdin, output, terminal: true, historySize: 0 });
+}
+
 async function askSecret() {
-  terminal.close();
-  const muted = new Writable({ write(_chunk, _encoding, callback) { callback(); } });
-  muted.isTTY = true;
-  muted.columns = process.stdout.columns || 80;
-  const hidden = createInterface({ input: process.stdin, output: muted, terminal: true });
   process.stdout.write('Secret du client de laboratoire (saisie masquee) : ');
+  hideInput = true;
   try {
-    return await hidden.question('');
+    return await terminal.question('');
   } finally {
-    hidden.close();
+    hideInput = false;
     process.stdout.write('\n');
-    terminal = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
   }
 }
 
 async function run() {
   check(['withdraw', 'revoke'].includes(mode), 'Usage: node scripts/prov4d3-real-m2m.mjs withdraw|revoke');
-  check(process.argv.length === 3 || (process.argv.length === 4 && resume), 'Invalid arguments');
+  check(process.argv.length === 3 || (resume && (process.argv.length === 4 || (process.argv.length === 6 && process.argv[4] === '--payment-reference'))), 'Invalid arguments');
+  const suppliedReference = process.argv.length === 6 ? process.argv[5].trim() : undefined;
+  if (suppliedReference !== undefined) check(/^PAY-[0-9A-HJKMNP-TV-Z]{26}$/.test(suppliedReference), 'Invalid payment reference argument');
   check(process.stdin.isTTY && process.stdout.isTTY && !process.env.CI, 'Interactive local terminal required');
   const ui = origin(process.env.PROV4D3_UI || 'http://127.0.0.1:4201');
   const kc = origin(process.env.PROV4D3_KEYCLOAK || 'http://localhost:8180');
@@ -67,7 +78,7 @@ async function run() {
   const audience = process.env.PROV4D3_AUDIENCE || 'sixpay-api';
   check(/^[A-Za-z0-9._-]+$/.test(realm), 'Invalid laboratory realm');
   const issuer = `${kc}/realms/${realm}`;
-  terminal = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+  terminal = openTerminal();
   const client = resume
     ? (await terminal.question('Client ID existant : ')).trim()
     : `sixpay-m2m-prov4d3-${mode}-${randomUUID()}`;
@@ -210,7 +221,9 @@ async function run() {
   }
   stage = 'payment reference input';
   // Explicit terminal output for non-secret input, including after masked secret entry.
-  const reference = (await terminal.question('Reference du paiement cree par ce client (PAY-...) : ')).trim();
+  const reference = suppliedReference ?? (await terminal.question('Reference du paiement cree par ce client (PAY-...) : ')).trim();
+  // Never echo arbitrary invalid input: it could be a misplaced secret.
+  console.log(`Reference recue : ${reference.length} caracteres`);
   check(/^PAY-[0-9A-HJKMNP-TV-Z]{26}$/.test(reference), 'Invalid payment reference (expected PAY- followed by 26 allowed characters)');
   console.log(`Reference saisie : ${reference}`);
   check((await terminal.question('Confirmer cette reference de test : OUI ? ')) === 'OUI', 'Payment reference not confirmed');
