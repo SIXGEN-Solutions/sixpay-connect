@@ -77,3 +77,47 @@ Les commandes à version obsolète sans résultat D12 confirmé sont refusées a
 ## 12. D12 — révocation et récupération (D.5, fondation partielle)
 
 V809 ajoute RECOVERY_IN_FLIGHT aux seuls états internes du coordinateur. La récupération d’activation exige une attestation de quiescence, une réservation CAS, les preuves Security/audit et la projection exacte des habilitations. Aucune mutation Keycloak/Security par la récupération. Les échecs conservent la réservation. La révocation réserve la barrière D12 avant confinement Security et désactivation Keycloak. Une opération ordinaire non terminée interdit de déclarer la convergence distante; une requête déjà en vol peut encore aboutir. Aucun déblocage automatique. La réconciliation des révocations incertaines et des autres types d’opération, ainsi que les interruptions entre journaux spécialisés et D12, restent à traiter avant activation stricte. Aucun nouveau contrat HTTP ni changement de flag. Tests locaux requis.
+
+## 13. Validation réelle des habilitations — préconditions et preuves
+
+Révision de constat : `5d606b8487ee7fd9f379d3833e7effb8ee01ce4b`.
+Les tests D.6 sont déclarés réussis par le propriétaire ; aucune nouvelle
+preuve d’exécution n’est enregistrée dans cette section.
+
+Le filtre construit par SixpaySecurityAutoConfiguration utilise encore le
+constructeur sans M2mEntitlementAuthorizationUseCase. La projection coordonnée
+PartnerM2mEntitlementProjectionService n’est pas exposée par le câblage observé.
+L'ouverture de l'API d'habilitations est donc bloquée par les préconditions
+contractuelles : garde autoritatif runtime, coordination validée et revue IAM.
+Le raccordement strict et sa configuration de sécurité nécessitent une décision
+humaine. Ne pas contourner par un grant SQL, un changement manuel de scopes
+sur un client géré ou un JWT simulé. Aucun changement de flag ni de contrat.
+
+### Campagne locale à compléter après levée des préconditions
+
+Utiliser un laboratoire isolé et des identités de test dédiées. Préserver le
+client de rotation déjà validé. Ne pas réinitialiser un realm ou un volume
+existant. Les secrets et jetons restent hors des preuves et des logs.
+
+| Contrôle | Preuve attendue | État |
+|---|---|---|
+| IAM | Visibilité des cinq scopes, absence de role mappings et de mappers additionnels, refus inter-realm | NOT_RUN |
+| Provisionnement | Client et association désactivés, aucun scope attribué | NOT_RUN |
+| Activation | Client géré, partenaire actif, audience exacte, zéro droit implicite | NOT_RUN |
+| JWT réel | Signature, issuer, audience, azp et scopes vérifiés par le backend réel | NOT_RUN |
+| Habilitations | ADMIN + CSRF, remplacement exact, version et replay, aucun grant implicite | BLOCKED |
+| Payment | 200 pour le paiement réel de la machine initiatrice, 404 pour une autre machine autorisée, 401 JWT invalide, 403 droit absent | BLOCKED |
+| Retrait | Même JWT valide refusé après retrait confirmé, aucune réémission nécessaire | BLOCKED |
+| Révocation | Confinement Security, ancien JWT refusé, désactivation distante vérifiée | NOT_RUN |
+| Concurrence | Claims PostgreSQL, aucune mutation ordinaire concurrente, révocation prioritaire | NOT_RUN |
+| Incertitude | Pas de succès ni retry aveugle, preuves durables et revue opérateur | NOT_RUN |
+| Rotation | Laboratoire dédié seulement, overlap/adoption/invalidation, aucune fuite de secret | NOT_RUN |
+| mTLS | Preuve de la frontière gateway si applicable ; aucune affirmation de déploiement | NOT_RUN |
+| Régression | LOCAL, LDAP, OIDC, Payment, gates backend et baseline | NOT_RUN |
+
+Les tests M2mEntitlementPersistenceIT avec fournisseur HTTP simulé et décodeur
+mocké restent des preuves de composants, pas de la chaîne runtime réelle.
+Une réponse 404 sans droit valide ne démontre pas l'ownership. Un test de
+retrait doit d'abord établir un 200 sur le même paiement et le même JWT non expiré.
+La réattribution et la fraîcheur des anciens JWT restent une décision ouverte.
+Aucun GO production ; le MVP ne doit pas dépendre de Vault.
