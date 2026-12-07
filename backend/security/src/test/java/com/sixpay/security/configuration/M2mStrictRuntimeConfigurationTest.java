@@ -11,7 +11,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.mock.env.MockEnvironment;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.context.ActiveProfiles;
@@ -40,7 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 "sixpay.security.m2m.audience=sixpay-api"
         })
 @AutoConfigureMockMvc
-@ActiveProfiles({"test", "m2m-local"})
+@ActiveProfiles("test")
 class M2mStrictRuntimeConfigurationTest {
     @Autowired List<SecurityFilterChain> chains;
     @Autowired MockMvc mvc;
@@ -83,35 +82,23 @@ class M2mStrictRuntimeConfigurationTest {
         verifyNoInteractions(provider);
     }
 
-    @Test void startupGuardRejectsInconsistentProfilesAndDisabledM2m() {
-        var env = new MockEnvironment();
-        env.setActiveProfiles("m2m-local");
-        assertDoesNotThrow(() -> SixpaySecurityAutoConfiguration.verifyStrictM2mRuntime(env, true, chains));
+    @Test void startupGuardRequiresEnabledM2mWithoutProfileDependency() {
+        assertDoesNotThrow(() -> SixpaySecurityAutoConfiguration.verifyStrictM2mRuntime(true, chains));
         assertThrows(IllegalStateException.class, () ->
-                SixpaySecurityAutoConfiguration.verifyStrictM2mRuntime(env, false, chains));
-        for (String profile : List.of("production", "preproduction")) {
-            env.setActiveProfiles("m2m-local", profile);
-            assertThrows(IllegalStateException.class, () ->
-                    SixpaySecurityAutoConfiguration.verifyStrictM2mRuntime(env, true, chains));
-        }
-        env.setActiveProfiles("test");
-        assertThrows(IllegalStateException.class, () ->
-                SixpaySecurityAutoConfiguration.verifyStrictM2mRuntime(env, true, chains));
+                SixpaySecurityAutoConfiguration.verifyStrictM2mRuntime(false, chains));
     }
 
     @Test void startupGuardRejectsMissingLegacyOrMultipleChains() {
-        var env = new MockEnvironment();
-        env.setActiveProfiles("m2m-local");
         var alternate = mock(SecurityFilterChain.class);
         when(alternate.getFilters()).thenReturn(List.of());
         assertThrows(IllegalStateException.class, () ->
-                SixpaySecurityAutoConfiguration.verifyStrictM2mRuntime(env, true, List.of()));
+                SixpaySecurityAutoConfiguration.verifyStrictM2mRuntime(true, List.of()));
         assertThrows(IllegalStateException.class, () ->
-                SixpaySecurityAutoConfiguration.verifyStrictM2mRuntime(env, true, List.of(alternate)));
+                SixpaySecurityAutoConfiguration.verifyStrictM2mRuntime(true, List.of(alternate)));
         when(alternate.getFilters()).thenReturn(List.of(new M2mJwtAuthenticationFilter(jwtDecoder)));
         assertThrows(IllegalStateException.class, () ->
-                SixpaySecurityAutoConfiguration.verifyStrictM2mRuntime(env, true, List.of(alternate)));
+                SixpaySecurityAutoConfiguration.verifyStrictM2mRuntime(true, List.of(alternate)));
         assertThrows(IllegalStateException.class, () ->
-                SixpaySecurityAutoConfiguration.verifyStrictM2mRuntime(env, true, List.of(chains.getFirst(), alternate)));
+                SixpaySecurityAutoConfiguration.verifyStrictM2mRuntime(true, List.of(chains.getFirst(), alternate)));
     }
 }

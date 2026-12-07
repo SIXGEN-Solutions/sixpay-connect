@@ -36,7 +36,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -351,7 +350,7 @@ public class SixpaySecurityAutoConfiguration {
     }
 
     @Bean
-    SmartInitializingSingleton strictM2mRuntimeGuard(Environment environment,
+    SmartInitializingSingleton strictM2mRuntimeGuard(
             ObjectProvider<SecurityFilterChain> chains,
             @Value("${sixpay.security.m2m.enabled:false}") boolean m2mEnabled,
             @Value("${sixpay.security.m2m.strict-entitlements-enabled:false}") boolean strictEntitlementsEnabled) {
@@ -359,18 +358,17 @@ public class SixpaySecurityAutoConfiguration {
         // Use the same Boolean conversion as the chain, including environment overrides.
         return () -> {
             if (strictEntitlementsEnabled) {
-                verifyStrictM2mRuntime(environment, m2mEnabled, chains.stream().toList());
+                verifyStrictM2mRuntime(m2mEnabled, chains.stream().toList());
             }
         };
     }
 
-    static void verifyStrictM2mRuntime(Environment environment, boolean m2mEnabled,
+    static void verifyStrictM2mRuntime(boolean m2mEnabled,
             java.util.List<SecurityFilterChain> chains) {
 
-        if (!m2mEnabled || !environment.matchesProfiles(
-                "m2m-local & !production & !preproduction")) {
+        if (!m2mEnabled) {
             throw new IllegalStateException(
-                    "Strict M2M requires an enabled isolated m2m-local runtime");
+                    "Strict M2M requires M2M to be enabled");
         }
         // The current approved default assembly has exactly one chain. Reject
         // alternative/multiple chains instead of assuming their matching order.

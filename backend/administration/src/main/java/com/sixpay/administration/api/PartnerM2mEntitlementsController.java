@@ -7,7 +7,6 @@ import com.sixpay.security.authentication.AuthenticatedUser;
 import com.sixpay.security.authorization.M2mEntitlementCatalog;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContext;
@@ -19,7 +18,6 @@ import java.util.Map;
 import java.util.Set;
 
 @RestController
-//@Profile("m2m-local & !production & !preproduction")
 @ConditionalOnProperty(prefix = "sixpay.administration.m2m-entitlements", name = "enabled", havingValue = "true")
 @ConditionalOnProperty(prefix = "sixpay.administration.keycloak", name = "enabled", havingValue = "true")
 @ConditionalOnProperty(prefix = "sixpay.administration.m2m-recovery", name = "maintenance-enabled", havingValue = "false", matchIfMissing = true)

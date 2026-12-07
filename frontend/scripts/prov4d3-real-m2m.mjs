@@ -5,14 +5,20 @@ import { Writable } from 'node:stream';
 
 const ROOT = '/internal/api/v1/administration';
 const mode = process.argv[2];
+const resume = process.argv[3] === '--resume';
 const scopes = ['payment.read', 'payment.initiate'];
 let stage = 'preflight';
 let browser;
 let terminal;
 let secret;
+let diagnostic = "Unexpected runtime error (details withheld)";
+let lastHttp = null;
 
 function check(condition, message) {
-  if (!condition) throw new Error(message);
+  if (!condition) {
+    diagnostic = message;
+    throw new Error("Campaign assertion failed");
+  }
 }
 
 function origin(value) {
@@ -38,6 +44,8 @@ function equalScopes(a, b) {
 async function askSecret() {
   terminal.close();
   const muted = new Writable({ write(_chunk, _encoding, callback) { callback(); } });
+  muted.isTTY = true;
+  muted.columns = process.stdout.columns || 80;
   const hidden = createInterface({ input: process.stdin, output: muted, terminal: true });
   process.stdout.write('Secret du client de laboratoire (saisie masquee) : ');
   try {
@@ -45,12 +53,13 @@ async function askSecret() {
   } finally {
     hidden.close();
     process.stdout.write('\n');
-    terminal = createInterface({ input: process.stdin, output: process.stdout });
+    terminal = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
   }
 }
 
 async function run() {
   check(['withdraw', 'revoke'].includes(mode), 'Usage: node scripts/prov4d3-real-m2m.mjs withdraw|revoke');
+  check(process.argv.length === 3 || (process.argv.length === 4 && resume), 'Invalid arguments');
   check(process.stdin.isTTY && process.stdout.isTTY && !process.env.CI, 'Interactive local terminal required');
   const ui = origin(process.env.PROV4D3_UI || 'http://127.0.0.1:4201');
   const kc = origin(process.env.PROV4D3_KEYCLOAK || 'http://localhost:8180');
@@ -58,10 +67,13 @@ async function run() {
   const audience = process.env.PROV4D3_AUDIENCE || 'sixpay-api';
   check(/^[A-Za-z0-9._-]+$/.test(realm), 'Invalid laboratory realm');
   const issuer = `${kc}/realms/${realm}`;
-  const client = `sixpay-m2m-prov4d3-${mode}-${randomUUID()}`;
-  terminal = createInterface({ input: process.stdin, output: process.stdout });
+  terminal = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+  const client = resume
+    ? (await terminal.question('Client ID existant : ')).trim()
+    : `sixpay-m2m-prov4d3-${mode}-${randomUUID()}`;
+  check(new RegExp(`^sixpay-m2m-prov4d3-${mode}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`).test(client), 'Invalid campaign client ID');
   console.log(`UI=${ui}; realm=${realm}; client=${client}`);
-  check((await terminal.question('Confirmer laboratoire isole, backend et IAM prets, nouveau client: LAB-ONLY ? ')) === 'LAB-ONLY', 'Laboratory not confirmed');
+  check((await terminal.question('Confirmer laboratoire isole, backend et IAM prets, client de test: LAB-ONLY ? ')) === 'LAB-ONLY', 'Laboratory not confirmed');
   browser = await chromium.launch({ headless: false });
   const context = await browser.newContext({ baseURL: ui });
   const page = await context.newPage();
@@ -84,15 +96,19 @@ async function run() {
   check(partner.status === 'ACTIVE' && typeof partner.partnerIdentifier === 'string' && partner.partnerIdentifier, 'Active partner required');
   await page.getByLabel('Identifiant technique').fill(client);
   const policyPath = `${ROOT}/m2m-entitlements/${client}`;
-  const pre = await page.request.get(policyPath, { maxRedirects: 0 });
-  check(pre.status() === 404, 'New identity absence not confirmed; stop');
+  if (!resume) {
+    const pre = await page.request.get(policyPath, { maxRedirects: 0 });
+    check(pre.status() === 404, `New identity absence not confirmed; HTTP ${pre.status()}`);
+  }
 
   async function clickResponse(path, method, button) {
     const waiting = page.waitForResponse((response) =>
       new URL(response.url()).origin === ui && new URL(response.url()).pathname === path &&
       response.request().method() === method, { timeout: 45000 });
     const [response] = await Promise.all([waiting, button.click()]);
-    check(response.status() === 200, `HTTP ${response.status()} at ${stage}`);
+    lastHttp = response.status();
+    console.log(`${stage}: ${method} HTTP ${lastHttp}`);
+    check(lastHttp === 200, `HTTP ${lastHttp} at ${stage}`);
     if (method !== 'GET') {
       const headers = await response.request().allHeaders();
       check(Boolean(headers['x-xsrf-token']) && !headers.authorization, 'Expected human session and CSRF not observed');
@@ -143,6 +159,8 @@ async function run() {
     const fields = new URLSearchParams({ grant_type: 'client_credentials', client_id: client, client_secret: secret });
     if (scope) fields.set('scope', scope);
     const response = await fetch(`${issuer}/protocol/openid-connect/token`, { method: 'POST', body: fields, redirect: 'error', signal: AbortSignal.timeout(15000) });
+    lastHttp = response.status;
+    console.log(`Keycloak: HTTP ${lastHttp}`);
     if (denied) {
       check([400, 401].includes(response.status), 'Disabled client unexpectedly accepted or provider unavailable');
       console.log('Keycloak: credential issuance denied');
@@ -162,39 +180,65 @@ async function run() {
   async function payment(reference, credential, status) {
     check(credential.exp > Date.now() / 1000 + 5, 'JWT expired or too close to expiry; proof invalid');
     const response = await fetch(`${ui}/api/v1/payments/${reference}`, { headers: { Authorization: `Bearer ${credential.jwt}`, 'X-Correlation-ID': randomUUID() }, redirect: 'error', signal: AbortSignal.timeout(15000) });
-    check(response.status === status, `Payment HTTP ${response.status}; expected ${status}`);
+    lastHttp = response.status;
+    console.log(`Payment: HTTP ${lastHttp}; expected ${status}`);
+    check(lastHttp === status, `Payment HTTP ${lastHttp}; expected ${status}`);
     if (status === 200) check((await response.json()).paymentReference === reference, 'Payment reference mismatch');
     console.log(`Payment: HTTP ${status}`);
   }
 
-  await lifecycle('Provisionner', `${ROOT}/m2m-provisioning`, false);
-  stage = 'secret and disabled issuance';
-  secret = await askSecret();
-  check(secret && !/\s/.test(secret), 'Laboratory secret required');
-  await token('', true);
-  await lifecycle('Activer', `${ROOT}/m2m-lifecycle/activations`, true);
-  const v0 = await readPolicy([], 0);
-  const noScope = await token('');
-  const version = await replace(scopes, v0);
-  stage = 'operator payment';
-  console.log(`Create a laboratory payment with client ${client}, using the approved partner workflow and payment.initiate.`);
+  let version;
+  if (resume) {
+    stage = 'resume policy version 1';
+    version = await readPolicy(scopes, 1);
+    console.log('RESUME: prior provisioning/activation/grant not replayed; policy v1 verified.');
+    stage = 'resume secret';
+    secret = await askSecret();
+    check(secret && !/\s/.test(secret), 'Laboratory secret required');
+  } else {
+    await lifecycle('Provisionner', `${ROOT}/m2m-provisioning`, false);
+    stage = 'secret and disabled issuance';
+    secret = await askSecret();
+    check(secret && !/\s/.test(secret), 'Laboratory secret required');
+    await token('', true);
+    await lifecycle('Activer', `${ROOT}/m2m-lifecycle/activations`, true);
+    const v0 = await readPolicy([], 0);
+    stage = 'initial token without payment.read';
+    await token('');
+    version = await replace(scopes, v0);
+    console.log(`Create a laboratory payment with client ${client}, using the approved partner workflow and payment.initiate.`);
+  }
+  stage = 'payment reference input';
+  // Explicit terminal output for non-secret input, including after masked secret entry.
   const reference = (await terminal.question('Reference du paiement cree par ce client (PAY-...) : ')).trim();
-  check(/^PAY-[0-9A-HJKMNP-TV-Z]{26}$/.test(reference), 'Invalid payment reference');
-  // Obtain a fresh no-scope token after the operator step; no token regrant is involved.
-  const unscoped = noScope.exp > Date.now() / 1000 + 5 ? noScope : await token('');
+  check(/^PAY-[0-9A-HJKMNP-TV-Z]{26}$/.test(reference), 'Invalid payment reference (expected PAY- followed by 26 allowed characters)');
+  console.log(`Reference saisie : ${reference}`);
+  check((await terminal.question('Confirmer cette reference de test : OUI ? ')) === 'OUI', 'Payment reference not confirmed');
+  stage = 'A10 token without payment.read';
+  const unscoped = await token('');
+  stage = 'A10 payment without payment.read';
   await payment(reference, unscoped, 403);
-  check((await terminal.question('Confirmer mutation finale sur ce client de test uniquement: FINAL ? ')) === 'FINAL', 'Final mutation not authorized');
+  stage = 'A11 authorized token';
   const authorized = await token('payment.read');
+  stage = 'A11 authorized payment';
   await payment(reference, authorized, 200);
+  stage = 'final operator confirmation';
+  check((await terminal.question('Confirmer mutation finale sur ce client de test uniquement: FINAL ? ')) === 'FINAL', 'Final mutation not authorized');
+  // Recheck policy and mint a fresh authorized JWT before mutation, so the same
+  // still-valid credential can be tested on both sides of the withdrawal.
+  await readPolicy(scopes, version);
+  stage = 'fresh authorized token before mutation';
+  const proof = await token('payment.read');
+  await payment(reference, proof, 200);
   if (mode === 'withdraw') {
     await replace(['payment.initiate'], version);
     stage = 'same JWT after withdrawal';
-    await payment(reference, authorized, 403);
+    await payment(reference, proof, 403);
     await lifecycle('Révoquer', `${ROOT}/m2m-lifecycle/revocations`, false);
   } else {
     await lifecycle('Révoquer', `${ROOT}/m2m-lifecycle/revocations`, false);
     stage = 'same JWT after revocation';
-    await payment(reference, authorized, 403);
+    await payment(reference, proof, 403);
   }
   stage = 'disabled issuance after revocation';
   await token('', true);
@@ -205,7 +249,7 @@ try {
   await run();
 } catch {
   // Never print exceptions from HTTP/browser APIs: they can contain credentials.
-  console.error(`STOP at ${stage}. No retry or compensation. Preserve correlation evidence and reconcile before any new command.`);
+  console.error(`STOP at ${stage}: ${diagnostic}. Last observed HTTP=${lastHttp ?? "none"}. No retry or compensation. Preserve correlation evidence and reconcile before any new command.`);
   process.exitCode = 1;
 } finally {
   secret = undefined;

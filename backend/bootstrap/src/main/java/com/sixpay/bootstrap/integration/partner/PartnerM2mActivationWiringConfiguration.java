@@ -32,7 +32,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public class PartnerM2mActivationWiringConfiguration {
     @Bean
     @ConditionalOnProperty(prefix = "sixpay.administration.m2m-entitlements", name = "enabled", havingValue = "true")
-    @org.springframework.context.annotation.Profile("m2m-local & !production & !preproduction & !dev & !standalone")
     @ConditionalOnProperty(prefix = "sixpay.security.m2m", name = {"enabled", "strict-entitlements-enabled"}, havingValue = "true")
     @ConditionalOnProperty(prefix = "sixpay.administration.m2m-recovery", name = "maintenance-enabled", havingValue = "false", matchIfMissing = true)
     com.sixpay.administration.application.service.PartnerM2mEntitlementProjectionService partnerM2mEntitlementProjectionService(

@@ -109,6 +109,9 @@ public class OpenApiConfiguration {
                         "/internal/api/v1/administration/dynamic-settings/**",
                         "/internal/api/v1/administration/directory-users",
                         "/internal/api/v1/administration/directory-users/**",
+                        "/internal/api/v1/administration/m2m-provisioning",
+                        "/internal/api/v1/administration/m2m-lifecycle/**",
+                        "/internal/api/v1/administration/m2m-entitlements/**",
                         "/internal/api/v1/incidents",
                         "/internal/api/v1/incidents/**"
                 )
