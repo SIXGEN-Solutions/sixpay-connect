@@ -144,3 +144,9 @@ Console or a controlled Admin API change instead.
 
 These scope mappings do not prove authorization or payment ownership on SIXPAY.
 The backend M2M security implementation must recognize the same scopes.
+
+## Administration service account — local IAM
+
+For the explicit operator setup and hardening of `sixpay-m2m-admin`, see
+[Administration IAM runbook](ADMINISTRATION_IAM_RUNBOOK.md). This procedure
+is separate from the M2M-1 realm import and must not reset an existing realm.
