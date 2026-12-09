@@ -85,6 +85,6 @@ public class M2mRevocationRecoveryCoordinationService {
             throw new IllegalArgumentException("Invalid recovery metadata");
     }
     private static IllegalStateException conflict() {
-        return new IllegalStateException("Revocation recovery claim conflict or insufficient evidence");
+        return new com.sixpay.administration.application.port.input.RevocationReconciliationConflictException("Revocation recovery claim conflict or insufficient evidence");
     }
 }

@@ -3,11 +3,7 @@ package com.sixpay.security.configuration;
 import com.sixpay.security.api.controller.AuthenticationSessionController;
 import com.sixpay.security.api.controller.LdapAuthenticationController;
 import com.sixpay.security.api.error.LdapAuthenticationExceptionHandler;
-import com.sixpay.security.application.port.input.AuthenticateLdapIdentityUseCase;
-import com.sixpay.security.application.port.input.AuthenticateLdapUserUseCase;
-import com.sixpay.security.application.port.input.DirectoryUserLookupUseCase;
-import com.sixpay.security.application.port.input.GetCurrentSessionUseCase;
-import com.sixpay.security.application.port.input.M2mEntitlementAuthorizationUseCase;
+import com.sixpay.security.application.port.input.*;
 import com.sixpay.security.application.port.output.DirectoryUserLookupPort;
 import com.sixpay.security.application.port.output.ExternalIdentityResolver;
 import com.sixpay.security.application.port.output.SecurityAuditPort;
@@ -420,7 +416,8 @@ public class SixpaySecurityAutoConfiguration {
                             );
 
                     String path = request.getRequestURI().substring(request.getContextPath().length());
-                    if (path.startsWith("/internal/api/v1/administration/m2m-entitlements/")) {
+                    if (RevocationReconciliationHttpBoundary.matches(request)
+                            || path.startsWith("/internal/api/v1/administration/m2m-entitlements/")) {
                         return false;
                     }
                     return authorization != null
@@ -650,6 +647,11 @@ public class SixpaySecurityAutoConfiguration {
             );
         }
 
+        http.addFilterBefore(new com.sixpay.security.authentication.RevocationReconciliationSessionFilter(
+                new SpringSecuritySessionManager(securityContextRepository, csrfTokenRepository),
+                csrfTokenRepository,
+                http.getSharedObject(org.springframework.context.ApplicationContext.class).getEnvironment()),
+                org.springframework.security.web.csrf.CsrfFilter.class);
         return http.build();
     }
 }

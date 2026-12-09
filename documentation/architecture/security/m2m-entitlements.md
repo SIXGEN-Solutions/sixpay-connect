@@ -512,3 +512,19 @@ uses denying test doubles; the successful integrated path remains in B.7.
 No production code, runtime configuration, endpoint or migration changes.
 Execution evidence is pending. Independent operational and IAM evidence and
 HTTP security remain unqualified; production NO-GO.
+
+### Secured reconciliation REST boundary (V3.03C)
+
+The approved POST route requires the existing Keycloak and maintenance flags,
+canonical persisted human ADMIN session, an authentication method recorded by
+Security, and the actual Angular CSRF cookie/header pair. The default security
+chain installs a route-only filter before CSRF and bearer processing and
+excludes the route from bearer CSRF exemptions. An internal request marker
+prevents invocation through alternate chains. No new security filter chain or
+standalone servlet filter registration. Unknown, duplicate and malformed JSON
+fields are refused. Typed state conflicts map to 409; unavailable proof and
+uncertain transaction results to 503; provider authorization failures to 502.
+No raw provider diagnostics are returned. Existing orchestration, proof sources
+and durable claim semantics remain unchanged. Runtime qualification is pending;
+no real independent IAM or operational evidence source is supplied, no provider
+mutation is performed, and production deployment remains forbidden.

@@ -91,6 +91,6 @@ public class M2mRevocationAtomicFinalizationService {
     }
 
     private static IllegalStateException conflict() {
-        return new IllegalStateException("Revocation finalization conflict or insufficient evidence");
+        return new com.sixpay.administration.application.port.input.RevocationReconciliationConflictException("Revocation finalization conflict or insufficient evidence");
     }
 }

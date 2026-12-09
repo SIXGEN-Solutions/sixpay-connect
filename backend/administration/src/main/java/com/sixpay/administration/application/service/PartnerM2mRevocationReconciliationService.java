@@ -97,6 +97,6 @@ public class PartnerM2mRevocationReconciliationService implements PartnerM2mRevo
                 && text.chars().noneMatch(Character::isISOControl);
     }
     private static IllegalStateException conflict() {
-        return new IllegalStateException("Revocation reconciliation conflict; inspect durable state before retry");
+        return new com.sixpay.administration.application.port.input.RevocationReconciliationConflictException("Revocation reconciliation conflict; inspect durable state before retry");
     }
 }
