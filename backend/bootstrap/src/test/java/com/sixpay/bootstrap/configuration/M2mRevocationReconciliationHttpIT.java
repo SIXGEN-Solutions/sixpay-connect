@@ -142,7 +142,36 @@ class M2mRevocationReconciliationHttpIT {
         verify(useCase).reconcile(COMMAND);
     }
     @Configuration(proxyBeanMethods = false)
-    @EnableAutoConfiguration(exclude = {DataSourceAutoConfiguration.class,HibernateJpaAutoConfiguration.class,DataJpaRepositoriesAutoConfiguration.class})
+    // Keep the real Security auto-configuration and isolate unrelated business modules.
+    @EnableAutoConfiguration(
+            exclude = {
+                    DataSourceAutoConfiguration.class,
+                    HibernateJpaAutoConfiguration.class,
+                    DataJpaRepositoriesAutoConfiguration.class
+            },
+            excludeName = {
+                    "com.sixpay.accounting.configuration.AccountingModuleConfiguration",
+                    "com.sixpay.customer.configuration.CustomerModuleConfiguration",
+                    "com.sixpay.partner.configuration.PartnerModuleConfiguration",
+                    "com.sixpay.payment.configuration.PaymentModuleConfiguration",
+                    "com.sixpay.integration.configuration.IntegrationAutoConfiguration",
+                    "com.sixpay.integration.kafka.configuration.IntegrationKafkaAutoConfiguration",
+                    "com.sixpay.integration.configuration.InternalMessagingAutoConfiguration",
+                    "com.sixpay.integration.configuration.KafkaMessagingAutoConfiguration",
+                    "com.sixpay.integration.configuration.OutboxRelayAutoConfiguration",
+                    "com.sixpay.notification.configuration.NotificationPersistenceAutoConfiguration",
+                    "com.sixpay.notification.configuration.NotificationEmailAutoConfiguration",
+                    "com.sixpay.notification.configuration.NotificationRetryPolicyAutoConfiguration",
+                    "com.sixpay.notification.configuration.NotificationApplicationAutoConfiguration",
+                    "com.sixpay.notification.configuration.NotificationRetryAutoConfiguration",
+                    "com.sixpay.notification.configuration.NotificationMessagingAutoConfiguration",
+                    "com.sixpay.notification.configuration.OperationalNotificationPersistenceAutoConfiguration",
+                    "com.sixpay.notification.configuration.OperationalNotificationEmailAutoConfiguration",
+                    "com.sixpay.notification.configuration.OperationalNotificationApplicationAutoConfiguration",
+                    "com.sixpay.notification.configuration.OperationalNotificationOperationsAutoConfiguration",
+                    "com.sixpay.notification.configuration.OperationalNotificationRetryAutoConfiguration"
+            }
+    )
     @Import({PartnerM2mRevocationReconciliationController.class, PartnerM2mRevocationReconciliationApiExceptionHandler.class})
     static class TestApplication {}
 }
