@@ -487,3 +487,15 @@ lease closure releases only operational exclusion, not D12 reservation. Genuine
 human session/CSRF and qualified independent sources remain mandatory before
 operational exposure. B.7 and C must qualify real wiring and runtime security.
 Production NO-GO; no real incident reconciled by this delivery.
+
+### Integrated business qualification (V3.03B.7)
+
+The B.7 integration suite exercises the actual Spring composition, separate
+transaction proxies, disposable PostgreSQL and real Keycloak read adapter
+against a loopback HTTP simulator. Only the independent IAM and operational
+evidence boundaries and current user/partner eligibility are test doubles.
+The verifier observes the committed claim outside the caller transaction.
+The suite checks ABSENT, DISABLED, refusal, interrupted reclaim, concurrency,
+rollback on audit failure and no provider mutations. No real IAM proof, human
+session/CSRF qualification or operational quiescence is established by these
+tests. Execution evidence is pending. Production NO-GO.
