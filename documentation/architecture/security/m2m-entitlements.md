@@ -540,3 +540,17 @@ filter or chain. Alternate chains without the marker remain denied. The tests
 cover visibility, forged attributes, route/method binding, rejection and cleanup
 on success and exception. Dynamic validation is pending; no production approval
 or real IAM/operational evidence is implied.
+
+### Complementary HTTP qualification (V3.03D.1)
+
+The isolated MockMvc contexts reuse the actual V3.03C test composition and
+production Security auto-configuration. They test explicitly disabled and absent
+Keycloak/maintenance flags, actual dev, standalone and legacy OIDC alternative
+chains, the enabled non-strict M2M runtime and refusal of a machine principal,
+canonical established LOCAL/OIDC/LDAP sessions, CSRF variants and sanitized
+conflict/uncertain-result mapping. The test session manager establishes synthetic
+canonical principals; this does not qualify real provider login or LDAP access.
+The use case is mocked; the HTTP-to-durable-state campaign belongs to V3.03D.2.
+No runtime policy, contract, production code or provider mutation changes.
+Execution evidence is pending; real independent evidence and operational
+quiescence remain open. Production NO-GO.
