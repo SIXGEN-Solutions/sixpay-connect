@@ -1,17 +1,13 @@
-Get-ChildItem -Path . -Recurse -Filter "TEST-*.xml" |
-Where-Object {
-    $_.DirectoryName -match 'surefire-reports|failsafe-reports' -and
-    $_.Name -match 'M2m'
-} |
+Get-ChildItem -Path . -Recurse -Filter "TEST-*RevocationEvidence*.xml" |
 ForEach-Object {
-    [xml]$report = Get-Content -LiteralPath $_.FullName -Raw
+    $xml = [xml](Get-Content $_.FullName -Raw)
 
     [PSCustomObject]@{
-        Suite    = $report.testsuite.name
-        Tests    = $report.testsuite.tests
-        Failures = $report.testsuite.failures
-        Errors   = $report.testsuite.errors
-        Skipped  = $report.testsuite.skipped
+        Suite    = $xml.testsuite.name
+        Tests    = $xml.testsuite.tests
+        Failures = $xml.testsuite.failures
+        Errors   = $xml.testsuite.errors
+        Skipped  = $xml.testsuite.skipped
         Modified = $_.LastWriteTime
     }
 } | Format-Table -AutoSize

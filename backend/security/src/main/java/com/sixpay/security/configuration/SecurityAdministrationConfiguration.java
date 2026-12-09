@@ -84,6 +84,15 @@ public class SecurityAdministrationConfiguration {
         return new JdbcPartnerM2mActivationAuditEvidenceAdapter(jdbc);
     }
 
+    @Bean
+    @ConditionalOnMissingBean(com.sixpay.security.application.service.PartnerM2mRevocationEvidenceService.class)
+    com.sixpay.security.application.service.PartnerM2mRevocationEvidenceService partnerM2mRevocationEvidenceService(
+            JdbcTemplate jdbc, SecurityAuditPort audit,
+            com.sixpay.security.authentication.CurrentUserProvider users) {
+        return new com.sixpay.security.application.service.PartnerM2mRevocationEvidenceService(
+                new com.sixpay.security.infrastructure.administration.JdbcPartnerM2mRevocationEvidenceAdapter(jdbc), audit, users);
+    }
+
     @Bean @ConditionalOnMissingBean(PasswordPolicy.class)
     PasswordPolicy passwordPolicy(PasswordPolicyProperties properties) { return properties.toDomain(); }
 

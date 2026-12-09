@@ -356,3 +356,19 @@ physical contract, registry, manifest and flag alignment first. Resolve real
 incidents individually only after qualified implementation and fresh independent
 read-only evidence. Do not infer a Payment JWT denial proof from reconciliation
 alone. Disable maintenance after the operation. All new runtime proofs: NOT_RUN.
+
+
+### Security revocation evidence foundation
+
+Security provides `PartnerM2mRevocationAuditEvidenceQuery` and
+`PartnerM2mRevocationReconciliationAuditUseCase` through its configuration.
+The proof verifies the exact historical audit, disabled/revoked identity and
+absence of unfinished Security entitlement operations. The audit writer
+requires an existing writable transaction and repeats the proof under the
+Security identity lock. It records the authenticated ADMIN actor and typed
+provider evidence, never raw provider payloads. V705 extends the existing
+append-only audit constraints without altering prior migrations or identity data.
+The caller must independently establish genuine human session, maintenance,
+quiescence, authoritative provider evidence and D12 ownership. The ports alone
+are not an operational reconciliation capability. Cross-journal atomicity and
+HTTP/runtime qualification remain pending; no production exposure.
