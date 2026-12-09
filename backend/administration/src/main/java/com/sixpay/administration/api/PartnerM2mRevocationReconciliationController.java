@@ -27,14 +27,17 @@ public class PartnerM2mRevocationReconciliationController {
     private static final Set<String> FIELDS = Set.of("clientId", "partnerIdentifier", "correlationId",
             "expectedStatus", "expectedVersion", "priorWorkersStopped");
     private final PartnerM2mRevocationReconciliationUseCase useCase;
-    public PartnerM2mRevocationReconciliationController(PartnerM2mRevocationReconciliationUseCase useCase) {
-        this.useCase = useCase;
+    private final RevocationReconciliationHttpBoundary boundary;
+    public PartnerM2mRevocationReconciliationController(PartnerM2mRevocationReconciliationUseCase useCase,
+            RevocationReconciliationHttpBoundary boundary) {
+        this.useCase = java.util.Objects.requireNonNull(useCase);
+        this.boundary = java.util.Objects.requireNonNull(boundary);
     }
     @PostMapping(value = RevocationReconciliationHttpBoundary.PATH, consumes = "application/json", produces = "application/json")
     @io.swagger.v3.oas.annotations.Operation(operationId = "reconcilePartnerM2mEmergencyRevocation")
     public Result reconcile(@RequestBody String body, HttpServletRequest request) {
         // An alternate/stateless/insecure chain cannot establish the verified marker.
-        if (!RevocationReconciliationHttpBoundary.isVerified(request))
+        if (!boundary.isVerified(request))
             throw new AccessDeniedException("Human ADMIN session required");
         return useCase.reconcile(parse(body));
     }

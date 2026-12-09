@@ -81,6 +81,11 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 public class SixpaySecurityAutoConfiguration {
 
     @Bean
+    com.sixpay.security.application.port.input.RevocationReconciliationHttpBoundary revocationReconciliationHttpBoundary() {
+        return com.sixpay.security.authentication.RevocationReconciliationSessionFilter.boundary();
+    }
+
+    @Bean
     @ConditionalOnMissingBean(AuthenticationProviderPolicyValidator.class)
     AuthenticationProviderPolicyValidator authenticationProviderPolicyValidator(
             AuthenticationCapabilitiesProperties capabilities,

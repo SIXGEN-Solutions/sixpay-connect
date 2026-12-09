@@ -528,3 +528,15 @@ No raw provider diagnostics are returned. Existing orchestration, proof sources
 and durable claim semantics remain unchanged. Runtime qualification is pending;
 no real independent IAM or operational evidence source is supplied, no provider
 mutation is performed, and production deployment remains forbidden.
+
+### Internal HTTP marker encapsulation (V3.03C.1)
+
+Administration consumes only the read-only Security boundary via constructor
+injection. Security owns the package-private marker implementation and its
+package-private mutation methods. The existing route-specific filter establishes
+the marker after its unchanged security checks and clears it in finally. The
+public factory returns only the read-only contract; it does not register a new
+filter or chain. Alternate chains without the marker remain denied. The tests
+cover visibility, forged attributes, route/method binding, rejection and cleanup
+on success and exception. Dynamic validation is pending; no production approval
+or real IAM/operational evidence is implied.

@@ -29,12 +29,16 @@ public final class RevocationReconciliationSessionFilter extends OncePerRequestF
             CsrfTokenRepository csrf, Environment environment) {
         this.sessions = sessions; this.csrf = csrf; this.environment = environment;
     }
+    /** Public factory exposes only the read-only contract, not marker mutation. */
+    public static RevocationReconciliationHttpBoundary boundary() {
+        return new RevocationReconciliationMarker();
+    }
     @Override protected boolean shouldNotFilter(HttpServletRequest request) {
         return !RevocationReconciliationHttpBoundary.matches(request);
     }
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
             FilterChain chain) throws ServletException, IOException {
-        RevocationReconciliationHttpBoundary.clear(request);
+        RevocationReconciliationMarker.clear(request);
         if (!environment.getProperty("sixpay.administration.keycloak.enabled", Boolean.class, false)
                 || !environment.getProperty("sixpay.administration.m2m-recovery.maintenance-enabled", Boolean.class, false)) {
             reject(response, 404, "Reconciliation unavailable"); return;
@@ -63,9 +67,9 @@ public final class RevocationReconciliationSessionFilter extends OncePerRequestF
                         headers.getFirst().getBytes(StandardCharsets.UTF_8))) {
             reject(response, 403, "CSRF validation failed"); return;
         }
-        RevocationReconciliationHttpBoundary.mark(request);
+        RevocationReconciliationMarker.mark(request);
         try { chain.doFilter(request, response); }
-        finally { RevocationReconciliationHttpBoundary.clear(request); }
+        finally { RevocationReconciliationMarker.clear(request); }
     }
     private static void reject(HttpServletResponse response, int status, String detail) throws IOException {
         response.setStatus(status);

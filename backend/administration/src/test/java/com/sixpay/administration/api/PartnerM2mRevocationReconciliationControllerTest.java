@@ -20,7 +20,7 @@ class PartnerM2mRevocationReconciliationControllerTest {
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
     @Test void evenPersistedAdminCannotBypassApprovedChain() {
         var useCase = mock(PartnerM2mRevocationReconciliationUseCase.class);
-        var controller = new PartnerM2mRevocationReconciliationController(useCase);
+        var controller = new PartnerM2mRevocationReconciliationController(useCase, request -> false);
         var request = new MockHttpServletRequest("POST", RevocationReconciliationHttpBoundary.PATH);
         var context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
