@@ -464,3 +464,26 @@ and after a flushed audit, concurrent finalizers, and a deferred constraint
 trigger to induce a physical commit failure. Runtime wiring, independent IAM
 corroboration, operational quiescence, and HTTP session/CSRF qualification remain
 pending. No new endpoint or runtime bean is enabled; production NO-GO.
+
+### Revocation reconciliation orchestration (V3.03B.6)
+
+The internal Administration use case accepts only the approved command fields.
+It verifies ADMIN and maintenance, refuses any enclosing transaction, and obtains
+an invocation-bound operational lease from a trusted internal source before TX1.
+The source must independently establish genuine human session, isolated maintenance,
+stopped workers, and exclusion of competing IAM mutations until TX2 completes.
+Reclaim requires diagnosis of the exact interrupted version. The HTTP attestation
+is necessary but not sufficient. No concrete operational evidence source is delivered.
+The Spring composition requires both existing Keycloak enablement and maintenance;
+zero or ambiguous operational or IAM corroboration sources refuse before TX1.
+Presence of a source bean is not qualification of that source.
+
+The orchestration observes the exact D12 operation, invokes proxied TX1 with a
+claim-bound local check, requests B.3 proof outside transactions, then invokes
+proxied TX2 with the same lease and actor. Success is constructed only after TX2
+returns from commit. No compensation, automatic retry, release of durable claim,
+provider mutation, or new HTTP endpoint. A failure requires read-only diagnosis;
+lease closure releases only operational exclusion, not D12 reservation. Genuine
+human session/CSRF and qualified independent sources remain mandatory before
+operational exposure. B.7 and C must qualify real wiring and runtime security.
+Production NO-GO; no real incident reconciled by this delivery.

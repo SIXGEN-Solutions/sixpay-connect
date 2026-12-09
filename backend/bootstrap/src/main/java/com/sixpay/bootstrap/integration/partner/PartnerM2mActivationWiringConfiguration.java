@@ -119,4 +119,43 @@ public class PartnerM2mActivationWiringConfiguration {
                 eligibility::isActivePartner, users, coordination, entitlements);
     }
 
+
+    @Bean
+    @ConditionalOnProperty(prefix = "sixpay.administration.m2m-recovery", name = "maintenance-enabled", havingValue = "true")
+    com.sixpay.administration.application.service.M2mRevocationRecoveryCoordinationService
+            m2mRevocationRecoveryCoordinationService(JdbcTemplate jdbc,
+                    com.sixpay.security.application.port.input.PartnerM2mRevocationAuditEvidenceQuery evidence) {
+        return new com.sixpay.administration.application.service.M2mRevocationRecoveryCoordinationService(
+                new JdbcM2mLifecycleCoordinationAdapter(jdbc), evidence);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "sixpay.administration.m2m-recovery", name = "maintenance-enabled", havingValue = "true")
+    com.sixpay.administration.application.service.M2mRevocationAtomicFinalizationService
+            m2mRevocationAtomicFinalizationService(JdbcTemplate jdbc,
+                    com.sixpay.administration.application.service.M2mRevocationRecoveryCoordinationService coordination,
+                    com.sixpay.security.application.port.input.PartnerM2mRevocationReconciliationAuditUseCase audit,
+                    @org.springframework.beans.factory.annotation.Value("${sixpay.administration.keycloak.realm:}") String realm) {
+        return new com.sixpay.administration.application.service.M2mRevocationAtomicFinalizationService(
+                new JdbcM2mLifecycleCoordinationAdapter(jdbc), coordination, audit, realm);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "sixpay.administration.m2m-recovery", name = "maintenance-enabled", havingValue = "true")
+    com.sixpay.administration.application.port.input.PartnerM2mRevocationReconciliationUseCase
+            partnerM2mRevocationReconciliationUseCase(M2mLifecycleCoordinationService lifecycle,
+                    com.sixpay.administration.application.service.M2mRevocationRecoveryCoordinationService coordination,
+                    com.sixpay.administration.application.port.output.KeycloakM2mRevocationConfinementPort provider,
+                    com.sixpay.administration.application.service.M2mRevocationAtomicFinalizationService finalization,
+                    org.springframework.beans.factory.ObjectProvider<com.sixpay.administration.application.port.output.M2mRevocationOperationalEvidencePort> sources,
+                    org.springframework.beans.factory.ObjectProvider<com.sixpay.administration.application.port.output.IndependentKeycloakVisibilityPort> iamSources,
+                    CurrentUserProvider users) {
+        var candidates = sources.orderedStream().toList();
+        // Fail before TX1 if either independent evidence boundary is absent or ambiguous.
+        com.sixpay.administration.application.port.output.M2mRevocationOperationalEvidencePort operational =
+                candidates.size() == 1 && iamSources.orderedStream().count() == 1
+                    ? candidates.getFirst() : (command, actor) -> java.util.Optional.empty();
+        return new com.sixpay.administration.application.service.PartnerM2mRevocationReconciliationService(
+                lifecycle, coordination, provider, finalization, operational, users, true);
+    }
 }
