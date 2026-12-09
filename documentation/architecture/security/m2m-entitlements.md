@@ -499,3 +499,16 @@ The suite checks ABSENT, DISABLED, refusal, interrupted reclaim, concurrency,
 rollback on audit failure and no provider mutations. No real IAM proof, human
 session/CSRF qualification or operational quiescence is established by these
 tests. Execution evidence is pending. Production NO-GO.
+
+### Conditional Spring composition qualification (V3.03B.7.1)
+
+The isolated ApplicationContextRunner suite loads the actual Keycloak and
+Administration composition configurations. It checks explicit and missing
+enablement flags, zero and ambiguous operational/IAM source beans, and unique
+source selection without treating bean presence as evidence. Rejected requests
+assert no JDBC or Security evidence/audit interaction; direct provider calls
+without corroboration must fail before transport. The unique-source scenario
+uses denying test doubles; the successful integrated path remains in B.7.
+No production code, runtime configuration, endpoint or migration changes.
+Execution evidence is pending. Independent operational and IAM evidence and
+HTTP security remain unqualified; production NO-GO.
