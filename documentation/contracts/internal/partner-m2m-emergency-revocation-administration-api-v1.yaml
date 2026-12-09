@@ -7,6 +7,9 @@ info:
     ADMIN emergency containment. Durable Security revocation barrier precedes owned
     Keycloak client disable. No credentials or secrets in API responses.
     Provider uncertainty blocks without blind retries; production remains NO-GO.
+    Manual reconciliation is specified separately by partner-m2m-revocation-reconciliation-administration-api-v1.
+    The nominal revocation response still requires a confirmed disabled client;
+    absence is not a nominal disable result.
   x-sixpay-contract:
     registryIds: [partner-m2m-emergency-revocation-administration-api-v1]
     capabilities: [PARTNER_M2M_EMERGENCY_REVOCATION]

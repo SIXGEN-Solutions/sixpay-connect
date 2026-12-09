@@ -258,3 +258,101 @@ Les preuves IAM indépendantes, PostgreSQL, ADMIN négatif, CSRF négatif,
 concurrence et panne restent à documenter séparément. En cas d'échec, aucune
 compensation ni nouvelle mutation automatique ; réconciliation opérateur.
 Les campagnes et toutes les gates restent NOT_RUN. Aucun GO production.
+
+## Emergency revocation reconciliation (approved local target)
+
+The dedicated contract `documentation/contracts/internal/partner-m2m-revocation-reconciliation-administration-api-v1.yaml`
+implements the approved REC-D01–D17 decisions. This section defines the target,
+not deployed functionality or execution evidence. Runtime implementation,
+transactional integration tests and security qualification are pending. Production
+remains NO-GO. No Angular, new role, privilege, dependency or other business module
+change is authorized.
+
+### Ownership, prerequisites and state transitions
+
+Administration owns the orchestration and both Administration journals; Security
+owns identity and audit through reviewed public ports. Keycloak owns provider
+state. Bootstrap composes only. No direct cross-module SQL/repository access.
+Require exact client, partner, historical correlation and actor across the existing
+records; the historical Security audit is `M2M_LINK_DISABLED` / `REVOKED` with
+matching metadata and no contradictory subsequent evidence. Require the existing
+identity disabled and emergency_revoked=true, the D12 REVOCATION reservation true,
+no unfinished ordinary D12 operations or incompatible legacy activation/rotation
+and Security entitlement operations. The target revocation itself is not an
+ordinary blocker. Do not create missing journals or backfill historical records.
+
+| Specialized journal | D12 before | D12 after | Condition |
+|---|---|---|---|
+| REMOTE_IN_FLIGHT | UNRESOLVED vN | RECOVERY_IN_FLIGHT vN+1 | Exclusive durable CAS, verified quiescence |
+| REMOTE_IN_FLIGHT | RECOVERY_IN_FLIGHT vN | RECOVERY_IN_FLIGHT vN+1 | Explicit diagnosed interrupted recovery, renewed quiescence and fresh evidence |
+| REMOTE_IN_FLIGHT to COMPLETED | RECOVERY_IN_FLIGHT vN | COMPLETED vN+1 | All evidence verified; both journals and audit commit atomically |
+
+No other state pair is eligible; an already completed or inconsistent pair is
+not reopened. A failed claim causes no provider or identity mutation. After a
+successful claim, failure retains RECOVERY_IN_FLIGHT and permanent barriers.
+No automatic expiry, blind retry or SQL repair. A lost HTTP response after commit
+requires read-only diagnosis of both journals and the audit before any new action.
+
+### Atomicity and durable evidence
+
+TX1 validates ownership, correlation, exact expected status/version and local
+invariants under the existing D12 client lock, claims recovery and commits. No
+provider I/O inside that transaction. Obtain fresh provider evidence via the
+Administration-owned read-only port between transactions. Independently verified
+realm and visibility are required for ABSENT; DISABLED requires a uniquely
+identified managed client with explicit boolean false and matching ownership.
+Malformed, active, unmanaged, ambiguous, contradictory or unavailable evidence
+fails closed. The existing Optional lookup alone is not sufficient.
+
+TX2 revalidates the claim/version, both journals, permanent barriers, Security
+identity and committed historical audit, and absence of conflicting operations.
+Use a dedicated transaction boundary, not the existing independent REQUIRES_NEW
+transition calls. Both Administration journal transitions and the new Security
+audit must commit or roll back together through public Security interfaces and
+the same transactional resource. No external I/O under the database lock.
+Prove actual Spring/PostgreSQL transaction participation and rollback on failure
+at each write before enabling the API. Preserve existing normal-operation
+transaction boundaries.
+
+Security records the dedicated append-only `M2M_REVOCATION_RECONCILED` event,
+`provider=KEYCLOAK`, `outcome=ABSENT` or `DISABLED`, authenticated recovery actor,
+client, partner, original correlation and time. The non-secret detail carries
+realm, proof time, current visibility evidence reference and operation/version
+context. Do not expose or persist secrets, credentials or raw provider payloads.
+Preserve original historical actor, correlation and audit without rewriting.
+REC-D12 authorizes a future additive Security Flyway migration extending the
+existing audit type/target constraints; no new table or columns and no modification
+of delivered migrations. No migration or Java is delivered with the contract.
+
+### Maintenance and HTTP boundary
+
+Reuse `sixpay.administration.m2m-recovery.maintenance-enabled` (false by default).
+The flag is not a global quiescence guarantee. An isolated secured local runtime,
+verified stopped prior workers, exclusion of competing M2M work and external IAM
+mutations, and current independent visibility proof are operational prerequisites.
+An attestation alone is insufficient. If these conditions cannot be established,
+refuse completion. Do not extend the runtime admin account privileges.
+
+The dedicated POST requires a genuine human SIXPAY ADMIN session and the existing
+XSRF-TOKEN / X-XSRF-TOKEN convention. Bearer, synthetic standalone ADMIN and
+insecure/stateless profiles are excluded. Reuse the existing secured filter chain;
+no second chain or global CSRF relaxation. Verify actual filter configuration,
+session provenance, maintenance activation and absence of bearer-CSRF bypass before
+exposure. Maintenance false leaves the route unavailable. No production release.
+
+### Qualification and traceability
+
+| Decision | Required proof (not executed by contract delivery) |
+|---|---|
+| REC-D01, D02, D04, D10, D16 | Strict ABSENT/DISABLED evidence; deny insufficient visibility, malformed, active, unmanaged and ambiguous results; zero provider mutations |
+| REC-D03, D07, D14 | Human ADMIN session, CSRF, bearer rejection, disabled flag and insecure profile rejection |
+| REC-D05, D06, D15, D17 | D12 CAS, stale version, two recoverers, durable barrier, interrupted reclaim only after quiescence |
+| REC-D08, D11, D12, D13 | Historical audit proof, distinct actor, append-only proof, transactional rollback between writes on real PostgreSQL |
+| REC-D09 | No Angular changes |
+
+Run targeted unit, HTTP, provider, PostgreSQL concurrency and rollback tests;
+replay V3.02A/B and applicable integration/non-regression gates. Validate the
+physical contract, registry, manifest and flag alignment first. Resolve real
+incidents individually only after qualified implementation and fresh independent
+read-only evidence. Do not infer a Payment JWT denial proof from reconciliation
+alone. Disable maintenance after the operation. All new runtime proofs: NOT_RUN.

@@ -1,20 +1,17 @@
-$Payload = $PartnerToken.Split('.')[1]
-$Payload = $Payload.Replace('-', '+').Replace('_', '/')
-$Payload = $Payload.PadRight(
-    $Payload.Length + ((4 - $Payload.Length % 4) % 4), '='
-)
+Get-ChildItem -Path . -Recurse -Filter "TEST-*.xml" |
+Where-Object {
+    $_.DirectoryName -match 'surefire-reports|failsafe-reports' -and
+    $_.Name -match 'M2m'
+} |
+ForEach-Object {
+    [xml]$report = Get-Content -LiteralPath $_.FullName -Raw
 
-$Claims = [System.Text.Encoding]::UTF8.GetString(
-    [Convert]::FromBase64String($Payload)
-) | ConvertFrom-Json
-
-[PSCustomObject]@{
-    Issuer          = $Claims.iss
-    Audience        = $Claims.aud -join ', '
-    AuthorizedParty = $Claims.azp
-    ClientId        = $Claims.client_id
-    Scope           = $Claims.scope
-    RealmRoles      = $Claims.realm_access.roles -join ', '
-    ResourceRoles   = $Claims.resource_access | ConvertTo-Json -Depth 5 -Compress
-    Expired         = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -ge $Claims.exp
-} | Format-List
+    [PSCustomObject]@{
+        Suite    = $report.testsuite.name
+        Tests    = $report.testsuite.tests
+        Failures = $report.testsuite.failures
+        Errors   = $report.testsuite.errors
+        Skipped  = $report.testsuite.skipped
+        Modified = $_.LastWriteTime
+    }
+} | Format-Table -AutoSize

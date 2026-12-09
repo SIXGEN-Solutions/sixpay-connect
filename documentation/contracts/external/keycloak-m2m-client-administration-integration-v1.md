@@ -112,3 +112,32 @@ Keycloak 26.8.1 Admin REST reference: https://www.keycloak.org/docs-api/26.8.1/r
 | DELETE | `/clients/{client-uuid}/optional-client-scopes/{clientScopeId}` | Detach a previously approved optional scope |
 
 Resolve scope IDs from provider catalog, never from untrusted client input. Preserve the dedicated audience mapper and all HF1 restrictions. No change to fullScopeAllowed, interactive flows, client enabled state, secrets, ownership marker or default scope set. Remove before add. Check exact readback, including absence of unexpected associations and non-empty IDs. Empty readback is not sufficient if the admin credential lacks scope visibility; prove visibility and permissions in the lab before any grant. 401/403 fail closed; 5xx or timeout leaves unknown state; no blind retry, no automatic grant or repair. No expansion of admin privileges is authorized. Effective JWT claims and cross-client isolation must be verified in the lab. See `documentation/architecture/security/m2m-entitlements.md` for durable reservation and runtime prerequisites.
+
+## Emergency revocation reconciliation — approved local target
+
+REC-D01–D17 authorize a specialized read-only confinement proof for the
+Administration reconciliation contract. Implementation and runtime qualification
+are pending. The existing provisioning/activation/rotation/entitlement lookup
+semantics are unchanged. No new provider mutation or privilege is authorized.
+
+- Use the existing authenticated exact client lookup in the configured, independently
+  verified realm. ABSENT requires a successful, well-formed, genuinely empty
+  result with independently verified current effective visibility of the target
+  client population. Historical hardening evidence or an empty response alone is
+  insufficient. The IAM operator must independently establish effective privileges,
+  realm identity and absence of concurrent external IAM changes; without a
+  reliable, current proof tied to the execution, refuse finalization.
+- DISABLED requires one exact result, valid provider identity, the managed marker
+  `sixpay.prov2.managed=true`, explicit boolean `enabled=false`, and matching
+  historical local ownership. The admin client itself is excluded. A missing,
+  malformed or non-boolean enabled field is not false. A recreated or unmanaged
+  client, inconsistent identity, unexpected result, or multiple matches is not
+  evidence. Do not repair it.
+- Authentication/authorization errors, timeout, throttling, 5xx, null/malformed
+  body, filtered or ambiguous result and insufficient visibility never prove
+  absence. No blind retry; no create, enable, disable, delete, scope, mapper,
+  secret or realm mutation. Administrative token acquisition and approved reads
+  remain permitted. No additional privileges or provider endpoints authorized.
+- Preserve the proof kind, exact target and realm, time and non-secret visibility
+  evidence reference through the dedicated Security reconciliation audit. No
+  tokens, credentials or raw provider responses in persisted evidence.

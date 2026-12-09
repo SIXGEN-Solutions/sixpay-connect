@@ -268,3 +268,9 @@ provider-facing `amplitude-end-of-day-confirmation-api-v1`.
 
 No retry, replay, force-match, resolve, reverse or mark-integrated command is
 defined by this contract.
+
+## M2M emergency revocation reconciliation
+
+`internal/partner-m2m-revocation-reconciliation-administration-api-v1.yaml` defines the approved local-only
+operator reconciliation contract, distinct from nominal emergency revocation.
+Runtime implementation and qualification are pending; no production exposure.

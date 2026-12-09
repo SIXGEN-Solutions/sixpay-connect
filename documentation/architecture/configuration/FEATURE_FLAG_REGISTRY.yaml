@@ -19,6 +19,9 @@ flags:
     observedValues: ["false"]
     environmentVariables: []
     detection: ["CONDITIONAL_ON_PROPERTY"]
+  # Approved target: activation recovery and emergency revocation reconciliation.
+  # Reconciliation implementation pending; runtime sources below remain observed only.
+  # False by default; isolated secured maintenance, not a global mutation lock.
   - id: SIXPAY_ADMINISTRATION_M2M_RECOVERY_MAINTENANCE_ENABLED
     key: "sixpay.administration.m2m-recovery.maintenance-enabled"
     owner: ADMINISTRATION

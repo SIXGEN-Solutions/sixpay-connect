@@ -1,0 +1,138 @@
+openapi: 3.1.0
+info:
+  title: SIXPAY CONNECT - M2M Revocation Reconciliation Administration API
+  version: 1.0.0
+  description: >-
+    Approved local-only target contract (REC-D01 through REC-D17). Runtime
+    implementation and qualification are pending. Reconcile historical uncertain
+    emergency revocation without any Keycloak client or Security identity mutation.
+    Production deployment is forbidden. No automatic recovery or blind retry.
+  x-sixpay-contract:
+    registryIds: [partner-m2m-revocation-reconciliation-administration-api-v1]
+    capabilities: [PARTNER_M2M_REVOCATION_RECONCILIATION]
+    domain: administration
+    businessOwner: administration
+    securityOwner: security
+    direction: INTERNAL_CLIENT_TO_SIXPAY
+    lifecycleStatus: ACTIVE_MVP
+    approvalStatus: APPROVED
+    generationPolicy: ACTIVE
+    codeGenerationAllowed: true
+    dataClassification: RESTRICTED
+    readOnly: false
+    authorization: {model: ROLE_BASED, requiredRoles: [ADMIN]}
+    limitations: [LOCAL_IMPLEMENTATION_ONLY, NO_PRODUCTION_DEPLOYMENT, RUNTIME_COORDINATION_REQUIRED]
+security:
+  - sessionAuth: []
+paths:
+  /internal/api/v1/administration/m2m-lifecycle/revocations/reconciliations:
+    post:
+      operationId: reconcilePartnerM2mEmergencyRevocation
+      summary: Reconcile an uncertain emergency revocation using authoritative evidence
+      description: >-
+        Human SIXPAY ADMIN session and valid CSRF only; reject bearer authentication
+        and synthetic identities, including insecure runtime profiles. Available
+        only in isolated operator-controlled maintenance. The existing maintenance
+        flag defaults to false. The operator must independently verify quiescence
+        of previous workers and exclusion of concurrent IAM mutations; the request
+        attestation is not automatic proof. Match the historical client, partner,
+        correlation, actor and specialized journal state REMOTE_IN_FLIGHT, and the
+        exact D12 REVOCATION version. Require Security disabled and emergency-revoked,
+        committed matching historical REVOKED audit, permanent D12 reservation,
+        and no unfinished ordinary or historical incompatible operation. Claim D12
+        UNRESOLVED to RECOVERY_IN_FLIGHT by durable CAS. An interrupted recovery
+        in RECOVERY_IN_FLIGHT may be reclaimed only by explicit operator action
+        after diagnosis and renewed verified quiescence and evidence, using the
+        current version; increment the version even when the state is unchanged.
+        No claim expiry or automatic takeover. Obtain strict exact provider proof
+        in the expected realm with independently verified current visibility.
+        ABSENT requires authoritative empty lookup; DISABLED requires unique
+        managed ownership and explicit boolean false. All ambiguity fails closed.
+        Revalidate local invariants under lock before atomic completion of both
+        Administration journals and append-only Security reconciliation audit.
+        No SQL lock across provider I/O. Preserve original actor, correlation,
+        barriers and audit. HTTP 200 only after commit. A failed or interrupted
+        claim stays RECOVERY_IN_FLIGHT; no blind retry. After uncertain HTTP result,
+        inspect durable evidence first. Already completed operations are not
+        reclaimed or mutated; stale or conflicting commands return 409.
+      parameters:
+        - name: X-XSRF-TOKEN
+          in: header
+          required: true
+          schema: {type: string, minLength: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReconciliationRequest'}
+      responses:
+        '200':
+          description: Both journals and reconciliation audit committed; permanent confinement preserved. Not independent proof of Payment JWT denial.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReconciliationResult'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+components:
+  securitySchemes:
+    sessionAuth:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+      description: Human SIXPAY session, using the existing runtime cookie configuration. Bearer and synthetic identities forbidden.
+  responses:
+    Problem:
+      description: >-
+        400 invalid request; 401 authentication required; 403 forbidden identity,
+        role or CSRF; 404 route unavailable (maintenance disabled); 409 ownership,
+        correlation, state, version, concurrent claim or contradictory evidence;
+        502 provider authorization/configuration failure; 503 unconfirmed outcome
+        or unavailable evidence. No credentials, raw provider response or secrets.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+  schemas:
+    ReconciliationRequest:
+      type: object
+      additionalProperties: false
+      required: [clientId, partnerIdentifier, correlationId, expectedStatus, expectedVersion, priorWorkersStopped]
+      properties:
+        clientId: {type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'}
+        partnerIdentifier: {type: string, minLength: 1, maxLength: 64}
+        correlationId: {type: string, minLength: 1, maxLength: 150}
+        expectedStatus: {type: string, const: REMOTE_IN_FLIGHT}
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9223372036854775805
+          description: Observed D12 version; leave room for claim and completion increments.
+        priorWorkersStopped: {type: boolean, const: true}
+    ReconciliationResult:
+      type: object
+      additionalProperties: false
+      required: [clientId, partnerIdentifier, correlationId, providerConfinement, machineAssociationEnabled, emergencyRevoked, revocationReserved, revocationStatus, lifecycleStatus, lifecycleVersion]
+      properties:
+        clientId: {type: string}
+        partnerIdentifier: {type: string}
+        correlationId: {type: string}
+        providerConfinement: {type: string, enum: [ABSENT, DISABLED]}
+        machineAssociationEnabled: {type: boolean, const: false}
+        emergencyRevoked: {type: boolean, const: true}
+        revocationReserved: {type: boolean, const: true}
+        revocationStatus: {type: string, const: COMPLETED}
+        lifecycleStatus: {type: string, const: COMPLETED}
+        lifecycleVersion: {type: integer, format: int64, minimum: 0}
+    Problem:
+      type: object
+      properties:
+        type: {type: string, format: uri-reference}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string}
+        instance: {type: string, format: uri-reference}
