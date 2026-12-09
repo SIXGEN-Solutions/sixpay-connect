@@ -50,6 +50,11 @@ class M2mLifecycleCoordinationPostgreSqlIT {
         @Bean JdbcTransactionManager transactionManager(DataSource dataSource) {
             return new JdbcTransactionManager(dataSource);
         }
+        @Bean com.sixpay.administration.application.service.M2mRevocationRecoveryCoordinationService recovery(JdbcTemplate jdbc) {
+            // Test-only Security boundary. Real Security evidence was qualified in B.1/B.2.
+            return new com.sixpay.administration.application.service.M2mRevocationRecoveryCoordinationService(
+                    new JdbcM2mLifecycleCoordinationAdapter(jdbc), (client, partner, correlation, actor) -> true);
+        }
         @Bean M2mLifecycleCoordinationService coordination(JdbcTemplate jdbc) {
             return new M2mLifecycleCoordinationService(new JdbcM2mLifecycleCoordinationAdapter(jdbc));
         }
@@ -132,5 +137,80 @@ class M2mLifecycleCoordinationPostgreSqlIT {
             try { assertTrue(ready.await(10,TimeUnit.SECONDS)); } finally { start.countDown(); }
             assertNotEquals(a.get(30,TimeUnit.SECONDS),b.get(30,TimeUnit.SECONDS));
         }
+    }
+
+    @Autowired com.sixpay.administration.application.service.M2mRevocationRecoveryCoordinationService recovery;
+    @Autowired JdbcTransactionManager transactionManager;
+
+    Operation unresolvedRevocation(String client) {
+        var op = reserve(client, Kind.REVOCATION);
+        service.transition(op.id(),0,State.RESERVED,State.IN_FLIGHT);
+        var unresolved = service.transition(op.id(),1,State.IN_FLIGHT,State.UNRESOLVED);
+        jdbc.update("INSERT INTO administration_m2m_emergency_revocations(client_id,partner_identifier,correlation_id,actor_subject,status) VALUES (?,?,?,?,?)",
+                client, "P", op.correlation(), "admin", "REMOTE_IN_FLIGHT");
+        return unresolved;
+    }
+    Operation claimRevocation(Operation op) {
+        return recovery.claim(op.client(),op.partner(),op.correlation(),op.state(),op.version(),(observed,interrupted)->!interrupted && op.equals(observed));
+    }
+    @Test void revocationRecoveryClaimAndReclaimPreserveBarriers() {
+        var op = unresolvedRevocation(unique());
+        var claimed = claimRevocation(op);
+        assertEquals(State.RECOVERY_IN_FLIGHT,claimed.state()); assertEquals(3,claimed.version());
+        assertEquals(op.actor(),claimed.actor()); assertEquals(op.correlation(),claimed.correlation());
+        assertThrows(IllegalStateException.class,()->claimRevocation(op));
+        assertThrows(IllegalStateException.class,()->recovery.claim(op.client(),"P",op.correlation(),claimed.state(),3,(o,i)->false));
+        var reclaimed = recovery.claim(op.client(),"P",op.correlation(),claimed.state(),3,(o,i)->i && claimed.equals(o));
+        assertEquals(4,reclaimed.version());
+        assertThrows(IllegalStateException.class,()->service.transition(op.id(),4,State.RECOVERY_IN_FLIGHT,State.COMPLETED));
+        assertThrows(IllegalStateException.class,()->service.transition(op.id(),4,State.RECOVERY_IN_FLIGHT,State.UNRESOLVED));
+        assertTrue(service.reserve(op.client(),"P",unique(),"admin",Kind.ROTATION).isEmpty());
+        assertEquals(Boolean.TRUE,jdbc.queryForObject("SELECT revocation_reserved FROM administration_m2m_lifecycle_clients WHERE client_id=?",Boolean.class,op.client()));
+        assertEquals("REMOTE_IN_FLIGHT",jdbc.queryForObject("SELECT status FROM administration_m2m_emergency_revocations WHERE client_id=?",String.class,op.client()));
+        var tx = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->recovery.requireCurrentClaim(claimed)));
+        tx.executeWithoutResult(s->recovery.requireCurrentClaim(reclaimed));
+    }
+    @Test void twoRevocationRecoverersOnlyOneWins() throws Exception {
+        var op = unresolvedRevocation(unique());
+        assertSingleRecoveryWinner(op,false);
+        var current = service.find(op.id()).orElseThrow();
+        assertEquals(3,current.version());
+        assertSingleRecoveryWinner(current,true);
+        assertEquals(4,service.find(op.id()).orElseThrow().version());
+    }
+    void assertSingleRecoveryWinner(Operation op, boolean interrupted) throws Exception {
+        var ready = new CountDownLatch(2); var start = new CountDownLatch(1);
+        java.util.concurrent.Callable<Boolean> attempt = () -> {
+            ready.countDown(); if (!start.await(10,TimeUnit.SECONDS)) throw new IllegalStateException("barrier");
+            try {
+                recovery.claim(op.client(),op.partner(),op.correlation(),op.state(),op.version(),
+                        (observed,reclaim)->interrupted==reclaim && op.equals(observed));
+                return true;
+            } catch (IllegalStateException refused) { return false; }
+        };
+        try(var pool = Executors.newFixedThreadPool(2)) {
+            var a=pool.submit(attempt); var b=pool.submit(attempt);
+            try { assertTrue(ready.await(10,TimeUnit.SECONDS)); } finally { start.countDown(); }
+            assertNotEquals(a.get(30,TimeUnit.SECONDS),b.get(30,TimeUnit.SECONDS));
+        }
+    }
+    @Test void missingGuardDoesNotBackfill() {
+        String client=unique();
+        assertThrows(IllegalStateException.class,()->recovery.claim(client,"P","C",State.UNRESOLVED,2,(o,i)->true));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM administration_m2m_lifecycle_clients WHERE client_id=?",Integer.class,client));
+    }
+    @Test void legacyOrdinaryBlocksRevocationRecovery() {
+        var op=unresolvedRevocation(unique());
+        jdbc.update("INSERT INTO administration_m2m_secret_rotations(client_id,partner_identifier,correlation_id,actor_subject,status) VALUES (?,?,?,?,?)",
+                op.client(),"P",unique(),"admin","REMOTE_IN_FLIGHT");
+        assertThrows(IllegalStateException.class,()->claimRevocation(op));
+        assertEquals(op,service.find(op.id()).orElseThrow());
+    }
+    @Test void ordinaryD12BlocksRevocationRecovery() {
+        String client=unique(); reserve(client,Kind.ACTIVATION);
+        var op=unresolvedRevocation(client);
+        assertThrows(IllegalStateException.class,()->claimRevocation(op));
+        assertEquals(op,service.find(op.id()).orElseThrow());
     }
 }

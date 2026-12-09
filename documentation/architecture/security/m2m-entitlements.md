@@ -408,3 +408,29 @@ old report or copied current UUID is not acceptable. No finalization or real
 incident is authorized by this foundation. The source trust and historical UUID
 availability, real Keycloak qualification, D12 wiring, atomicity and HTTP
 security remain open. Production remains NO-GO.
+
+
+### D12 revocation recovery claim foundation (V3.03B.4)
+
+The internal Administration recovery coordination service locks the existing D12
+client row, then reads the exact operation and locks the specialized revocation
+row. It never creates missing rows. It requires matching historical ownership,
+actor and correlation, REMOTE_IN_FLIGHT, permanent reservation, no unfinished
+ordinary D12 or legacy activation/rotation, and the public Security historical
+proof (including unfinished entitlements). The Security read uses its existing
+separate read-only transaction; finalization must repeat the proof under the
+Security identity lock. CAS increments the version for both initial claim and
+explicit interrupted recovery. The old generic transition service cannot
+complete or abandon a REVOCATION recovery claim. No provider I/O, automatic
+expiry, identity mutation, audit write or finalization is performed here.
+
+The quiescence callback is a trusted internal boundary, not an HTTP attestation.
+It must independently verify stopped workers and, for reclaim, diagnosis of the
+exact interrupted version, with competing mutations excluded throughout the
+operation. It must be local and nonblocking. No production/runtime bean or
+trusted quiescence source is delivered in this lot; the test-only callback is
+not operational proof. The future orchestration must enforce ADMIN human session,
+maintenance and verified quiescence before use. TX2 must use the mandatory
+current-claim revalidation and atomic journal/audit writes; B.5 remains pending.
+The independent IAM corroboration source remains unqualified. Tests on real
+PostgreSQL and runtime security qualification are required; production NO-GO.

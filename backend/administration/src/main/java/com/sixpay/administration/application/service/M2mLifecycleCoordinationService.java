@@ -35,6 +35,9 @@ public class M2mLifecycleCoordinationService {
         if (version < 0 || version == Long.MAX_VALUE || !allowed(expected, next))
             throw new IllegalArgumentException("Invalid coordination transition");
         var op = store.find(Objects.requireNonNull(id)).orElseThrow(() -> new IllegalStateException("Operation missing"));
+        // Recovery revocations may only be finalized through the dedicated atomic path.
+        if (op.kind() == Kind.REVOCATION && op.state() == State.RECOVERY_IN_FLIGHT)
+            throw new IllegalStateException("Revocation recovery requires atomic finalization");
         var guard = store.lockOrCreate(op.client(), op.partner());
         if (!op.partner().equals(guard.partner()) || op.version() != version || op.state() != expected
                 || (guard.revocationReserved() && op.kind() != Kind.REVOCATION && next != State.UNRESOLVED)
