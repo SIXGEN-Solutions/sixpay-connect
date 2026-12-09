@@ -28,6 +28,17 @@ public class KeycloakM2mAdminConfiguration {
                 new KeycloakM2mAdminSettings(uri, realm, clientId, secret, audience));
     }
     @Bean
+    com.sixpay.administration.application.port.output.KeycloakM2mRevocationConfinementPort
+            keycloakM2mRevocationConfinementPort(KeycloakM2mClientAdministrationAdapter clients,
+                    org.springframework.beans.factory.ObjectProvider<com.sixpay.administration.application.port.output.IndependentKeycloakVisibilityPort> sources) {
+        var candidates = sources.orderedStream().toList();
+        // No production/trust source is implied by bean presence. Zero or ambiguous sources fail closed.
+        com.sixpay.administration.application.port.output.IndependentKeycloakVisibilityPort independent =
+                candidates.size() == 1 ? candidates.getFirst() : check -> java.util.Optional.empty();
+        return clients.revocationConfinement(independent);
+    }
+
+    @Bean
     @ConditionalOnProperty(prefix = "sixpay.administration.m2m-rotation", name = "enabled", havingValue = "true")
     com.sixpay.administration.application.port.output.KeycloakM2mSecretRotationPort
             keycloakM2mSecretRotationPort(

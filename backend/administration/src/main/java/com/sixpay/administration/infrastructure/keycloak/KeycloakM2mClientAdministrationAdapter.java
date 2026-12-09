@@ -33,6 +33,12 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
                 .requestFactory(requestFactory).build();
     }
 
+    // Shares settings/transport only. Legacy lookup behavior is deliberately unchanged.
+    com.sixpay.administration.application.port.output.KeycloakM2mRevocationConfinementPort revocationConfinement(
+            com.sixpay.administration.application.port.output.IndependentKeycloakVisibilityPort independent) {
+        return new KeycloakM2mRevocationConfinementAdapter(settings, http, independent);
+    }
+
     @Override public Optional<KeycloakM2mClientView> findExact(String clientId) {
         String id = validClientId(clientId);
         Map<String, Object> found = lookup(id, accessToken());

@@ -34,3 +34,34 @@ On December 7, 2026 (December 8 UTC), the operator confirmed rotation and reject
 `manage-clients` is realm-wide and can expose privileged client representations; role scope mappings do not enforce the SIXPAY managed marker in Keycloak. Production IAM approval, least-privilege evaluation, inter-realm tests, secret lifecycle and persistent Keycloak storage/backup remain open. The three historical unresolved revocations must be preserved for controlled reconciliation. The existing disposable Compose stack has no persistent database; never recreate it merely to apply this runbook to a live laboratory.
 
 Reference: https://www.keycloak.org/docs-api/26.8.1/rest-api/ (operator verification only; no change to the SIXPAY provider contract).
+
+
+## Independent evidence required for emergency revocation reconciliation
+
+The strict Administration proof path is not an operational reconciliation API.
+Before an independent corroboration source can be qualified, a distinct
+existing authorized IAM operator must establish the actual instance and realm,
+current effective permissions/visibility of the runtime service account over
+the target client population, and exclusion of concurrent external IAM changes.
+The existing `verify_admin_hardening.py` is useful as a fresh preliminary check,
+but does not establish target-population visibility or independent provenance.
+A successful self lookup or an empty target response is insufficient.
+
+Use only already authorized read access in the isolated lab. Compare the exact
+clientId observation from independent authorized IAM access with the runtime
+account's exact lookup. If present, require one managed client, explicit boolean
+false and the same UUID in the direct read; verify that UUID against independent
+historical ownership evidence, not only against the current representation.
+If absent, confirm independently that the target population is visible and the
+exact target really is absent. If the independent evidence is missing, filtered,
+ambiguous, contradictory, stale, or historical ownership cannot be confirmed for
+a present client, refuse. Do not recreate, disable, repair or otherwise mutate
+clients, roles or realm configuration to obtain proof.
+
+Retain only non-secret evidence and its reference, bound to the exact execution,
+origin, realm, admin client, target and D12 claim; never raw responses, bearer
+tokens, secret values or credentials. The current port deliberately cannot
+consume a pasted report, arbitrary evidence UUID or checkbox as proof. Its
+trusted runtime source is not implemented yet; do not turn diagnostic reports
+into runtime approval. The three historical incidents remain untouched. No
+production signoff.

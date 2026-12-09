@@ -372,3 +372,39 @@ The caller must independently establish genuine human session, maintenance,
 quiescence, authoritative provider evidence and D12 ownership. The ports alone
 are not an operational reconciliation capability. Cross-journal atomicity and
 HTTP/runtime qualification remain pending; no production exposure.
+
+
+### Strict read-only Keycloak revocation proof
+
+Administration exposes an in-process `KeycloakM2mRevocationConfinementPort`.
+The dedicated path shares the existing Keycloak settings and HTTP transport,
+not the permissive legacy `findExact` result. The old provisioning, activation,
+rotation and entitlement behavior remains unchanged. The proof checks a fresh
+administrative token, exact self lookup, exact target lookup and, for DISABLED,
+a direct UUID read confirming the same managed identity and explicit boolean
+false. HTTP 200 and a well-formed, single JSON value are mandatory; unexpected
+list entries, duplicate JSON fields, ambiguous UUIDs and all errors fail closed.
+The target cannot be the configured administrative client. No client mutation,
+additional provider endpoint, privilege, schema, feature flag or controller.
+
+The separate `IndependentKeycloakVisibilityPort` is a trusted internal boundary,
+not a request attestation or a source of proof by itself. It must resolve
+independent current realm identity, effective population visibility, target
+state and operational exclusion of concurrent IAM changes. The adapter binds
+corroboration to origin, realm, administrative client, exact historical target,
+operation/version and a fresh execution nonce. Corroboration must have been
+observed during the same invocation, and the overall proof window is at most
+one minute (conservative evidence freshness, not a D12 claim timeout). The
+provider observation must agree. DISABLED additionally requires a matching
+historical provider UUID established independently, never inferred from the
+current client or marker alone. ABSENT has no current provider UUID.
+
+No independently qualified runtime corroboration source is delivered by this
+foundation: the existing HF1 verifier is a diagnostic, not such a source.
+With zero or multiple candidate source beans the configured port refuses before
+any network request. A concrete source must establish and retain independently
+verified evidence tied to each execution; a generated UUID, boolean attestation,
+old report or copied current UUID is not acceptable. No finalization or real
+incident is authorized by this foundation. The source trust and historical UUID
+availability, real Keycloak qualification, D12 wiring, atomicity and HTTP
+security remain open. Production remains NO-GO.
