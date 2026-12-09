@@ -8,4 +8,6 @@ public interface M2mRevocationRecoveryCoordinationPort extends M2mLifecycleCoord
     Optional<Client> lockExisting(String client);
     Optional<Revocation> lockRevocation(String client);
     boolean hasUnfinishedLegacyOrdinary(String client);
+    /** Specialized journal CAS in the caller transaction; no autonomous commit. */
+    boolean completeSpecializedRevocation(Operation expected);
 }

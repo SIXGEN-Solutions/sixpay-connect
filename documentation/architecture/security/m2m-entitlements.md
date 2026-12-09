@@ -434,3 +434,33 @@ maintenance and verified quiescence before use. TX2 must use the mandatory
 current-claim revalidation and atomic journal/audit writes; B.5 remains pending.
 The independent IAM corroboration source remains unqualified. Tests on real
 PostgreSQL and runtime security qualification are required; production NO-GO.
+
+
+### Atomic revocation finalization foundation (V3.03B.5)
+
+The dedicated internal TX2 service uses REQUIRES_NEW at the application boundary
+and requires an active writable transaction with synchronization. It invokes the
+B.4 mandatory current-claim revalidation, retaining D12 and specialized journal
+locks. It validates the same claim-bound B.3 proof, expected realm, confinement
+shape and evidence reference, with a maximum proof age of one minute (not a claim
+expiry). A trusted local nonblocking quiescence check is required under lock and
+again before commit. The B.6 caller must obtain the proof outside TX2 from the
+actual qualified provider port, not construct a proof from request data.
+
+A dedicated Administration JDBC CAS completes the specialized journal only for
+the exact historical client/partner/correlation/actor and current D12 recovery
+operation/version with the permanent reservation set. The existing D12 CAS
+then completes that operation and increments its version. Security's public
+MANDATORY audit writer repeats historical confinement proof under its identity
+lock and appends the typed audit within TX2. No independent journal transaction,
+provider call, identity mutation, barrier release, automatic retry or schema
+change. A failure propagates and rolls back all three writes; TX1 remains durable.
+The caller must invoke the proxied TX2 service and report success only after it
+returns from commit; an uncertain response requires read-only diagnosis.
+
+The disposable PostgreSQL test suite uses the real Security audit and JPA/JDBC
+transaction manager, with test-only fault injection after both journal writes
+and after a flushed audit, concurrent finalizers, and a deferred constraint
+trigger to induce a physical commit failure. Runtime wiring, independent IAM
+corroboration, operational quiescence, and HTTP session/CSRF qualification remain
+pending. No new endpoint or runtime bean is enabled; production NO-GO.

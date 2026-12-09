@@ -47,6 +47,24 @@ public class JdbcM2mLifecycleCoordinationAdapter implements M2mRevocationRecover
                 OR EXISTS (SELECT 1 FROM administration_m2m_secret_rotations WHERE client_id=? AND status<>'COMPLETED')
             """, Boolean.class, client, client));
     }
+    /** TX2 only; caller holds D12 client and specialized journal locks. Never REQUIRES_NEW. */
+    @Override public boolean completeSpecializedRevocation(Operation op) {
+        requireTransaction();
+        if (op.kind() != Kind.REVOCATION || op.state() != State.RECOVERY_IN_FLIGHT
+                || op.version() < 1 || op.version() == Long.MAX_VALUE) return false;
+        return jdbc.update("""
+            UPDATE administration_m2m_emergency_revocations r SET status='COMPLETED', updated_at=now()
+            WHERE r.client_id=? AND r.partner_identifier=? AND r.correlation_id=?
+              AND r.actor_subject=? AND r.status='REMOTE_IN_FLIGHT'
+              AND EXISTS (SELECT 1 FROM administration_m2m_lifecycle_operations o
+                  JOIN administration_m2m_lifecycle_clients c ON c.client_id=o.client_id
+                    AND c.partner_identifier=o.partner_identifier
+                  WHERE o.operation_id=? AND o.client_id=r.client_id AND o.partner_identifier=r.partner_identifier
+                    AND o.correlation_id=r.correlation_id AND o.actor_subject=r.actor_subject
+                    AND o.operation_type='REVOCATION' AND o.status='RECOVERY_IN_FLIGHT'
+                    AND o.version=? AND c.revocation_reserved=true)
+            """, op.client(), op.partner(), op.correlation(), op.actor(), op.id(), op.version()) == 1;
+    }
     @Override public boolean insert(Operation op) {
         requireTransaction();
         return jdbc.update("""
