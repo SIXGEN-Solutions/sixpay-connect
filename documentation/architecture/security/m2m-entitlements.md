@@ -554,3 +554,15 @@ The use case is mocked; the HTTP-to-durable-state campaign belongs to V3.03D.2.
 No runtime policy, contract, production code or provider mutation changes.
 Execution evidence is pending; real independent evidence and operational
 quiescence remain open. Production NO-GO.
+
+### End-to-end HTTP reconciliation qualification (V3.03D.2)
+
+The dedicated integration suite derives its fixtures from the validated B.7
+source and exercises real Security session/CSRF, controller, current-user
+resolution, orchestration, PostgreSQL/Flyway, transaction proxies and the
+Keycloak HTTP adapter against a loopback simulator. Independent IAM and
+operational evidence are synthetic; partner eligibility is a test double.
+Checks include both confinement outcomes, replay, stale version, missing
+evidence, provider failure and explicit reclaim, lost quiescence, audit rollback,
+concurrent requests and rejected HTTP requests. No production configuration,
+contract or migration is changed. Execution evidence pending; production NO-GO.
