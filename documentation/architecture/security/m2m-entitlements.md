@@ -637,8 +637,11 @@ recovery contract is unchanged. Existing maintenance admission, independent proo
 lease callbacks and transactional checks remain until replacement is qualified. Candidates for removal once
 replacement guarantees pass: IndependentKeycloakCorroborationAdapter,
 IndependentKeycloakVisibilityPort, IndependentKeycloakEvidenceConfiguration,
-LocalCorroborationEvidenceRetention, M2mRevocationOperationalEvidencePort,
-ExclusiveRevocationOperationalEvidence and their exclusive tests/configuration.
+LocalCorroborationEvidenceRetention and M2mRevocationOperationalEvidencePort
+and their exclusive tests/configuration. The unwired invocation-binding
+prototype and its exclusive synthetic tests are removed by REC-03B cleanup;
+they were not a runtime fencing authority. The operational port and all
+active admission and proof checks remain in force.
 Review route-specific HTTP marker/filter against standard session security;
 retain protections unless equivalent behavior is tested. Retain shared D12,
 revocation service, historical Security evidence and atomic finalization. Do not
@@ -680,3 +683,21 @@ Problem contract. Test execution remains to be recorded. No mutation admission,
 IAM authority, operational fence, role, migration or deployment change. The
 concrete continuous target exclusion and authoritative visibility remain open;
 `canReconcile` stays false and existing POST protections remain in force.
+
+### REC-03B — Bounded cleanup and operational handoff
+
+Remove only the unwired invocation-binding prototype and its exclusive synthetic
+unit tests, after a repository-wide reference check. This does not remove any
+runtime authority or establish physical exclusion. Retain the operational and
+visibility ports, conditional corroboration configuration, evidence retention,
+D12, TX1/TX2, session/CSRF checks and maintenance admission. These are still
+consumed by the existing reconciliation path; do not remove their configuration
+or previously retained evidence. No new runtime authority is installed.
+
+REC-04 read-only UI development may proceed independently. Execution remains
+fail-closed; `canReconcile` remains false. Qualification of the actual IAM
+administrative access restrictions, continuous exclusion and authoritative
+visibility is handed to the operating/security teams. Any required runtime
+implementation or replacement of active safeguards remains a prerequisite for
+execution; an operational policy alone is not a qualified evidence source.
+Production and historical incident mutation are not authorized by this cleanup.
