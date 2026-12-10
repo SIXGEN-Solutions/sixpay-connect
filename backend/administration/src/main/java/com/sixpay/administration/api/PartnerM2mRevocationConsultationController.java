@@ -2,7 +2,6 @@ package com.sixpay.administration.api;
 
 import com.sixpay.administration.application.port.input.PartnerM2mRevocationConsultationUseCase;
 import com.sixpay.administration.application.port.input.PartnerM2mRevocationConsultationUseCase.Page;
-import com.sixpay.administration.application.port.input.PartnerM2mRevocationConsultationUseCase.Diagnostic;
 import com.sixpay.security.application.port.input.RevocationReconciliationHttpBoundary;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -34,9 +33,14 @@ public class PartnerM2mRevocationConsultationController {
     }
     @GetMapping(value = RevocationReconciliationHttpBoundary.PATH + "/{operationId}", produces = "application/json")
     @io.swagger.v3.oas.annotations.Operation(operationId = "getPartnerM2mRevocationReconciliation")
-    public ResponseEntity<Diagnostic> diagnose(@PathVariable("operationId") UUID operationId, HttpServletRequest request) {
+    public ResponseEntity<?> diagnose(@PathVariable("operationId") UUID operationId, HttpServletRequest request) {
         verify(request);
-        return ResponseEntity.of(useCase.diagnose(operationId));
+        var diagnostic = useCase.diagnose(operationId);
+        if (diagnostic.isPresent()) return ResponseEntity.ok(diagnostic.get());
+        return ResponseEntity.status(org.springframework.http.HttpStatus.NOT_FOUND)
+                .contentType(org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON)
+                .body(org.springframework.http.ProblemDetail.forStatusAndDetail(
+                        org.springframework.http.HttpStatus.NOT_FOUND, "Reconciliation operation not found"));
     }
     private void verify(HttpServletRequest request) {
         if (!boundary.isVerified(request)) throw new AccessDeniedException("Human ADMIN session required");

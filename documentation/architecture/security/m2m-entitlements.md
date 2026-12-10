@@ -668,3 +668,15 @@ No mutation, schema, role, flag or deployment change. Local validation pending.
 Prior local lease tests (15, zero failures/errors/skips) and evidence, wiring,
 reactor exit codes 0 were reported by the owner. They do not prove physical
 exclusion. No historical incident action or production deployment is authorized.
+
+### REC-03B — Read-path qualification increment (partial)
+
+Dedicated HTTP tests exercise GET with maintenance disabled, human ADMIN
+session, denied anonymous/bearer/restricted sessions, and malformed or missing
+operation identifiers. PostgreSQL tests exercise exact filters, page ordering,
+unresolved/interrupted/completed states, provider observations and preservation
+of journals, barriers and audit. The HTTP 404 response follows the existing
+Problem contract. Test execution remains to be recorded. No mutation admission,
+IAM authority, operational fence, role, migration or deployment change. The
+concrete continuous target exclusion and authoritative visibility remain open;
+`canReconcile` stays false and existing POST protections remain in force.

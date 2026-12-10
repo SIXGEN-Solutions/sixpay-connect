@@ -259,6 +259,66 @@ class M2mRevocationBusinessQualificationIT {
         assertThat(jdbc.queryForObject("select outcome from security_audit_events where machine_subject=? and event_type='M2M_REVOCATION_RECONCILED'",String.class,op.client())).isEqualTo(outcome.name());
         assertThat(jdbc.queryForObject("select actor_subject from security_audit_events where machine_subject=? and event_type='M2M_REVOCATION_RECONCILED'",String.class,op.client())).isEqualTo("recovery-admin");
     }
+    @Autowired com.sixpay.administration.application.port.input.PartnerM2mRevocationConsultationUseCase consultation;
+
+    @Test void consultationReadsDurableStatesWithoutMutation() {
+        var op = historical();
+        var page = consultation.list(op.client(), PARTNER, 0, 1);
+        assertThat(page.totalElements()).isEqualTo(1);
+        assertThat(page.totalPages()).isEqualTo(1);
+        assertThat(page.items()).hasSize(1);
+        assertThat(page.items().getFirst().operationId()).isEqualTo(op.id());
+        assertThat(page.items().getFirst().lifecycleStatus()).isEqualTo("UNRESOLVED");
+        assertThat(consultation.list(op.client(), PARTNER, 1, 1).items()).isEmpty();
+        assertThat(consultation.list(op.client(), "OTHER_PARTNER", 0, 1).totalElements()).isZero();
+        assertThat(fixtures.requests.get()).isZero();
+        var absent = consultation.diagnose(op.id()).orElseThrow();
+        assertThat(absent.providerObservation().name()).isEqualTo("UNKNOWN");
+        assertThat(absent.machineAssociationEnabled()).isFalse();
+        assertThat(absent.emergencyRevoked()).isTrue();
+        assertThat(absent.revocationReserved()).isTrue();
+        assertThat(absent.canReconcile()).isFalse();
+        fixtures.disabled = true;
+        assertThat(consultation.diagnose(op.id()).orElseThrow().providerObservation().name()).isEqualTo("DISABLED");
+        fixtures.providerFailure = true;
+        assertThat(consultation.diagnose(op.id()).orElseThrow().providerObservation().name()).isEqualTo("UNKNOWN");
+        assertThat(fixtures.corroborations.get()).isZero();
+        verifyState(op, State.UNRESOLVED, 2, 0);
+        fixtures.providerFailure = false;
+        success(op, 2, ProviderConfinement.DISABLED);
+        assertThat(consultation.list(op.client(), PARTNER, 0, 1).items()).isEmpty();
+        var completed = consultation.diagnose(op.id()).orElseThrow();
+        assertThat(completed.operation().lifecycleStatus()).isEqualTo("COMPLETED");
+        assertThat(completed.canReconcile()).isFalse();
+        verifyState(op, State.COMPLETED, 4, 1);
+    }
+
+    @Test void consultationIncludesInterruptedClaim() {
+        var op = historical();
+        fixtures.providerFailure = true;
+        assertThrows(ProofException.class, () -> useCase.reconcile(command(op, 2)));
+        int reads = fixtures.requests.get();
+        var page = consultation.list(op.client(), PARTNER, 0, 1);
+        assertThat(page.items()).hasSize(1);
+        assertThat(page.items().getFirst().lifecycleStatus()).isEqualTo("RECOVERY_IN_FLIGHT");
+        assertThat(page.items().getFirst().lifecycleVersion()).isEqualTo(3);
+        assertThat(fixtures.requests.get()).isEqualTo(reads);
+        verifyState(op, State.RECOVERY_IN_FLIGHT, 3, 0);
+    }
+
+    @Test void consultationOrdersPagesByOperationId() {
+        historical(); historical();
+        var first = consultation.list(null, PARTNER, 0, 1);
+        var second = consultation.list(null, PARTNER, 1, 1);
+        assertThat(first.totalElements()).isGreaterThanOrEqualTo(2);
+        assertThat(first.totalElements()).isEqualTo(second.totalElements());
+        assertThat(first.items()).hasSize(1);
+        assertThat(second.items()).hasSize(1);
+        assertThat(first.items().getFirst().operationId().toString())
+                .isLessThan(second.items().getFirst().operationId().toString());
+        assertThat(fixtures.requests.get()).isZero();
+    }
+
     @Test void absentWithActualWiringAndDurableClaim() {
         var op=historical(); assertThat(AopUtils.isAopProxy(coordination)).isTrue(); assertThat(AopUtils.isAopProxy(finalizer)).isTrue();
         success(op,2,ProviderConfinement.ABSENT); assertThat(fixtures.requests.get()).isEqualTo(3);
