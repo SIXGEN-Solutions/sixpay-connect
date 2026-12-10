@@ -124,3 +124,136 @@ exclusion, loss/concurrency tests, and both confinement outcomes on disposable
 clients. D3.4 must consolidate applicable non-regression results and obtain
 explicit local signoff before V3.04A. No historical incident action or production
 deployment is authorized. D3A.1 is documentation only.
+
+
+## V3.03D.3C.1 — Operational exclusion plan for local reconciliation
+
+Status: PROPOSED FOR OPERATOR APPROVAL; no operational exclusion established.
+Reviewed revision: `088adc29fcc0a019710d0fdc88c9609634c5964a`.
+This section complements D3A.1; it does not authorize IAM or infrastructure
+changes. D3B.2/B.3 retention and conditional composition have reported passing
+local tests, not operational qualification. No real incident may be reconciled
+until D3.4 signoff. Production remains NO-GO.
+
+### Writer inventory and required controls
+
+The following is the repository-derived candidate inventory. The operator must
+complete it with actual running instances, credentials, network routes, direct
+access and external automation. An unclassified writer means NO-GO.
+
+| Path / writer | Required exclusion during the recovery window |
+| --- | --- |
+| Administration `PartnerM2mProvisioningService` and adoption paths | Deny all provisioning/adoption requests, drain active calls and stop all prior backend instances. |
+| `PartnerM2mActivationService`, `PartnerM2mRecoveryCompletionService`, recovery assessment and legacy activation paths | Deny competing commands and drain; no restart or retry. |
+| `PartnerM2mEntitlementProjectionService` and Security `M2mEntitlementManagementService` | Deny policy replacement, recovery and scope projection; preserve existing policy. |
+| `PartnerM2mSecretRotationService`, `KeycloakM2mSecretRotationAdapter`, `HashicorpVaultM2mRotationAdapter` | Fence rotation and Vault writers, including already-started operations and adoption tooling. |
+| `PartnerM2mEmergencyRevocationService` | Deny new revocations and all competing recovery requests. Preserve permanent barriers. |
+| Security `PartnerMachineIdentityManagementService`, `PartnerMachineIdentityMutationService`, direct persistence and SQL tools | Deny all competing identity, entitlement, journal and audit writers, including direct SQL and other in-process callers. |
+| `KeycloakM2mClientAdministrationAdapter`, `KeycloakM2mSecretRotationAdapter` | Only approved token POST and read-only GET operations may reach Keycloak from recovery runtime. |
+| `infrastructure/sixpay-vault/provision-m2m-disabled.ps1`, `activate-m2m.ps1`, `partenaire.ps1`, `PROV_4C6_reconcile_managed_lab_client.py`, `PROV_4C7B3_resume_after_HF1.py`, other lab scripts | Stop and prevent invocation; classify remaining scripts by actual behavior, not filename. |
+| `infrastructure/docker/m2m-keycloak/prov4c2_keycloak_lab_rotation.py`, `prov4c7e3_validate.py`, `frontend/scripts/prov4d3-real-m2m.mjs` | Exclude real qualification/rotation runners while reconciliation is active. |
+| Angular, Swagger, Postman, curl, human admin clients and CI jobs | Deny competing write routes; keep only the qualified human ADMIN reconciliation session. |
+| Keycloak realm/master administrators, service accounts, other clients, direct container/host/DB access and external automation | Physical/administrative exclusion independently enforced, including valid tokens, refresh/offline tokens, service-account token issuance and in-flight requests. |
+| Docker restart policies, IDE run configurations, Windows services/tasks, CI/CD, other hosts and scheduled workers | Inventory, stop/drain if applicable, prevent restart or reconnect until release. |
+
+Read-only observers are not presumed safe solely from their name. Inspect the
+actual commands and restrict them to approved reads. A new backend process
+with maintenance enabled is still a potential writer: the flag does not disable
+all mutation entry points. D12 protects a client operation, not the whole realm.
+
+### Proposed exclusion design (D3-D04/D05/D08)
+
+Use one isolated local maintenance runtime with a separately controlled
+exclusion boundary. The proposed boundary must enforce both of these controls:
+
+1. Exclusive access to the lab data stores and admission to the runtime: only
+   the approved recovery invocation can execute the required journal/audit
+   writes. Deny other mutation paths at their entry and drain existing work;
+   block direct DB access from competing identities/processes. Keep ordinary
+   workers and restart supervisors stopped for the entire window.
+2. Exclusive read-only access to the actual Keycloak instance: enforce the
+   approved token and read endpoints for the recovery runtime and independent
+   verifier, and exclude every other IAM mutation path. An independently
+   controlled network/admission boundary must also cover Docker-internal,
+   host/container and direct administrative access. The runtime account has
+   existing write privileges, so access to its credentials alone cannot
+   enforce read-only operation. No new Keycloak privileges are requested.
+
+A concrete enforcement mechanism and its owner must be selected and approved
+against the live topology before D3C.2/C.3 can qualify a lease. A proposed
+method-aware local gateway plus independently controlled network isolation is
+acceptable for evaluation, but is NOT installed or approved by this document.
+A localhost binding, process lock, maintenance flag, role list, operator
+checkbox, token expiry alone or signed diagnostic file is not the boundary.
+If an administrator can bypass the boundary without detection or prevention,
+continuous exclusion is not established. Do not fabricate a TrustSource.
+
+The current Keycloak Compose is disposable and has no persistent database.
+Do not stop/recreate it, reset its volume or import the realm for this plan.
+Do not alter historical clients, rotate credentials, modify global roles or
+force journal states. Any necessary operational change requires separate
+explicit authorization and a preservation/rollback plan.
+
+### Operational sequence and evidence
+
+| Phase | Action and independently checked evidence |
+| --- | --- |
+| C1-01 | Record actual local topology, realm/instance identity, application revision, process/container identities, listeners, network routes, DB and Vault access, supervisors and external writer owners. Do not export environment values or raw provider representations. |
+| C1-02 | Obtain approval for specific stop/drain, admission and exclusion controls; assign an independent owner responsible for maintaining them. Record a non-secret change reference and scope. |
+| C1-03 | Under separate operational authorization, close admissions, stop/drain prior processes and external jobs, prevent restart, and establish fencing. Account for outstanding HTTP/SQL/IAM calls and valid tokens; verify completion or absence of pending writers before proceeding. |
+| C1-04 | Independently qualify the enforcement boundary on disposable fixtures: ordinary and alternate mutation paths refused, restart/reconnect denied, existing credentials cannot bypass fencing, allowed reads still work. No historical incident probes. |
+| C1-05 | Start only the approved maintenance runtime when authorized; verify the genuine human ADMIN session, CSRF, qualified IAM source, protected evidence store and exact target/operation/version. Admit one invocation. |
+| C1-06 | Acquire exclusive lease before reading history and before TX1. Retain the boundary throughout TX1, independent and runtime reads, TX2 and physical commit. A lease is not a timeout. |
+| C1-07 | Release only after the proxied TX2 returns or failure is diagnosed; do not release durable D12 claims or barriers. If outcome is uncertain, inspect durable state before any explicit recovery. |
+| C1-08 | Independently verify journal/audit outcomes and record the window end. Restore ordinary operation only under explicit authorization after confirming no in-flight recovery remains. |
+
+For each phase record UTC observation time, responsible identity (non-secret
+reference), enforcement mechanism and scope, independently checked evidence
+reference and PASS/FAIL/BLOCKED. Actual host details and diagnostic output remain
+outside SCM in the protected evidence store. No token, secret, raw payload or
+production data. A report is diagnostic only, not a runtime proof source.
+
+### Handoff to D3C.2/C.3 — lease acceptance criteria
+
+Keep the existing `M2mRevocationOperationalEvidencePort` contract. Bind the
+lease to the invocation, human ADMIN actor, target client/partner/correlation,
+observed operation UUID and exact version. Before TX1 the historical operation
+must match. After TX1 only its expected incremented RECOVERY_IN_FLIGHT claim
+may pass. Reclaim of an interrupted operation requires independent diagnosis
+of that exact prior version; never infer from age or from the HTTP attestation.
+The `TrustSource` used by independent IAM corroboration must refer to the same
+live exclusion context and current check; the retained evidence reference is
+not a substitute for the physical guarantee.
+
+Lease checks inside SQL transactions must be local and nonblocking. Hold actual
+exclusion independently of the last check, including the physical commit gap.
+Do not use expiring or automatically reclaimable locks as sufficient proof.
+A lost guarantee before TX1 refuses the claim; after TX1 it prevents completion
+and preserves the durable claim. A TX2 failure rolls back both journals and the
+Security audit. Close is nonthrowing, does not mutate IAM, and releases only
+operational exclusion when safe. Never automatically retry or compensate.
+
+Required tests in D3C.2/C.3 and D3D: missing/ambiguous authority; actor, target
+or version mismatch; concurrent acquisition; stale/replayed evidence; incorrect
+interrupted-version diagnosis; loss before TX1, between TX1 and provider reads,
+and before/through commit; exclusion held until completion; failure cleanup;
+negative bypass attempts on disposable fixtures; no unauthorized writes.
+Unit tests using doubles cannot demonstrate physical exclusion in a real lab.
+
+### C1 acceptance record
+
+| Item | State at documentation delivery |
+| --- | --- |
+| Repository candidate writer inventory | PREPARED |
+| Actual environment and external writer inventory | OPEN |
+| Approved concrete boundary and independent owner | OPEN |
+| Separate authorization for operational changes | OPEN |
+| Stop/drain and fencing evidence | NOT_RUN |
+| IAM D3B.1 negative checks and authoritative visibility | OPEN |
+| Protected store qualification on actual host | OPEN |
+| D3C.2/C.3 implementation and dynamic tests | NEXT after plan approval |
+
+D3C.1 may be accepted as a documented plan only after the owner confirms the
+actual inventory and concrete controls. It does not establish operational
+quiescence or authorize any real reconciliation. No changes to API, schema,
+feature flags, permissions, Java, frontend or deployment configuration.
