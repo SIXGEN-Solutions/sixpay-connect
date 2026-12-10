@@ -4,16 +4,9 @@ import com.sixpay.administration.application.port.output.IndependentKeycloakVisi
 import com.sixpay.administration.application.port.output.IndependentKeycloakVisibilityPort.Check;
 import com.sixpay.administration.application.port.output.IndependentKeycloakVisibilityPort.Corroboration;
 import com.sixpay.administration.application.port.output.KeycloakM2mRevocationConfinementPort;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
-import tools.jackson.core.StreamReadFeature;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.json.JsonMapper;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -26,17 +19,16 @@ final class KeycloakM2mRevocationConfinementAdapter implements KeycloakM2mRevoca
     private static final String MARKER = "sixpay.prov2.managed";
     // Conservative same-execution freshness bound, not a D12 claim expiry or retry policy.
     private static final Duration MAX_PROOF_WINDOW = Duration.ofMinutes(1);
-    private static final JsonMapper JSON = JsonMapper.builder()
-            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private final KeycloakM2mAdminSettings settings;
-    private final RestClient http;
+    private final StrictKeycloakReadClient reads;
     private final IndependentKeycloakVisibilityPort independent;
 
     KeycloakM2mRevocationConfinementAdapter(KeycloakM2mAdminSettings settings, RestClient http,
                                            IndependentKeycloakVisibilityPort independent) {
         this.settings = Objects.requireNonNull(settings);
-        this.http = Objects.requireNonNull(http);
+        this.reads = new StrictKeycloakReadClient(settings, http,
+                () -> failure(Failure.PROVIDER_UNAVAILABLE),
+                () -> failure(Failure.PROVIDER_UNAUTHORIZED));
         this.independent = Objects.requireNonNull(independent);
     }
 
@@ -57,17 +49,17 @@ final class KeycloakM2mRevocationConfinementAdapter implements KeycloakM2mRevoca
         }
         validateCorroboration(check, corroboration, monotonicStart);
         try {
-            String token = accessToken();
+            String token = reads.token();
             // A fresh same-account self lookup is only an additional consistency check,
             // never a substitute for independent realm/population visibility.
-            var admin = exact(settings.adminClientId(), token);
+            var admin = reads.exact(settings.adminClientId(), token);
             if (admin.size() != 1 || !(admin.getFirst() instanceof Map<?, ?> self)
                     || !settings.adminClientId().equals(self.get("clientId"))
                     || !Boolean.TRUE.equals(self.get("enabled"))) {
                 throw failure(Failure.CONTRADICTORY_EVIDENCE);
             }
             UUID adminUuid = uuid(self.get("id"));
-            var result = exact(target.clientId(), token);
+            var result = reads.exact(target.clientId(), token);
             Confinement confinement;
             UUID providerId = null;
             if (result.isEmpty()) {
@@ -85,7 +77,7 @@ final class KeycloakM2mRevocationConfinementAdapter implements KeycloakM2mRevoca
                         || !providerId.equals(corroboration.historicalProviderClientId())) {
                     throw failure(Failure.CONTRADICTORY_EVIDENCE);
                 }
-                Object direct = read(clientsPath() + "/" + providerId, token);
+                Object direct = reads.read(reads.clientsPath() + "/" + providerId, token);
                 if (!(direct instanceof Map<?, ?> details)
                         || !providerId.equals(disabledIdentity(target.clientId(), details))) {
                     throw failure(Failure.CONTRADICTORY_EVIDENCE);
@@ -159,45 +151,5 @@ final class KeycloakM2mRevocationConfinementAdapter implements KeycloakM2mRevoca
         return UUID.fromString(str);
     }
 
-    private String accessToken() {
-        Object body = parse(http.post().uri("/realms/" + settings.realm() + "/protocol/openid-connect/token")
-                .contentType(MediaType.APPLICATION_FORM_URLENCODED).accept(MediaType.APPLICATION_JSON)
-                .body("grant_type=client_credentials&client_id=" + enc(settings.adminClientId())
-                        + "&client_secret=" + enc(settings.adminClientSecret()))
-                .retrieve().toEntity(String.class));
-        if (!(body instanceof Map<?, ?> value) || !(value.get("access_token") instanceof String token)
-                || token.isBlank() || token.chars().anyMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c))) {
-            throw failure(Failure.PROVIDER_UNAUTHORIZED);
-        }
-        return token;
-    }
-
-    private List<?> exact(String id, String token) {
-        Object body = parse(http.get().uri(u -> u.path(clientsPath())
-                .queryParam("clientId", id).queryParam("search", "false").build())
-                .headers(h -> h.setBearerAuth(token)).accept(MediaType.APPLICATION_JSON)
-                .retrieve().toEntity(String.class));
-        if (!(body instanceof List<?> result)) throw failure(Failure.PROVIDER_UNAVAILABLE);
-        return result;
-    }
-
-    private Object read(String path, String token) {
-        return parse(http.get().uri(path).headers(h -> h.setBearerAuth(token))
-                .accept(MediaType.APPLICATION_JSON).retrieve().toEntity(String.class));
-    }
-
-    private static Object parse(ResponseEntity<String> response) {
-        MediaType type = response.getHeaders().getContentType();
-        String body = response.getBody();
-        if (response.getStatusCode().value() != 200 || type == null
-                || !MediaType.APPLICATION_JSON.isCompatibleWith(type)
-                || body == null || body.isBlank()) {
-            throw failure(Failure.PROVIDER_UNAVAILABLE);
-        }
-        return JSON.readValue(body, Object.class);
-    }
-
-    private String clientsPath() { return "/admin/realms/" + settings.realm() + "/clients"; }
-    private static String enc(String value) { return URLEncoder.encode(value, StandardCharsets.UTF_8); }
     private static ProofException failure(Failure failure) { return new ProofException(failure); }
 }
