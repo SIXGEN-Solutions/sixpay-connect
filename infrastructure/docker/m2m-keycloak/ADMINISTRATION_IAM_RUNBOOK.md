@@ -65,3 +65,62 @@ consume a pasted report, arbitrary evidence UUID or checkbox as proof. Its
 trusted runtime source is not implemented yet; do not turn diagnostic reports
 into runtime approval. The three historical incidents remain untouched. No
 production signoff.
+
+## V3.03D.3A.1 — Independent evidence qualification preparation
+
+The project owner approved D3-D01–D3-D08 design orientations only. Do not create
+accounts, grant roles, rotate credentials, change network rules, stop services,
+modify clients or enable maintenance under this documentation approval alone.
+Obtain separate operational authorization for each required change. Preserve
+existing realm storage, historical clients and audit; no volume reset.
+
+### D3B.1 — Read-only IAM qualification plan
+
+1. Record actual Keycloak version, origin, realm identity and the approved runtime
+   identity; verify the independent operator identity and existing authorization.
+   Do not expose credentials or raw representations. The version in this runbook
+   is a reference, not a fresh observation.
+2. Review effective roles, inheritance, scope restrictions and population
+   visibility of both identities, using only existing authorized read access.
+   The hardening verifier is preliminary diagnostic evidence only.
+3. Establish the basis for full target visibility, not merely a successful self
+   lookup or agreement on one visible client. If unavailable, record BLOCKED.
+4. On already authorized disposable fixtures, plan exact ABSENT and DISABLED
+   comparisons, historical UUID provenance, wrong realm, filtered visibility,
+   duplicate/contradictory results and provider failures. Do not use the three
+   historical incidents for qualification. Creating or changing fixtures and
+   attempting mutation/secret-access negative probes require separate approval.
+5. Record least-privilege candidates, missing access, and the proposed negative
+   checks for review. No new grant is authorized; if existing access is
+   insufficient, stop and request a decision. Do not broaden the runtime account.
+
+### D3C.1 — Maintenance exclusion qualification plan
+
+Inventory all SIXPAY instances, restart supervisors, scheduled jobs, in-flight
+requests, provisioning/adoption/activation/recovery/entitlement/rotation/revocation
+paths, external scripts, IAM operators and other possible writers. Identify
+which controls prevent new writes and restarts, including existing valid tokens.
+The maintenance flag alone is not an isolation guarantee. Prepare an approved
+stop/drain and isolation plan, independently verify it, and prove that the
+exclusive recovery lease can hold exclusion through actual TX2 commit. Do not
+execute any stop, restart, configuration or IAM action under D3A.1 approval.
+A lost guarantee blocks finalization; exact interrupted-version diagnosis is
+required before explicit reclaim. No expiry-based takeover.
+
+### Evidence checklist and release gates
+
+For each future qualified execution retain a non-secret reference, provenance,
+origin/realm, runtime and independent identity references, exact target and
+operation/version, execution nonce, observation time, visibility basis,
+confinement, historical UUID evidence where required, and exclusion evidence.
+Use protected storage with independently verifiable integrity and controlled
+retention; the concrete storage and trust mechanism must be approved first.
+Never store raw Keycloak payloads, tokens or secrets. Reports and operator
+attestations alone must not be wired into runtime proof ports.
+
+All real-lab qualification gates remain OPEN: IAM visibility and least privilege,
+negative controls, historical ownership, complete writer inventory, continuous
+exclusion, loss/concurrency tests, and both confinement outcomes on disposable
+clients. D3.4 must consolidate applicable non-regression results and obtain
+explicit local signoff before V3.04A. No historical incident action or production
+deployment is authorized. D3A.1 is documentation only.

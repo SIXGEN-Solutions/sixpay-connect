@@ -566,3 +566,91 @@ Checks include both confinement outcomes, replay, stale version, missing
 evidence, provider failure and explicit reclaim, lost quiescence, audit rollback,
 concurrent requests and rejected HTTP requests. No production configuration,
 contract or migration is changed. Execution evidence pending; production NO-GO.
+
+### Independent reconciliation evidence architecture (V3.03D.3A.1)
+
+Design orientations D3-D01 through D3-D08 were approved by the project owner
+for local laboratory qualification. This is design approval only, not IAM
+permission approval, runtime signoff or authorization to reconcile incidents.
+The existing REC-D01–D17 decisions and fail-closed contracts remain binding.
+
+| Decision | Approved orientation |
+|---|---|
+| D3-D01 | Independent IAM authority, distinct from the SIXPAY runtime account |
+| D3-D02 | Reuse suitable existing authorized identity; dedicated read-only identity only after separate authorization |
+| D3-D03 | Least privilege, demonstrated effective access and negative controls before adoption |
+| D3-D04 | Exclusive isolated maintenance with verified stopped prior workers |
+| D3-D05 | Exclude competing internal and external IAM mutations through TX2 commit |
+| D3-D06 | Existing one-minute evidence window and exact execution binding |
+| D3-D07 | Retained, protected, verifiable non-secret evidence referenced by existing audit |
+| D3-D08 | Fail closed; no automatic retry, expiry-based reclaim or barrier release |
+
+Administration owns both existing output ports and provider mapping. Security
+owns identity confinement and append-only audit through its reviewed public
+ports. Bootstrap composes exactly one qualified source per port; absence or
+ambiguity remains a refusal. No business logic moves into bootstrap or integration.
+No change to HTTP contract, D12 states, persistence schema or existing flags.
+
+**IAM proof.** `IndependentKeycloakVisibilityPort` must establish the actual
+instance and realm identity, effective runtime-account visibility over the target
+population, target state and exclusion of concurrent changes. Corroboration is
+obtained independently before the runtime observation. Two empty responses,
+role names, self-lookup, old HF1 evidence and a generated UUID alone do not prove
+absence. ABSENT requires authoritative absence and no current provider UUID.
+DISABLED requires explicit false, managed marker and exact current UUID matching
+independent historical ownership; a recreated client or missing historical UUID
+fails closed. Current representation cannot establish its own historical identity.
+Bind evidence to origin, realm, admin client, target client/partner/correlation,
+operation UUID, claim version, execution UUID and current observation time.
+The existing one-minute bound is not a lease duration or D12 claim expiry.
+
+**Operational proof.** `M2mRevocationOperationalEvidencePort` must establish a
+genuine human ADMIN session, isolated local maintenance and an exclusive lease
+bound to the invocation, actor and exact target/version. Inventory and fence all
+writers: prior SIXPAY instances, provisioning/adoption, activation/recovery,
+entitlements, rotation, emergency revocation, scripts, administrators, and other
+external automation. This inventory is a qualification task, not a claim that
+these are the only writers. Verify stop/drain and prevent restart; include
+already-issued credentials and in-flight requests. The existing maintenance flag,
+D12 barrier, process-local lock and request attestation are not individually
+sufficient. Preserve the physical exclusion through the actual TX2 commit,
+including the interval after the last before-commit check. A reclaim needs
+independent diagnosis of the exact interrupted version; elapsed time is not proof.
+
+Sequence: acquire qualified lease -> validate history -> TX1 durable claim ->
+independent corroboration and runtime provider reads outside SQL transaction ->
+TX2 revalidation, both journal writes and Security audit -> commit -> release.
+Lease checks inside transactions must be local and nonblocking without network
+I/O. Close must not throw or mutate IAM. Loss of guarantee before TX1 prevents
+claim; after TX1 prevents completion and preserves the durable claim. Failure
+in TX2 rolls back its writes. An uncertain HTTP result requires inspection of
+durable state, not blind replay. If continuous exclusion cannot be established,
+refuse; a boolean check immediately before commit cannot replace exclusion.
+
+**Evidence retention.** The existing evidence reference must resolve to retained
+non-secret, independently verified evidence. Record provenance, observation time,
+execution binding, decision, effective visibility, historical ownership where
+required, and the scope and validity of exclusion. Protect integrity, access and
+retention; do not persist tokens, secrets, raw responses or production data.
+A protected local evidence store is a candidate, not a selected implementation.
+Storage format, trust anchor, integrity mechanism, retention and credential
+configuration remain design/approval gates. Never accept a caller-pasted report
+or checkbox as a trusted runtime source.
+
+**Qualification gates (all OPEN at D3A.1).**
+
+| Gate | Required evidence |
+|---|---|
+| D3B.1 | Actual version/realm, independent identity, effective visibility, least privilege and negative access checks; any new IAM grant separately approved |
+| D3B.2/B.3 | Qualified source, retained evidence, missing/stale/contradictory proof and historical UUID tests |
+| D3C.1 | Complete mutation-path inventory and approved operational exclusion plan |
+| D3C.2/C.3 | Exclusive invocation-bound lease, exact interrupted-version diagnosis, continuous exclusion, loss/concurrency tests |
+| D3D | Disposable test clients in real isolated Keycloak; ABSENT, DISABLED and refusal cases; no historical incident mutation |
+| D3.4 | Consolidated evidence, applicable non-regressions and explicit local GO/NO-GO |
+
+D1/D2 qualification results were reported locally (18 and 12 tests respectively,
+zero failures/errors/skips); these results concern controlled test contexts and
+are not independent IAM or operational proof. Prior traceability reservations
+remain. D3A.1 adds documentation only. No new privileges, endpoints, credentials,
+configuration, schemas or production code. Historical incidents remain untouched;
+production NO-GO.

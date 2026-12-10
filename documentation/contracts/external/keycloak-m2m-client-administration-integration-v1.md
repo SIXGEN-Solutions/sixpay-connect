@@ -141,3 +141,40 @@ semantics are unchanged. No new provider mutation or privilege is authorized.
 - Preserve the proof kind, exact target and realm, time and non-secret visibility
   evidence reference through the dedicated Security reconciliation audit. No
   tokens, credentials or raw provider responses in persisted evidence.
+
+## Independent evidence design boundary (V3.03D.3A.1)
+
+D3-D01–D3-D08 are approved design orientations for local qualification, not a
+provider contract expansion. The existing approved operation table and
+REC-D01–D17 limits are unchanged. No new endpoint, privilege, credential
+configuration or provider mutation is authorized by this addendum.
+
+The future independent authority must differ from the runtime administrative
+account and independently establish actual instance/realm identity, effective
+visibility of the runtime account over the target population and current target
+state. Its observation precedes the runtime observation and is bound to the
+same execution and D12 claim. Exact lookup and direct UUID read retain their
+existing semantics; two empty responses are insufficient without independently
+established visibility. DISABLED requires independent historical UUID ownership.
+The existing one-minute proof window and continuous exclusion of competing IAM
+changes remain mandatory through finalization as applicable.
+
+Reuse already authorized independent read access where suitable. `query-clients`
+and `view-clients` are candidates for least-privilege qualification only, not
+approved grants or evidence of sufficient visibility. Establish effective access
+including inherited roles and scope mappings. Demonstrate no unauthorized
+mutation, secret access, role administration or cross-realm access for a future
+read-only verifier. Do not grant `manage-clients` to that verifier as a shortcut.
+Any additional IAM identity, permission, endpoint, credential configuration or
+negative mutation probe requires explicit separate authorization and applicable
+contract/governance review before execution. No mutation probe against historical
+clients or live incident data. A privileged operator's existing read access is
+not automatically suitable for an automated verifier.
+
+Retain only non-secret independently verified evidence linked to the existing
+Security audit reference. Missing, ambiguous, stale, filtered or contradictory
+proof fails closed. No retries, claim expiry, client repair or barrier release.
+See the V3.03D.3A.1 section in
+`documentation/architecture/security/m2m-entitlements.md` and the local IAM
+runbook for qualification gates. Runtime source implementation and qualification
+remain pending; production NO-GO.
