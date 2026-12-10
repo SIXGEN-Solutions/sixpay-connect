@@ -714,3 +714,35 @@ stale selection and reload the list after a command outcome. Existing page-level
 mutation blocking is not lifted by reconciliation. Production remains NO-GO;
 current runtime returns `canReconcile: false`. No authority or backend admission
 change is introduced by this frontend increment. Validation pending.
+
+### REC-05 — Validation intégrée et clôture technique
+
+La campagne automatisée sur la révision `7d039266ab23dc7547fa31b1e41fdd22fe39912c` est déclarée réussie par le propriétaire du projet, avec un code de sortie 0.
+
+La campagne LIVE sur la révision précédente `f394bc0f6732e7421b981b1cbceeab69adb0be73` a validé le parcours réel de consultation : session ADMIN locale, refus des accès anonymes et bearer, filtres, pagination, diagnostic et indisponibilité de l'action de réconciliation.
+
+Les snapshots PostgreSQL et les observations Keycloak avant et après la campagne étaient identiques. Les trois incidents historiques ont été préservés.
+
+Les observations fournisseur retournées par le backend étaient toutes UNKNOWN. La réussite de la consultation ne constitue donc pas une preuve de transport IAM backend opérationnel, de visibilité autoritative ou d'exclusion continue des mutations concurrentes.
+
+Le seul changement entre les deux révisions concerne l'isolation de PartnerM2mRevocationEvidenceIT vis-à-vis de Keycloak. Les sept tests ciblés ont ensuite réussi sans erreur, échec ou omission.
+
+### REC-06 — Clôture du périmètre technique et transfert opérationnel
+
+Les développements du parcours de consultation et de diagnostic sont terminés. La qualification automatisée et la validation LIVE en lecture seule sont acquises sur les périmètres indiqués ci-dessus.
+
+La réconciliation effective des révocations historiques reste bloquée. Aucune preuve opérationnelle synthétique, déclaration manuelle ou observation fournisseur isolée ne doit être utilisée pour autoriser une mutation.
+
+Les protections existantes sont conservées : session humaine ADMIN, CSRF, admission maintenance pour la mutation, coordination D12, contrôle de version, transactions TX1/TX2, barrière permanente de révocation et audit append-only.
+
+Le backend conserve `canReconcile: false`. La clôture documentaire ne modifie pas cette décision runtime.
+
+La qualification de la visibilité IAM, de l'autorité indépendante et de l'exclusion continue est transférée aux responsables opérationnels et sécurité. Toute implémentation complémentaire nécessaire à la consommation de ces preuves devra faire l'objet d'une décision et d'une qualification distinctes.
+
+La clôture technique ne vaut ni autorisation de réconciliation historique ni autorisation de production.
+
+- Consultation et diagnostic : VALIDÉS.
+- Réconciliation réelle : BLOCKED / NOT_RUN.
+- Production de la capacité de réconciliation : NO-GO.
+
+Les trois incidents historiques demeurent conservés sans modification de leur état.

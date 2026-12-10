@@ -90,3 +90,33 @@ consultation is required in that nominal path. On uncertain outcome, refresh
 persisted state and diagnose before any explicit reclaim; no automatic retry.
 No secret, token, raw provider response or production data in reports. Production
 remains NO-GO until separately approved after integrated qualification.
+
+## Operational handoff — Revocation reconciliation
+
+The SIXPAY Angular M2M administration page is the supported read-only operational entry point for unresolved or interrupted revocation incidents.
+
+The local integrated validation confirmed the real ADMIN session, persistent incident listing, filtering, pagination, diagnostic retrieval and disabled reconciliation action. PostgreSQL snapshots and Keycloak observations remained unchanged during the validation.
+
+Three historical incidents remained unresolved at the time of qualification. All backend provider observations were UNKNOWN.
+
+### Operator procedure
+
+1. Sign in to SIXPAY using an authorized human ADMIN session.
+2. Open the existing M2M administration page.
+3. Locate the incident using its exact client or partner identifier.
+4. Inspect and refresh its diagnostic.
+5. If reconciliation is unavailable or the provider observation is UNKNOWN, stop the execution workflow and escalate to the IAM and security owners.
+
+An UNKNOWN observation does not prove that the client is absent. An empty provider lookup does not establish authoritative absence.
+
+The operational owners must establish the actual realm and instance, authoritative visibility, historical ownership where applicable, and continuous exclusion of competing target mutations through the physical finalization commit.
+
+Operational documentation and manually supplied evidence do not replace the trusted runtime evidence source required by the application.
+
+Do not enable maintenance solely to bypass the disabled action. Do not force SQL states, recreate historical clients, expand permissions, discard audit evidence or automatically retry uncertain operations.
+
+Any future historical reconciliation requires separate authorization and successful runtime qualification of the existing admission and evidence requirements.
+
+The existing Keycloak and PostgreSQL environments must be preserved.
+
+Technical delivery is complete within the validated read-only scope. Operational reconciliation remains blocked. Production reconciliation remains NO-GO.
