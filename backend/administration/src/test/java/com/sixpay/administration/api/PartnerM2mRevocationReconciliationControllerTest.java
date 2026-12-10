@@ -18,6 +18,26 @@ import static org.mockito.Mockito.*;
 
 class PartnerM2mRevocationReconciliationControllerTest {
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
+
+    private static final String VALID_BODY = """
+        {"clientId":"client","partnerIdentifier":"partner","correlationId":"corr",
+         "expectedStatus":"REMOTE_IN_FLIGHT","expectedVersion":2}
+        """;
+
+    @Test void approvedCommandHasNoOperatorAttestation() {
+        org.junit.jupiter.api.Assertions.assertEquals(
+                new PartnerM2mRevocationReconciliationUseCase.Command(
+                        "client", "partner", "corr", "REMOTE_IN_FLIGHT", 2),
+                PartnerM2mRevocationReconciliationController.parse(VALID_BODY));
+    }
+
+    @Test void legacyAttestationIsRejectedRegardlessOfValue() {
+        for (String value : List.of("true", "false", "null")) {
+            String body = VALID_BODY.replace("2}", "2,\"priorWorkersStopped\":" + value + "}");
+            assertThrows(IllegalArgumentException.class,
+                    () -> PartnerM2mRevocationReconciliationController.parse(body));
+        }
+    }
     @Test void evenPersistedAdminCannotBypassApprovedChain() {
         var useCase = mock(PartnerM2mRevocationReconciliationUseCase.class);
         var controller = new PartnerM2mRevocationReconciliationController(useCase, request -> false);

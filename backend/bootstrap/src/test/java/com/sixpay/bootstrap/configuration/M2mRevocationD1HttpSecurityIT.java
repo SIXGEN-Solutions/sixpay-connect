@@ -50,9 +50,9 @@ abstract class M2mRevocationD1Support {
     static final String MAINTENANCE = "sixpay.administration.m2m-recovery.maintenance-enabled";
     static final String BODY = """
         {"clientId":"client","partnerIdentifier":"partner","correlationId":"corr",
-        "expectedStatus":"REMOTE_IN_FLIGHT","expectedVersion":2,"priorWorkersStopped":true}
+        "expectedStatus":"REMOTE_IN_FLIGHT","expectedVersion":2}
         """;
-    static final Command COMMAND = new Command("client", "partner", "corr", "REMOTE_IN_FLIGHT", 2, true);
+    static final Command COMMAND = new Command("client", "partner", "corr", "REMOTE_IN_FLIGHT", 2);
     @Autowired MockMvc mvc;
     @Autowired SpringSecuritySessionManager sessions;
     @Autowired ApplicationContext context;

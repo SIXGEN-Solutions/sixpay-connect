@@ -280,7 +280,7 @@ class M2mRevocationEndToEndQualificationIT {
         SecurityContextHolder.clearContext();
         return op;
     }
-    Command command(Operation op,long version) { return new Command(op.client(),op.partner(),op.correlation(),"REMOTE_IN_FLIGHT",version,true); }
+    Command command(Operation op,long version) { return new Command(op.client(),op.partner(),op.correlation(),"REMOTE_IN_FLIGHT",version); }
     void verifyState(Operation op,State state,long version,int count) {
         var current=lifecycle.find(op.id()).orElseThrow();
         assertThat(current.state()).isEqualTo(state); assertThat(current.version()).isEqualTo(version);
@@ -300,7 +300,7 @@ class M2mRevocationEndToEndQualificationIT {
     private String body(Operation op, long version) {
         return "{\"clientId\":\""+op.client()+"\",\"partnerIdentifier\":\""+op.partner()
                 +"\",\"correlationId\":\""+op.correlation()+"\",\"expectedStatus\":\"REMOTE_IN_FLIGHT\","
-                +"\"expectedVersion\":"+version+",\"priorWorkersStopped\":true}";
+                +"\"expectedVersion\":"+version+"}";
     }
     private ResultActions invoke(Operation op,long version) throws Exception {
         var s=httpSession("ROLE_ADMIN");

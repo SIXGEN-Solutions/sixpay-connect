@@ -37,7 +37,7 @@ class M2mRevocationSpringConfigurationTest {
     private static final String KEYCLOAK = "sixpay.administration.keycloak.enabled";
     private static final String MAINTENANCE = "sixpay.administration.m2m-recovery.maintenance-enabled";
     private static final Command COMMAND = new Command("b71-client", "B71_PARTNER", "b71-correlation",
-            "REMOTE_IN_FLIGHT", 2, true);
+            "REMOTE_IN_FLIGHT", 2);
     private static final Target TARGET = new Target("b71-client", "B71_PARTNER", "b71-correlation",
             UUID.randomUUID(), 3);
 

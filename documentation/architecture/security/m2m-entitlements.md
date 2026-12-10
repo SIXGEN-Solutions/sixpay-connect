@@ -472,8 +472,10 @@ It verifies ADMIN and maintenance, refuses any enclosing transaction, and obtain
 an invocation-bound operational lease from a trusted internal source before TX1.
 The source must independently establish genuine human session, isolated maintenance,
 stopped workers, and exclusion of competing IAM mutations until TX2 completes.
-Reclaim requires diagnosis of the exact interrupted version. The HTTP attestation
-is necessary but not sufficient. No concrete operational evidence source is delivered.
+Reclaim requires diagnosis of the exact interrupted version. The historical HTTP
+attestation was necessary but insufficient in V3.03B.6; REC-02B retires this
+request field. The trusted operational evidence requirement is unchanged.
+No qualified concrete operational evidence source is delivered.
 The Spring composition requires both existing Keycloak enablement and maintenance;
 zero or ambiguous operational or IAM corroboration sources refuse before TX1.
 Presence of a source bean is not qualification of that source.
@@ -629,7 +631,10 @@ be proved, refuse the action; do not silently fall back to unsafe writes or glob
 maintenance. No new privileges are authorized.
 
 **Cleanup sequence.** REC-02 inventories references, then consolidates duplicate
-Keycloak transport/parsing where semantics match. Candidates for removal once
+Keycloak transport/parsing where semantics match. REC-02B removes the obsolete
+revocation request attestation from HTTP, command and validators; the activation
+recovery contract is unchanged. Existing maintenance admission, independent proof,
+lease callbacks and transactional checks remain until replacement is qualified. Candidates for removal once
 replacement guarantees pass: IndependentKeycloakCorroborationAdapter,
 IndependentKeycloakVisibilityPort, IndependentKeycloakEvidenceConfiguration,
 LocalCorroborationEvidenceRetention, M2mRevocationOperationalEvidencePort,

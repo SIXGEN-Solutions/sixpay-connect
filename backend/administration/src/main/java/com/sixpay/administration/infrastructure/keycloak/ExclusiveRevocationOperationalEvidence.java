@@ -78,7 +78,7 @@ final class ExclusiveRevocationOperationalEvidence implements M2mRevocationOpera
         return c != null && actor != null && !actor.isBlank()
                 && c.clientId() != null && c.clientId().matches("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
                 && validText(c.partnerIdentifier(), 64) && validText(c.correlationId(), 150)
-                && "REMOTE_IN_FLIGHT".equals(c.expectedStatus()) && c.priorWorkersStopped()
+                && "REMOTE_IN_FLIGHT".equals(c.expectedStatus())
                 && c.expectedVersion() >= 0 && c.expectedVersion() <= Long.MAX_VALUE-2;
     }
     private static boolean validText(String value, int max) {

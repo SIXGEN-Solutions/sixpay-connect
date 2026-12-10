@@ -27,7 +27,7 @@ class PartnerM2mRevocationReconciliationServiceTest {
     final M2mRevocationOperationalEvidencePort.Lease lease = mock(M2mRevocationOperationalEvidencePort.Lease.class);
     final CurrentUserProvider users = mock(CurrentUserProvider.class);
     final UUID id = UUID.randomUUID();
-    final Command cmd = new Command("client","P","C","REMOTE_IN_FLIGHT",2,true);
+    final Command cmd = new Command("client","P","C","REMOTE_IN_FLIGHT",2);
     final Operation historical = op(State.UNRESOLVED,2);
     final Operation claim = op(State.RECOVERY_IN_FLIGHT,3);
     final Target target = new Target("client","P","C",id,3);
@@ -80,9 +80,9 @@ class PartnerM2mRevocationReconciliationServiceTest {
         assertThrows(AccessDeniedException.class,()->service.reconcile(cmd));
         verifyNoInteractions(operational,lifecycle,coordination,provider,finalization);
     }
-    @Test void invalidAttestationOrVersionRejected() {
-        assertThrows(IllegalArgumentException.class,()->service.reconcile(new Command("client","P","C","REMOTE_IN_FLIGHT",2,false)));
-        assertThrows(IllegalArgumentException.class,()->service.reconcile(new Command("client","P","C","REMOTE_IN_FLIGHT",Long.MAX_VALUE,true)));
+    @Test void invalidStatusOrVersionRejected() {
+        assertThrows(IllegalArgumentException.class,()->service.reconcile(new Command("client","P","C","COMPLETED",2)));
+        assertThrows(IllegalArgumentException.class,()->service.reconcile(new Command("client","P","C","REMOTE_IN_FLIGHT",Long.MAX_VALUE)));
         verifyNoInteractions(operational,lifecycle,coordination,provider,finalization);
     }
     @Test void missingOperationalProofNeverClaims() {

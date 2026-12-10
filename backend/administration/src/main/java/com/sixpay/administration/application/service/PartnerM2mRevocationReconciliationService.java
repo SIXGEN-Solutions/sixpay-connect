@@ -88,7 +88,7 @@ public class PartnerM2mRevocationReconciliationService implements PartnerM2mRevo
     private static void validate(Command c) {
         if (c == null || c.clientId() == null || !c.clientId().matches("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
                 || !valid(c.partnerIdentifier(),64) || !valid(c.correlationId(),150)
-                || !"REMOTE_IN_FLIGHT".equals(c.expectedStatus()) || !c.priorWorkersStopped()
+                || !"REMOTE_IN_FLIGHT".equals(c.expectedStatus())
                 || c.expectedVersion() < 0 || c.expectedVersion() > Long.MAX_VALUE-2)
             throw new IllegalArgumentException("Invalid reconciliation command");
     }

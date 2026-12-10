@@ -51,9 +51,9 @@ class M2mRevocationReconciliationHttpIT {
     private static final String PATH = RevocationReconciliationHttpBoundary.PATH;
     private static final String BODY = """
         {"clientId":"client","partnerIdentifier":"partner","correlationId":"corr",
-        "expectedStatus":"REMOTE_IN_FLIGHT","expectedVersion":2,"priorWorkersStopped":true}
+        "expectedStatus":"REMOTE_IN_FLIGHT","expectedVersion":2}
         """;
-    private static final Command COMMAND = new Command("client", "partner", "corr", "REMOTE_IN_FLIGHT", 2, true);
+    private static final Command COMMAND = new Command("client", "partner", "corr", "REMOTE_IN_FLIGHT", 2);
     @Autowired MockMvc mvc;
     @Autowired SpringSecuritySessionManager sessions;
     @MockitoBean JwtDecoder jwtDecoder;
@@ -119,8 +119,8 @@ class M2mRevocationReconciliationHttpIT {
     }
     @Test void malformedCommandsNeverReachUseCase() throws Exception {
         var s = session("ROLE_ADMIN", false);
-        for (String body : new String[]{BODY.replace("2,", "2.0,"), BODY.replace("2,", "9223372036854775807,"),
-                BODY.replace("true", "false"), BODY.replace("\"clientId\":", "\"extra\":0,\"clientId\":"),
+        for (String body : new String[]{BODY.replace("2}", "2.0}"), BODY.replace("2}", "9223372036854775807}"),
+                BODY.replace("2}", "2,\"priorWorkersStopped\":true}"), BODY.replace("2}", "2,\"priorWorkersStopped\":false}"), BODY.replace("\"clientId\":", "\"extra\":0,\"clientId\":"),
                 BODY.replace("\"clientId\":", "\"clientId\":\"other\",\"clientId\":"), BODY + " {}", "null"}) {
             mvc.perform(authenticated(s, body)).andExpect(status().isBadRequest());
         }

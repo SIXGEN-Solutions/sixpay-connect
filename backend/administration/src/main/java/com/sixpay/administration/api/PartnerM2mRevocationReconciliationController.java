@@ -25,7 +25,7 @@ public class PartnerM2mRevocationReconciliationController {
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private static final Set<String> FIELDS = Set.of("clientId", "partnerIdentifier", "correlationId",
-            "expectedStatus", "expectedVersion", "priorWorkersStopped");
+            "expectedStatus", "expectedVersion");
     private final PartnerM2mRevocationReconciliationUseCase useCase;
     private final RevocationReconciliationHttpBoundary boundary;
     public PartnerM2mRevocationReconciliationController(PartnerM2mRevocationReconciliationUseCase useCase,
@@ -52,11 +52,10 @@ public class PartnerM2mRevocationReconciliationController {
         String status = required(node, "expectedStatus", 32);
         Object version = node.get("expectedVersion");
         if (!client.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,127}") || !"REMOTE_IN_FLIGHT".equals(status)
-                || !(version instanceof Integer || version instanceof Long)
-                || !Boolean.TRUE.equals(node.get("priorWorkersStopped"))) throw invalid();
+                || !(version instanceof Integer || version instanceof Long)) throw invalid();
         long expectedVersion = ((Number) version).longValue();
         if (expectedVersion < 0 || expectedVersion > Long.MAX_VALUE - 2) throw invalid();
-        return new Command(client, partner, correlation, status, expectedVersion, true);
+        return new Command(client, partner, correlation, status, expectedVersion);
     }
     private static String required(Map<?, ?> node, String name, int max) {
         if (!(node.get(name) instanceof String value) || value.isBlank() || value.length() > max

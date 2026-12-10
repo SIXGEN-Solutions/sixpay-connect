@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Synthetic fence only: these tests do not establish real physical exclusion. */
 class ExclusiveRevocationOperationalEvidenceTest {
-    private final Command command = new Command("client", "P", "C", "REMOTE_IN_FLIGHT", 2, true);
+    private final Command command = new Command("client", "P", "C", "REMOTE_IN_FLIGHT", 2);
     private Operation history = new Operation(UUID.randomUUID(), "client", "P", "C", "original",
             Kind.REVOCATION, State.UNRESOLVED, 2);
     private Operation diagnosis;
@@ -136,7 +136,7 @@ class ExclusiveRevocationOperationalEvidenceTest {
         assertTrue(source.acquire(command,"admin").isEmpty());
     }
     @Test void invalidCommandNeverCallsAuthority() {
-        assertTrue(source.acquire(new Command("client","P","C","REMOTE_IN_FLIGHT",2,false),"admin").isEmpty());
+        assertTrue(source.acquire(new Command("client","P","C","COMPLETED",2),"admin").isEmpty());
         assertEquals(0,acquisitions);
     }
 }
