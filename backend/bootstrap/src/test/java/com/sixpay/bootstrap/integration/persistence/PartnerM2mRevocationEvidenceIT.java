@@ -50,6 +50,7 @@ import static org.mockito.Mockito.when;
         classes = SixpayApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.MOCK,
         properties = {
+                "sixpay.administration.keycloak.enabled=false",
                 "spring.jpa.hibernate.ddl-auto=validate",
                 "spring.jpa.properties.hibernate.default_schema=sixpay",
                 "spring.flyway.enabled=true",
