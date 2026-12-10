@@ -43,6 +43,15 @@ public class PartnerM2mActivationWiringConfiguration {
     }
 
     @Bean
+    com.sixpay.administration.application.port.input.PartnerM2mRevocationConsultationUseCase partnerM2mRevocationConsultationUseCase(
+            JdbcTemplate jdbc, com.sixpay.administration.application.port.output.M2mRevocationObservationPort provider,
+            PartnerMachineIdentityManagementUseCase identities, CurrentUserProvider users) {
+        return new com.sixpay.administration.application.service.PartnerM2mRevocationConsultationService(
+                new com.sixpay.administration.infrastructure.persistence.JdbcM2mRevocationConsultationAdapter(jdbc),
+                provider, identities, users);
+    }
+
+    @Bean
     M2mLifecycleCoordinationService m2mLifecycleCoordinationService(JdbcTemplate jdbc) {
         return new M2mLifecycleCoordinationService(new JdbcM2mLifecycleCoordinationAdapter(jdbc));
     }

@@ -655,6 +655,16 @@ workflows, mock success, orphaned tests, and dead configuration.
 | REC-05 | Real isolated local Keycloak and PostgreSQL, Angular integration, absence/disabled/refusal, concurrency, rollback, bypass and audit tests. |
 | REC-06 | Explicitly authorized historical incident reconciliation via Angular; verify durable audit and closure. |
 
+### REC-03A — Read-only consultation
+
+List and detail use Administration-owned durable journals and Security's public
+administrative identity query. The existing session boundary covers GET without
+maintenance or CSRF; POST retains maintenance admission and CSRF. List does not
+contact IAM. Detail uses strict bounded provider observations, never execution
+proof. Empty or ambiguous provider lookup is UNKNOWN until authoritative visibility
+is qualified. `canReconcile` is false until REC-03B qualifies execution authority.
+No mutation, schema, role, flag or deployment change. Local validation pending.
+
 Prior local lease tests (15, zero failures/errors/skips) and evidence, wiring,
 reactor exit codes 0 were reported by the owner. They do not prove physical
 exclusion. No historical incident action or production deployment is authorized.

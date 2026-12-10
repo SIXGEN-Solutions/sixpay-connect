@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /** Keycloak provider details are owned by Administration, not by shared Integration. */
-public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2mClientAdministrationPort, KeycloakM2mEntitlementProjectionPort {
+public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2mClientAdministrationPort, KeycloakM2mEntitlementProjectionPort, com.sixpay.administration.application.port.output.M2mRevocationObservationPort {
     private static final String MARKER = "sixpay.prov2.managed";
     private final KeycloakM2mAdminSettings settings;
     private final RestClient http;
@@ -37,6 +37,38 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
     com.sixpay.administration.application.port.output.KeycloakM2mRevocationConfinementPort revocationConfinement(
             com.sixpay.administration.application.port.output.IndependentKeycloakVisibilityPort independent) {
         return new KeycloakM2mRevocationConfinementAdapter(settings, http, independent);
+    }
+
+    @Override public com.sixpay.administration.application.port.input.PartnerM2mRevocationConsultationUseCase.Observation observe(String clientId) {
+        return observeRevocation(clientId);
+    }
+
+    private com.sixpay.administration.application.port.input.PartnerM2mRevocationConsultationUseCase.Observation observeRevocation(String clientId) {
+        // Bounded strict read only. No independent visibility or ownership history is inferred.
+        try {
+            String id = validClientId(clientId);
+            if (id.equals(settings.adminClientId())) return com.sixpay.administration.application.port.input.PartnerM2mRevocationConsultationUseCase.Observation.UNKNOWN;
+            var reader = new StrictKeycloakReadClient(settings, http,
+                    () -> new IllegalStateException("Invalid provider observation"),
+                    () -> new IllegalStateException("Invalid provider token"));
+            String token = reader.token();
+            var matches = reader.exact(id, token);
+            // An empty result is not authoritative absence without visibility proof.
+            if (matches.size() != 1 || !(matches.getFirst() instanceof Map<?, ?> client)
+                    || !id.equals(client.get("clientId")) || !(client.get("id") instanceof String rawId)
+                    || !rawId.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))
+                return com.sixpay.administration.application.port.input.PartnerM2mRevocationConsultationUseCase.Observation.UNKNOWN;
+            if (Boolean.TRUE.equals(client.get("enabled"))) return com.sixpay.administration.application.port.input.PartnerM2mRevocationConsultationUseCase.Observation.ACTIVE;
+            if (Boolean.FALSE.equals(client.get("enabled")) && client.get("attributes") instanceof Map<?, ?> attrs
+                    && "true".equals(attrs.get(MARKER))) {
+                Object direct = reader.read(reader.clientsPath() + "/" + rawId, token);
+                if (direct instanceof Map<?, ?> details && id.equals(details.get("clientId"))
+                        && rawId.equals(details.get("id")) && Boolean.FALSE.equals(details.get("enabled"))
+                        && details.get("attributes") instanceof Map<?, ?> directAttrs && "true".equals(directAttrs.get(MARKER)))
+                    return com.sixpay.administration.application.port.input.PartnerM2mRevocationConsultationUseCase.Observation.DISABLED;
+            }
+        } catch (RuntimeException unavailable) { /* sanitized diagnostic only */ }
+        return com.sixpay.administration.application.port.input.PartnerM2mRevocationConsultationUseCase.Observation.UNKNOWN;
     }
 
     @Override public Optional<KeycloakM2mClientView> findExact(String clientId) {

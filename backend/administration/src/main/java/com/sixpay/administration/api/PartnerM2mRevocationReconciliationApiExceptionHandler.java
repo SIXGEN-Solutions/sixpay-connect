@@ -9,9 +9,9 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(assignableTypes = PartnerM2mRevocationReconciliationController.class)
+@RestControllerAdvice(assignableTypes = {PartnerM2mRevocationReconciliationController.class, PartnerM2mRevocationConsultationController.class})
 public class PartnerM2mRevocationReconciliationApiExceptionHandler {
-    @ExceptionHandler({IllegalArgumentException.class, HttpMessageNotReadableException.class})
+    @ExceptionHandler({IllegalArgumentException.class, HttpMessageNotReadableException.class, org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class})
     ProblemDetail invalid(Exception ignored) { return problem(HttpStatus.BAD_REQUEST, "Invalid reconciliation request"); }
     @ExceptionHandler(AccessDeniedException.class)
     ProblemDetail denied(Exception ignored) { return problem(HttpStatus.FORBIDDEN, "Human ADMIN session required"); }

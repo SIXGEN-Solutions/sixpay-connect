@@ -40,7 +40,8 @@ public final class RevocationReconciliationSessionFilter extends OncePerRequestF
             FilterChain chain) throws ServletException, IOException {
         RevocationReconciliationMarker.clear(request);
         if (!environment.getProperty("sixpay.administration.keycloak.enabled", Boolean.class, false)
-                || !environment.getProperty("sixpay.administration.m2m-recovery.maintenance-enabled", Boolean.class, false)) {
+                || ("POST".equals(request.getMethod())
+                    && !environment.getProperty("sixpay.administration.m2m-recovery.maintenance-enabled", Boolean.class, false))) {
             reject(response, 404, "Reconciliation unavailable"); return;
         }
         if (request.getHeader("Authorization") != null) {
@@ -60,12 +61,14 @@ public final class RevocationReconciliationSessionFilter extends OncePerRequestF
                 || auth.getAuthorities().stream().noneMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()))) {
             reject(response, 403, "Human ADMIN session required"); return;
         }
+        if ("POST".equals(request.getMethod())) {
         var token = csrf.loadToken(request);
         var headers = java.util.Collections.list(request.getHeaders("X-XSRF-TOKEN"));
         if (token == null || headers.size() != 1 || headers.getFirst().isBlank()
                 || !MessageDigest.isEqual(token.getToken().getBytes(StandardCharsets.UTF_8),
                         headers.getFirst().getBytes(StandardCharsets.UTF_8))) {
             reject(response, 403, "CSRF validation failed"); return;
+        }
         }
         RevocationReconciliationMarker.mark(request);
         try { chain.doFilter(request, response); }

@@ -96,8 +96,21 @@ class RevocationReconciliationMarkerTest {
         assertFalse(boundary.isVerified(request));
     }
 
+    @Test void readWithoutMaintenanceOrCsrfUsesHumanSession() throws Exception {
+        environment.setProperty("sixpay.administration.m2m-recovery.maintenance-enabled", "false");
+        var request = authenticatedRequest();
+        request.setMethod("GET");
+        request.removeHeader("X-XSRF-TOKEN");
+        filter.doFilter(request, new MockHttpServletResponse(), (req, res) -> {
+            assertTrue(boundary.isVerified(request));
+            request.setMethod("POST");
+            assertFalse(boundary.isVerified(request));
+            request.setMethod("GET");
+        });
+        assertFalse(boundary.isVerified(request));
+    }
     @Test void markerCannotAuthorizeAnotherMethodOrRoute() {
-        var request = new MockHttpServletRequest("GET", RevocationReconciliationHttpBoundary.PATH);
+        var request = new MockHttpServletRequest("PUT", RevocationReconciliationHttpBoundary.PATH);
         RevocationReconciliationMarker.mark(request);
         assertFalse(boundary.isVerified(request));
         var other = new MockHttpServletRequest("POST", "/unrelated");
