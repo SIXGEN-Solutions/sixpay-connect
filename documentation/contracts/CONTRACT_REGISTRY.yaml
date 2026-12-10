@@ -168,7 +168,7 @@ contracts:
         - "No concrete vault adapter until provider, access policy and endpoint are approved"
 
   # PROV-4C.3 — LOCAL-only emergency containment; code allowed on approved scope only.
-  # Approved local-only reconciliation target; no runtime exposure before qualification.
+  # REC-01B product target; local qualification and explicit signoff required.
   - id: "partner-m2m-revocation-reconciliation-administration-api-v1"
     path: "documentation/contracts/internal/partner-m2m-revocation-reconciliation-administration-api-v1.yaml"
     domain: "administration"
@@ -191,12 +191,12 @@ contracts:
       included: true
       readOnly: false
       purpose:
-        - "Operator-only reconciliation of uncertain emergency revocation with authoritative ABSENT or DISABLED evidence"
+        - "ADMIN consultation, diagnosis and explicit reconciliation of uncertain emergency revocation from existing M2M administration"
       constraints:
-        - "Local-only maintenance; runtime exposure and production deployment forbidden before applicable signoff"
+        - "Local implementation and qualification only; no production deployment before explicit signoff; target consultation independent of global maintenance"
         - "No Keycloak client or Security identity mutation; preserve permanent revocation barriers"
-        - "D12 versioned exclusive claim, verified quiescence and atomic completion of both journals and Security audit"
-        - "No automatic retry, claim expiry, reinstatement, new permissions or frontend"
+        - "D12 versioned exclusive claim, authoritative IAM proof, continuous target exclusion through TX2 and atomic journal/audit completion"
+        - "No automatic retry, claim expiry, reinstatement or new permissions; existing Angular M2M screen is the target consumer"
 
   - id: "partner-m2m-emergency-revocation-administration-api-v1"
     path: "documentation/contracts/internal/partner-m2m-emergency-revocation-administration-api-v1.yaml"

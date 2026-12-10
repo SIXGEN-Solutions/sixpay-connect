@@ -567,90 +567,89 @@ evidence, provider failure and explicit reclaim, lost quiescence, audit rollback
 concurrent requests and rejected HTTP requests. No production configuration,
 contract or migration is changed. Execution evidence pending; production NO-GO.
 
-### Independent reconciliation evidence architecture (V3.03D.3A.1)
+### Product-oriented revocation reconciliation (REC-01B)
 
-Design orientations D3-D01 through D3-D08 were approved by the project owner
-for local laboratory qualification. This is design approval only, not IAM
-permission approval, runtime signoff or authorization to reconcile incidents.
-The existing REC-D01–D17 decisions and fail-closed contracts remain binding.
+Approved design orientations (project owner, 2026-12-10). This target replaces
+maintenance-only D3A.1/C.1 design orientations for revocation, not the currently
+running implementation. Earlier lot descriptions above record delivered behavior,
+not additional requirements. Local qualification only; production remains NO-GO.
+The existing implementation must remain fail-closed until the target is qualified.
 
-| Decision | Approved orientation |
-|---|---|
-| D3-D01 | Independent IAM authority, distinct from the SIXPAY runtime account |
-| D3-D02 | Reuse suitable existing authorized identity; dedicated read-only identity only after separate authorization |
-| D3-D03 | Least privilege, demonstrated effective access and negative controls before adoption |
-| D3-D04 | Exclusive isolated maintenance with verified stopped prior workers |
-| D3-D05 | Exclude competing internal and external IAM mutations through TX2 commit |
-| D3-D06 | Existing one-minute evidence window and exact execution binding |
-| D3-D07 | Retained, protected, verifiable non-secret evidence referenced by existing audit |
-| D3-D08 | Fail closed; no automatic retry, expiry-based reclaim or barrier release |
+| Decision | Target |
+| --- | --- |
+| REC-T01 | Extend existing Angular M2M administration; no separate module. |
+| REC-T02 | Persistent incident consultation independent of global maintenance. |
+| REC-T03 | Backend diagnostic, no manual SQL or Keycloak consultation in nominal flow. |
+| REC-T04 | Explicit human ADMIN action, session and CSRF; no machine authentication. |
+| REC-T05 | Avoid global restart and maintenance in nominal flow. |
+| REC-T06 | Per-client exclusion where continuous internal and external fencing is proven. |
+| REC-T07 | Preserve durable D12 CAS, TX1/TX2, permanent barrier and append-only audit. |
+| REC-T08 | Prefer existing persistence for protected, resolvable evidence if sufficient. |
+| REC-T09 | Remove replaced code, tests, configuration and active obsolete guidance. |
+| REC-T10 | No new production dependency unless separately justified and approved. |
+| REC-T11 | No automatic retry, expiry-based takeover or reinstatement. |
+| REC-T12 | Local integrated qualification and explicit signoff before production decision. |
 
-Administration owns both existing output ports and provider mapping. Security
-owns identity confinement and append-only audit through its reviewed public
-ports. Bootstrap composes exactly one qualified source per port; absence or
-ambiguity remains a refusal. No business logic moves into bootstrap or integration.
-No change to HTTP contract, D12 states, persistence schema or existing flags.
+Use REC-T identifiers to avoid collisions with historical REC-D01–D17. The
+approved orientations do not authorize new IAM grants, migrations or deployment.
 
-**IAM proof.** `IndependentKeycloakVisibilityPort` must establish the actual
-instance and realm identity, effective runtime-account visibility over the target
-population, target state and exclusion of concurrent changes. Corroboration is
-obtained independently before the runtime observation. Two empty responses,
-role names, self-lookup, old HF1 evidence and a generated UUID alone do not prove
-absence. ABSENT requires authoritative absence and no current provider UUID.
-DISABLED requires explicit false, managed marker and exact current UUID matching
-independent historical ownership; a recreated client or missing historical UUID
-fails closed. Current representation cannot establish its own historical identity.
-Bind evidence to origin, realm, admin client, target client/partner/correlation,
-operation UUID, claim version, execution UUID and current observation time.
-The existing one-minute bound is not a lease duration or D12 claim expiry.
+**Nominal workflow.** Angular lists durable REVOCATION operations in UNRESOLVED
+or RECOVERY_IN_FLIGHT with their specialized journal status, client, partner,
+correlation and D12 version. Details show local facts and a fresh read-only
+provider diagnostic when available. Diagnostics are not execution proof and do
+not acquire a claim or write audit. An active, ambiguous or unavailable client
+is not eligible. The operator confirms an exact version selected from the list;
+no hand-entered SQL version or quiescence checkbox. Refresh on conflict or
+uncertain outcome; never automatically resubmit. The existing POST remains the
+only reconciliation mutation. Completed operations are not replayed.
 
-**Operational proof.** `M2mRevocationOperationalEvidencePort` must establish a
-genuine human ADMIN session, isolated local maintenance and an exclusive lease
-bound to the invocation, actor and exact target/version. Inventory and fence all
-writers: prior SIXPAY instances, provisioning/adoption, activation/recovery,
-entitlements, rotation, emergency revocation, scripts, administrators, and other
-external automation. This inventory is a qualification task, not a claim that
-these are the only writers. Verify stop/drain and prevent restart; include
-already-issued credentials and in-flight requests. The existing maintenance flag,
-D12 barrier, process-local lock and request attestation are not individually
-sufficient. Preserve the physical exclusion through the actual TX2 commit,
-including the interval after the last before-commit check. A reclaim needs
-independent diagnosis of the exact interrupted version; elapsed time is not proof.
+**Ownership and consistency.** Administration owns consultation, orchestration,
+provider mapping and journal persistence. Security exposes reviewed evidence and
+audit ports; Bootstrap composes. No cross-module repository/entity access. TX1
+claims the exact operation/version after checking historical ownership, permanent
+reservation and absence of incompatible work. Provider reads occur outside SQL
+transactions. TX2 repeats the local checks, completes both journals and appends
+Security audit atomically. Preserve original actor and correlation; distinguish
+recovery actor in protected audit provenance. No Keycloak or Security identity
+mutation. No new lifecycle state or schema is approved here.
 
-Sequence: acquire qualified lease -> validate history -> TX1 durable claim ->
-independent corroboration and runtime provider reads outside SQL transaction ->
-TX2 revalidation, both journal writes and Security audit -> commit -> release.
-Lease checks inside transactions must be local and nonblocking without network
-I/O. Close must not throw or mutate IAM. Loss of guarantee before TX1 prevents
-claim; after TX1 prevents completion and preserves the durable claim. Failure
-in TX2 rolls back its writes. An uncertain HTTP result requires inspection of
-durable state, not blind replay. If continuous exclusion cannot be established,
-refuse; a boolean check immediately before commit cannot replace exclusion.
+**Safety gates.** D12 alone does not fence external IAM administrators, existing
+credentials or in-flight requests. Qualify actual realm/instance, authoritative
+visibility, historical provider UUID for DISABLED, and continuous exclusion of
+all competing writes to the target through physical TX2 commit. ABSENT requires
+proved visibility and authoritative absence. A read of enabled=false or an empty
+list is insufficient by itself. Keep evidence fresh, execution-bound, non-secret,
+protected and resolvable by existing audit reference. Preserve the one-minute
+proof age bound. Missing, stale or contradictory proof refuses. For interrupted
+claims require independent diagnosis of the exact prior version; no time-based
+reclaim. A failed TX2 rolls back journals and audit, preserving the durable claim.
+The concrete fencing/visibility authority and evidence persistence choice are
+implementation gates, not deemed solved by this design. If target isolation cannot
+be proved, refuse the action; do not silently fall back to unsafe writes or global
+maintenance. No new privileges are authorized.
 
-**Evidence retention.** The existing evidence reference must resolve to retained
-non-secret, independently verified evidence. Record provenance, observation time,
-execution binding, decision, effective visibility, historical ownership where
-required, and the scope and validity of exclusion. Protect integrity, access and
-retention; do not persist tokens, secrets, raw responses or production data.
-A protected local evidence store is a candidate, not a selected implementation.
-Storage format, trust anchor, integrity mechanism, retention and credential
-configuration remain design/approval gates. Never accept a caller-pasted report
-or checkbox as a trusted runtime source.
+**Cleanup sequence.** REC-02 inventories references, then consolidates duplicate
+Keycloak transport/parsing where semantics match. Candidates for removal once
+replacement guarantees pass: IndependentKeycloakCorroborationAdapter,
+IndependentKeycloakVisibilityPort, IndependentKeycloakEvidenceConfiguration,
+LocalCorroborationEvidenceRetention, M2mRevocationOperationalEvidencePort,
+ExclusiveRevocationOperationalEvidence and their exclusive tests/configuration.
+Review route-specific HTTP marker/filter against standard session security;
+retain protections unless equivalent behavior is tested. Retain shared D12,
+revocation service, historical Security evidence and atomic finalization. Do not
+rewrite applied V705 or discard retained audit evidence. The maintenance flag is
+shared with activation recovery and must not be deleted globally. Remove old
+wiring and flags only after all consumers are checked. Avoid parallel permanent
+workflows, mock success, orphaned tests, and dead configuration.
 
-**Qualification gates (all OPEN at D3A.1).**
+| Lot | Acceptance |
+| --- | --- |
+| REC-02 | Reference inventory, bounded refactor, no orphaned code/config, equivalent safety. |
+| REC-03 | Contract-backed list/detail diagnostic and explicit reconciliation with qualified authority. |
+| REC-04 | Existing M2M page extension, ADMIN session, no manual metadata entry, conflict refresh. |
+| REC-05 | Real isolated local Keycloak and PostgreSQL, Angular integration, absence/disabled/refusal, concurrency, rollback, bypass and audit tests. |
+| REC-06 | Explicitly authorized historical incident reconciliation via Angular; verify durable audit and closure. |
 
-| Gate | Required evidence |
-|---|---|
-| D3B.1 | Actual version/realm, independent identity, effective visibility, least privilege and negative access checks; any new IAM grant separately approved |
-| D3B.2/B.3 | Qualified source, retained evidence, missing/stale/contradictory proof and historical UUID tests |
-| D3C.1 | Complete mutation-path inventory and approved operational exclusion plan |
-| D3C.2/C.3 | Exclusive invocation-bound lease, exact interrupted-version diagnosis, continuous exclusion, loss/concurrency tests |
-| D3D | Disposable test clients in real isolated Keycloak; ABSENT, DISABLED and refusal cases; no historical incident mutation |
-| D3.4 | Consolidated evidence, applicable non-regressions and explicit local GO/NO-GO |
-
-D1/D2 qualification results were reported locally (18 and 12 tests respectively,
-zero failures/errors/skips); these results concern controlled test contexts and
-are not independent IAM or operational proof. Prior traceability reservations
-remain. D3A.1 adds documentation only. No new privileges, endpoints, credentials,
-configuration, schemas or production code. Historical incidents remain untouched;
-production NO-GO.
+Prior local lease tests (15, zero failures/errors/skips) and evidence, wiring,
+reactor exit codes 0 were reported by the owner. They do not prove physical
+exclusion. No historical incident action or production deployment is authorized.
