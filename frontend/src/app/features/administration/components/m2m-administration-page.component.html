@@ -190,6 +190,182 @@
       <p>Politique non consultée.</p>
     }
   </sp-card>
+  <sp-card title="Réconciliation des révocations M2M">
+    <p>Incidents persistants. Le diagnostic ne constitue pas une preuve d’exécution.</p>
+    <div class="fields">
+      <mat-form-field appearance="outline">
+        <mat-label>Filtre client technique</mat-label>
+        <input
+          matInput
+          [(ngModel)]="reconciliationClient"
+          (ngModelChange)="clearReconciliationSearch()"
+          [disabled]="busy()"
+          maxlength="128"
+        />
+      </mat-form-field>
+      <sp-button
+        type="button"
+        variant="secondary"
+        [disabled]="busy()"
+        (buttonClick)="searchReconciliations()"
+        >Rechercher les révocations</sp-button
+      >
+      <mat-form-field appearance="outline">
+        <mat-label>Filtre identifiant partenaire</mat-label>
+        <input
+          matInput
+          [(ngModel)]="reconciliationPartner"
+          (ngModelChange)="clearReconciliationSearch()"
+          [disabled]="busy()"
+          maxlength="64"
+        />
+      </mat-form-field>
+    </div>
+    @if (reconciliationError()) {
+      <p role="alert" class="sp-message sp-message--error">{{ reconciliationError() }}</p>
+    }
+    @if (reconciliationMessage()) {
+      <p role="status">{{ reconciliationMessage() }}</p>
+    }
+    @if (reconciliationPage(); as data) {
+      <p>
+        {{ data.totalElements }} opération(s) — page {{ data.totalPages ? data.page + 1 : 0 }} /
+        {{ data.totalPages }}
+      </p>
+      <div class="reconciliation-table">
+        <table>
+          <caption>
+            Révocations non résolues ou interrompues
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Client</th>
+              <th scope="col">Partenaire</th>
+              <th scope="col">Journal</th>
+              <th scope="col">D12 / version</th>
+              <th scope="col">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (operation of data.items; track operation.operationId) {
+              <tr>
+                <td>{{ operation.clientId }}</td>
+                <td>{{ operation.partnerIdentifier }}</td>
+                <td>{{ operation.revocationStatus }}</td>
+                <td>{{ operation.lifecycleStatus }} / {{ operation.lifecycleVersion }}</td>
+                <td>
+                  <sp-button
+                    type="button"
+                    variant="secondary"
+                    [disabled]="busy()"
+                    [accessibleLabel]="'Diagnostiquer ' + operation.clientId"
+                    (buttonClick)="diagnoseReconciliation(operation)"
+                    >Diagnostiquer</sp-button
+                  >
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5">Aucune révocation à réconcilier.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <sp-button
+          type="button"
+          variant="secondary"
+          [disabled]="busy() || data.page === 0"
+          (buttonClick)="loadReconciliations(data.page - 1)"
+          >Page précédente</sp-button
+        >
+        <sp-button
+          type="button"
+          variant="secondary"
+          [disabled]="busy() || data.page + 1 >= data.totalPages"
+          (buttonClick)="loadReconciliations(data.page + 1)"
+          >Page suivante</sp-button
+        >
+      </div>
+    } @else {
+      <p>Rechercher pour consulter le journal persistant.</p>
+    }
+    @if (reconciliationSelected(); as selected) {
+      <div class="confirmation">
+        <sp-button
+          type="button"
+          variant="secondary"
+          [disabled]="busy()"
+          (buttonClick)="diagnoseReconciliation(selected)"
+          >Actualiser le diagnostic</sp-button
+        >
+        @if (reconciliationDiagnostic(); as diagnostic) {
+          <dl class="state-details">
+            <dt>Client</dt>
+            <dd>{{ diagnostic.operation.clientId }}</dd>
+            <dt>Partenaire</dt>
+            <dd>{{ diagnostic.operation.partnerIdentifier }}</dd>
+            <dt>Opération</dt>
+            <dd>{{ diagnostic.operation.operationId }}</dd>
+            <dt>Corrélation</dt>
+            <dd>{{ diagnostic.operation.correlationId }}</dd>
+            <dt>Journal de révocation</dt>
+            <dd>{{ diagnostic.operation.revocationStatus }}</dd>
+            <dt>État D12</dt>
+            <dd>{{ diagnostic.operation.lifecycleStatus }}</dd>
+            <dt>Version D12</dt>
+            <dd>{{ diagnostic.operation.lifecycleVersion }}</dd>
+            <dt>Observation Keycloak</dt>
+            <dd>{{ diagnostic.providerObservation }}</dd>
+            <dt>Association Security</dt>
+            <dd>{{ diagnostic.machineAssociationEnabled ? 'Activée' : 'Désactivée' }}</dd>
+            <dt>Révocation d’urgence</dt>
+            <dd>{{ diagnostic.emergencyRevoked ? 'Oui' : 'Non' }}</dd>
+            <dt>Réservation D12</dt>
+            <dd>{{ diagnostic.revocationReserved ? 'Oui' : 'Non' }}</dd>
+          </dl>
+          @if (!diagnostic.canReconcile) {
+            <p>Réconciliation indisponible : prérequis backend non établis.</p>
+          } @else if (
+            diagnostic.operation.lifecycleVersion !== selected.lifecycleVersion ||
+            diagnostic.operation.lifecycleStatus !== selected.lifecycleStatus
+          ) {
+            <p>État modifié. Actualiser la liste avant de réconcilier.</p>
+          }
+          <sp-button
+            type="button"
+            [disabled]="!canReconcileSelected() || !!reconciliationPending()"
+            (buttonClick)="prepareReconciliation()"
+            >Réconcilier la révocation</sp-button
+          >
+        }
+        @if (reconciliationPending(); as command) {
+          <div class="confirmation">
+            <p>
+              Confirmer la réconciliation de {{ command.clientId }} /
+              {{ command.partnerIdentifier }}, version {{ command.expectedVersion }} ?
+            </p>
+            <p>La révocation permanente reste en vigueur.</p>
+            <sp-button
+              type="button"
+              variant="danger"
+              [disabled]="!canReconcileSelected()"
+              (buttonClick)="confirmReconciliation()"
+              >Confirmer la réconciliation</sp-button
+            >
+            <sp-button
+              type="button"
+              variant="secondary"
+              [disabled]="busy()"
+              (buttonClick)="reconciliationPending.set(null)"
+              >Annuler la réconciliation</sp-button
+            >
+          </div>
+        }
+      </div>
+    }
+  </sp-card>
   <sp-card title="Opérations de cette session de page">
     <ul>
       @for (entry of entries(); track entry.command.correlationId) {

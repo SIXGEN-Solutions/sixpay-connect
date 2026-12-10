@@ -1,11 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { SpButtonComponent } from '../../../shared/components/button/sp-button.component';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { SpCardComponent } from '../../../shared/components/card/sp-card.component';
 import { SpToolbarComponent } from '../../../shared/components/toolbar/sp-toolbar.component';
@@ -14,6 +15,12 @@ import { Partner, PartnerPage } from '../../partners/models/partners';
 import { M2mAdministrationApiClient } from '../api/m2m-administration-api.client';
 import {
   editablePolicy,
+  confirmedReconciliation,
+  reconciliationCommand,
+  M2mReconciliationPage,
+  M2mReconciliationOperation,
+  M2mReconciliationDiagnostic,
+  M2mReconciliationRequest,
   M2M_SCOPES,
   M2mCommand,
   M2mOperation,
@@ -68,6 +75,20 @@ interface OperationEntry {
       flex-wrap: wrap;
       align-items: center;
       gap: var(--sp-space-2);
+    }
+    .reconciliation-table {
+      overflow-x: auto;
+    }
+    .reconciliation-table table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .reconciliation-table th,
+    .reconciliation-table td {
+      padding: var(--sp-space-2);
+      text-align: left;
+      overflow-wrap: anywhere;
+      border-bottom: 1px solid var(--mat-sys-outline-variant);
     }
     .pagination {
       padding-top: 0.4rem;
@@ -158,6 +179,17 @@ export class M2mAdministrationPageComponent {
   protected clientId = '';
   protected partnerId = '';
 
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly reconciliationPage = signal<M2mReconciliationPage | null>(null);
+  protected readonly reconciliationSelected = signal<M2mReconciliationOperation | null>(null);
+  protected readonly reconciliationDiagnostic = signal<M2mReconciliationDiagnostic | null>(null);
+  protected readonly reconciliationPending = signal<M2mReconciliationRequest | null>(null);
+  protected readonly reconciliationError = signal('');
+  protected readonly reconciliationMessage = signal('');
+  protected reconciliationClient = '';
+  protected reconciliationPartner = '';
+  private reconciliationFilters = { client: '', partner: '' };
+
   constructor() {
     this.load(0);
   }
@@ -203,6 +235,7 @@ export class M2mAdministrationPageComponent {
     return (
       m2mLocalAvailable() &&
       !this.busy() &&
+      !this.reconciliationPending() &&
       !!partner?.partnerIdentifier &&
       partner.partnerIdentifier.length <= 64 &&
       /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(this.clientId)
@@ -411,5 +444,150 @@ export class M2mAdministrationPageComponent {
     this.blocked.set(true);
     this.record(operation, command, message);
     this.error.set(`${message} Vérifier les preuves autoritatives avant toute nouvelle commande.`);
+  }
+
+  protected clearReconciliationSearch(): void {
+    this.reconciliationPage.set(null);
+    this.clearReconciliationSelection();
+    this.reconciliationError.set('');
+    this.reconciliationMessage.set('');
+  }
+
+  private clearReconciliationSelection(): void {
+    this.reconciliationSelected.set(null);
+    this.reconciliationDiagnostic.set(null);
+    this.reconciliationPending.set(null);
+  }
+
+  protected searchReconciliations(): void {
+    if (this.busy() || !m2mLocalAvailable()) return;
+    this.reconciliationFilters = {
+      client: this.reconciliationClient.trim(),
+      partner: this.reconciliationPartner.trim(),
+    };
+    this.reconciliationMessage.set('');
+    this.loadReconciliations(0);
+  }
+
+  protected loadReconciliations(page: number): void {
+    if (this.busy() || !m2mLocalAvailable() || page < 0) return;
+    this.clearReconciliationSelection();
+    this.reconciliationPage.set(null);
+    this.reconciliationError.set('');
+    this.busy.set(true);
+    this.api
+      .listReconciliations(
+        this.reconciliationFilters.client,
+        this.reconciliationFilters.partner,
+        page,
+      )
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.busy.set(false)),
+      )
+      .subscribe({
+        next: (value) => this.reconciliationPage.set(value),
+        error: () => this.reconciliationError.set('Liste des révocations indisponible.'),
+      });
+  }
+
+  protected diagnoseReconciliation(operation: M2mReconciliationOperation): void {
+    if (this.busy() || !m2mLocalAvailable()) return;
+    this.reconciliationSelected.set(operation);
+    this.reconciliationDiagnostic.set(null);
+    this.reconciliationPending.set(null);
+    this.reconciliationError.set('');
+    this.busy.set(true);
+    this.api
+      .diagnoseReconciliation(operation.operationId)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.busy.set(false)),
+      )
+      .subscribe({
+        next: (value) => {
+          if (
+            !value?.operation ||
+            value.operation.operationId !== operation.operationId ||
+            value.operation.clientId !== operation.clientId ||
+            value.operation.partnerIdentifier !== operation.partnerIdentifier ||
+            value.operation.correlationId !== operation.correlationId
+          ) {
+            this.reconciliationError.set('Diagnostic non conforme. Actualiser la liste.');
+            return;
+          }
+          this.reconciliationDiagnostic.set(value);
+        },
+        error: () =>
+          this.reconciliationError.set('Diagnostic indisponible. Actualiser avant toute action.'),
+      });
+  }
+
+  protected canReconcileSelected(): boolean {
+    const selected = this.reconciliationSelected();
+    const diagnostic = this.reconciliationDiagnostic();
+    return (
+      m2mLocalAvailable() &&
+      !this.busy() &&
+      !this.pending() &&
+      !this.entitlementPending() &&
+      !!selected &&
+      !!diagnostic &&
+      reconciliationCommand(selected, diagnostic) !== null
+    );
+  }
+
+  protected prepareReconciliation(): void {
+    const selected = this.reconciliationSelected();
+    const diagnostic = this.reconciliationDiagnostic();
+    if (!selected || !diagnostic || !this.canReconcileSelected()) return;
+    this.reconciliationPending.set(reconciliationCommand(selected, diagnostic));
+  }
+
+  protected confirmReconciliation(): void {
+    const command = this.reconciliationPending();
+    const selected = this.reconciliationSelected();
+    const diagnostic = this.reconciliationDiagnostic();
+    if (!command || !selected || !diagnostic || !this.canReconcileSelected()) return;
+    const current = reconciliationCommand(selected, diagnostic);
+    if (
+      !current ||
+      current.clientId !== command.clientId ||
+      current.partnerIdentifier !== command.partnerIdentifier ||
+      current.correlationId !== command.correlationId ||
+      current.expectedVersion !== command.expectedVersion
+    )
+      return;
+    this.clearReconciliationSelection();
+    this.reconciliationPage.set(null);
+    this.reconciliationError.set('');
+    this.reconciliationMessage.set('');
+    this.busy.set(true);
+    this.api
+      .reconcile(command)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (value) => {
+          if (confirmedReconciliation(command, value)) {
+            this.reconciliationMessage.set('Réconciliation confirmée par le backend.');
+          } else {
+            this.blocked.set(true);
+            this.reconciliationMessage.set('Réponse non conforme. Vérifier les états durables.');
+          }
+          this.busy.set(false);
+          this.loadReconciliations(0);
+        },
+        error: (error: unknown) => {
+          const status = error instanceof HttpErrorResponse ? error.status : 0;
+          this.blocked.set(true);
+          this.reconciliationMessage.set(
+            status === 409
+              ? 'Conflit de réconciliation. Consulter de nouveau le diagnostic.'
+              : `Réconciliation non confirmée (HTTP ${status}). Vérifier les états durables.`,
+          );
+          this.busy.set(false);
+          this.loadReconciliations(0);
+        },
+      });
   }
 }

@@ -61,3 +61,97 @@ export function editablePolicy(policy: M2mPolicy): boolean {
     policy.desiredScopes.every((scope) => M2M_SCOPES.some((allowed) => allowed === scope))
   );
 }
+
+export interface M2mReconciliationOperation extends M2mCommand {
+  readonly operationId: string;
+  readonly revocationStatus: string;
+  readonly lifecycleStatus: 'UNRESOLVED' | 'RECOVERY_IN_FLIGHT' | 'COMPLETED';
+  readonly lifecycleVersion: number;
+}
+
+export interface M2mReconciliationPage {
+  readonly items: readonly M2mReconciliationOperation[];
+  readonly page: number;
+  readonly size: number;
+  readonly totalElements: number;
+  readonly totalPages: number;
+}
+
+export interface M2mReconciliationDiagnostic {
+  readonly operation: M2mReconciliationOperation;
+  readonly machineAssociationEnabled: boolean;
+  readonly emergencyRevoked: boolean;
+  readonly revocationReserved: boolean;
+  readonly providerObservation: 'ABSENT' | 'DISABLED' | 'ACTIVE' | 'UNKNOWN';
+  readonly canReconcile: boolean;
+}
+
+export interface M2mReconciliationRequest extends M2mCommand {
+  readonly expectedStatus: 'REMOTE_IN_FLIGHT';
+  readonly expectedVersion: number;
+}
+
+export interface M2mReconciliationResult extends M2mCommand {
+  readonly providerConfinement: 'ABSENT' | 'DISABLED';
+  readonly machineAssociationEnabled: false;
+  readonly emergencyRevoked: true;
+  readonly revocationReserved: true;
+  readonly revocationStatus: 'COMPLETED';
+  readonly lifecycleStatus: 'COMPLETED';
+  readonly lifecycleVersion: number;
+}
+
+export function reconciliationCommand(
+  selected: M2mReconciliationOperation,
+  diagnostic: M2mReconciliationDiagnostic,
+): M2mReconciliationRequest | null {
+  const op = diagnostic.operation;
+  if (
+    diagnostic.canReconcile !== true ||
+    diagnostic.machineAssociationEnabled !== false ||
+    diagnostic.emergencyRevoked !== true ||
+    diagnostic.revocationReserved !== true ||
+    (diagnostic.providerObservation !== 'ABSENT' &&
+      diagnostic.providerObservation !== 'DISABLED') ||
+    (op.lifecycleStatus !== 'UNRESOLVED' && op.lifecycleStatus !== 'RECOVERY_IN_FLIGHT') ||
+    op.revocationStatus !== 'REMOTE_IN_FLIGHT' ||
+    op.operationId !== selected.operationId ||
+    op.clientId !== selected.clientId ||
+    op.partnerIdentifier !== selected.partnerIdentifier ||
+    op.correlationId !== selected.correlationId ||
+    op.lifecycleStatus !== selected.lifecycleStatus ||
+    op.revocationStatus !== selected.revocationStatus ||
+    op.lifecycleVersion !== selected.lifecycleVersion ||
+    !Number.isSafeInteger(op.lifecycleVersion) ||
+    op.lifecycleVersion < 0 ||
+    op.lifecycleVersion > Number.MAX_SAFE_INTEGER - 2
+  ) {
+    return null;
+  }
+  return {
+    clientId: op.clientId,
+    partnerIdentifier: op.partnerIdentifier,
+    correlationId: op.correlationId,
+    expectedStatus: 'REMOTE_IN_FLIGHT',
+    expectedVersion: op.lifecycleVersion,
+  };
+}
+
+export function confirmedReconciliation(
+  command: M2mReconciliationRequest,
+  result: M2mReconciliationResult,
+): boolean {
+  return (
+    !!result &&
+    result.clientId === command.clientId &&
+    result.partnerIdentifier === command.partnerIdentifier &&
+    result.correlationId === command.correlationId &&
+    result.lifecycleVersion === command.expectedVersion + 2 &&
+    result.lifecycleStatus === 'COMPLETED' &&
+    result.revocationStatus === 'COMPLETED' &&
+    result.machineAssociationEnabled === false &&
+    result.emergencyRevoked === true &&
+    result.revocationReserved === true &&
+    (result.providerConfinement === 'ABSENT' || result.providerConfinement === 'DISABLED')
+  );
+}

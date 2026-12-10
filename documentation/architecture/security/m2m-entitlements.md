@@ -701,3 +701,16 @@ visibility is handed to the operating/security teams. Any required runtime
 implementation or replacement of active safeguards remains a prerequisite for
 execution; an operational policy alone is not a qualified evidence source.
 Production and historical incident mutation are not authorized by this cleanup.
+
+### REC-04 — Existing Angular M2M administration
+
+Extend the existing local ADMIN page with persistent revocation list, exact
+filters, paging and explicit diagnostic refresh using the approved reconciliation
+contract. The UI uses the existing same-origin session and Angular XSRF support.
+Reconciliation requires an explicit confirmation of the selected operation and
+exact observed safe-integer version, favourable local facts and backend advisory
+eligibility. No operator-entered correlation or version, no blind retry. Clear
+stale selection and reload the list after a command outcome. Existing page-level
+mutation blocking is not lifted by reconciliation. Production remains NO-GO;
+current runtime returns `canReconcile: false`. No authority or backend admission
+change is introduced by this frontend increment. Validation pending.
