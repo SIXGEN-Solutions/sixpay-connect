@@ -1,0 +1,45 @@
+services:
+  # Existing PostgreSQL is operated outside this project. Probe actual credentials
+  # and schema privileges before Keycloak starts. No database writes.
+  postgres-ready:
+    image: postgres:15
+    environment:
+      PGHOST: ${KEYCLOAK_PG_HOST:?Set the shared PostgreSQL hostname}
+      PGPORT: ${KEYCLOAK_PG_PORT:-5432}
+      PGDATABASE: keycloakdb
+      PGUSER: keycloak_user
+      PGPASSWORD: ${KEYCLOAK_DB_PASSWORD:?Set the dedicated IAM database password}
+      PGCONNECT_TIMEOUT: '5'
+      PGOPTIONS: "-c statement_timeout=5000"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - >-
+        for i in $$(seq 1 30); do
+          if result=$$(psql -X -w -Atq -v ON_ERROR_STOP=1 -c "SELECT current_database() = 'keycloakdb' AND current_user = 'keycloak_user' AND has_schema_privilege(current_user, 'public', 'USAGE') AND has_schema_privilege(current_user, 'public', 'CREATE') AND NOT (SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls FROM pg_roles WHERE rolname=current_user) AND NOT EXISTS (SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.member WHERE r.rolname=current_user) AND EXISTS (SELECT 1 FROM pg_database d JOIN pg_roles r ON r.oid=d.datdba WHERE d.datname=current_database() AND r.rolname=current_user) AND NOT EXISTS (SELECT 1 FROM pg_database d CROSS JOIN LATERAL aclexplode(coalesce(d.datacl,acldefault('d',d.datdba))) a WHERE d.datname=current_database() AND a.grantee=0 AND a.privilege_type='CONNECT')" 2>/dev/null) && [ "$$result" = t ]; then
+            echo 'IAM database readiness: OK'; exit 0;
+          fi;
+          sleep 2;
+        done;
+        echo 'IAM database readiness: FAILED (check network, database, privileges and credentials)' >&2; exit 1
+    networks:
+      - shared-postgres
+    restart: 'no'
+  keycloak:
+    environment:
+      KC_DB: postgres
+      KC_DB_URL_HOST: ${KEYCLOAK_PG_HOST:?Set the shared PostgreSQL hostname}
+      KC_DB_URL_PORT: ${KEYCLOAK_PG_PORT:-5432}
+      KC_DB_URL_DATABASE: keycloakdb
+      KC_DB_SCHEMA: public
+      KC_DB_USERNAME: keycloak_user
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Set the dedicated IAM database password}
+    depends_on:
+      postgres-ready:
+        condition: service_completed_successfully
+    networks:
+      - default
+      - shared-postgres
+networks:
+  shared-postgres:
+    external: true
+    name: ${KEYCLOAK_PG_NETWORK:?Set the existing PostgreSQL Docker network}

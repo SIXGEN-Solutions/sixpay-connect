@@ -153,3 +153,9 @@ The backend M2M security implementation must recognize the same scopes.
 For the explicit operator setup and hardening of `sixpay-m2m-admin`, see
 [Administration IAM runbook](ADMINISTRATION_IAM_RUNBOOK.md). This procedure
 is separate from the M2M-1 realm import and must not reset an existing realm.
+
+
+> For persistent H2, shared PostgreSQL and the production-mode installation
+> candidate, see [Persistent Keycloak installation](INSTALLATION.md).
+> The original disposable Compose below is retained unchanged; do not recreate
+> a laboratory containing managed identities or incident evidence.

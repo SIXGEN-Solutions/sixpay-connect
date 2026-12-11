@@ -1,0 +1,13 @@
+# Local-only realm and HTTP transport. Never combine with production overlay.
+services:
+  keycloak:
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:?Set local bootstrap username}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?Set local bootstrap password}
+      SIXPAY_M2M_TEST_CLIENT_SECRET: ${SIXPAY_M2M_TEST_CLIENT_SECRET:?Set local test client secret}
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_HTTP_PORT:-8181}
+    ports:
+      - "127.0.0.1:${KEYCLOAK_HTTP_PORT:-8181}:8080"
+    volumes:
+      - ./realm:/opt/keycloak/data/import:ro
