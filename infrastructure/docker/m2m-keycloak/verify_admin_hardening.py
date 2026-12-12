@@ -6,17 +6,23 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit, quote
 from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
 import argparse
+import re
+from pathlib import Path
+import ssl
+from functools import partial
+from urllib.request import HTTPSHandler
 
 ROLES = {'manage-clients', 'query-clients', 'view-clients'}
 CLIENT = 'sixpay-m2m-admin'
-REALM = 'sixpay-m2m-local'
+def legacy_realm():
+    return json.loads((Path(__file__).resolve().parent / 'realm' / 'sixpay-m2m-local-realm.json').read_text(encoding='utf-8'))['realm']
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
 
-def request(url, token=None, form=None):
+def request(url, token=None, form=None, ca_file=None):
     headers = {'Accept': 'application/json'}
     if token:
         headers['Authorization'] = 'Bearer ' + token
@@ -24,7 +30,7 @@ def request(url, token=None, form=None):
     if form is not None:
         data = urlencode(form).encode('ascii')
         headers['Content-Type'] = 'application/x-www-form-urlencoded'
-    opener = build_opener(ProxyHandler({}), NoRedirect())
+    opener = build_opener(ProxyHandler({}), NoRedirect(), HTTPSHandler(context=ssl.create_default_context(cafile=ca_file)))
     try:
         with opener.open(Request(url, data=data, headers=headers), timeout=10) as resp:
             status, raw = resp.status, resp.read(2_000_001)
@@ -38,21 +44,26 @@ def request(url, token=None, form=None):
         return status, None
 
 
-def verify(base, secret, call=request):
+def verify(base, secret, call=request, realm=None, client_id=CLIENT):
+    realm = legacy_realm() if realm is None else realm
+    if not isinstance(realm, str) or not re.fullmatch(r'[a-zA-Z0-9_.-]{1,80}', realm) or realm == 'master':
+        raise ValueError('Invalid dedicated realm')
+    if not isinstance(client_id, str) or not re.fullmatch(r'[a-zA-Z0-9_.-]{1,80}', client_id):
+        raise ValueError('Invalid client identifier')
     results = []
     def check(label, condition):
         results.append(bool(condition))
         print(f'{"PASS" if condition else "FAIL"}: {label}')
         return condition
-    token_url = f'{base}/realms/{REALM}/protocol/openid-connect/token'
-    root = f'{base}/admin/realms/{REALM}'
-    form = {'grant_type': 'client_credentials', 'client_id': CLIENT, 'client_secret': secret}
+    token_url = f'{base}/realms/{realm}/protocol/openid-connect/token'
+    root = f'{base}/admin/realms/{realm}'
+    form = {'grant_type': 'client_credentials', 'client_id': client_id, 'client_secret': secret}
     status, body = call(token_url, form=form)
     token = body.get('access_token') if isinstance(body, dict) else None
     if not check('client_credentials HTTP 200', status == 200 and isinstance(token, str) and bool(token)):
         return False
-    status, body = call(root + '/clients?' + urlencode({'clientId': CLIENT, 'exact': 'true'}), token=token)
-    if not check('exact client lookup HTTP 200', status == 200 and isinstance(body, list) and len(body) == 1 and isinstance(body[0], dict) and body[0].get('clientId') == CLIENT):
+    status, body = call(root + '/clients?' + urlencode({'clientId': client_id, 'exact': 'true'}), token=token)
+    if not check('exact client lookup HTTP 200', status == 200 and isinstance(body, list) and len(body) == 1 and isinstance(body[0], dict) and body[0].get('clientId') == client_id):
         return False
     client = body[0]
     expected = {'enabled': True, 'publicClient': False, 'standardFlowEnabled': False, 'implicitFlowEnabled': False, 'directAccessGrantsEnabled': False, 'serviceAccountsEnabled': True, 'fullScopeAllowed': False, 'clientAuthenticatorType': 'client-secret', 'protocol': 'openid-connect', 'defaultClientScopes': [], 'optionalClientScopes': [], 'redirectUris': [], 'webOrigins': []}
@@ -85,6 +96,9 @@ def verify(base, secret, call=request):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--base-url', default='http://localhost:8180')
+    parser.add_argument('--realm', help='Dedicated realm; defaults to historical fixture')
+    parser.add_argument('--client-id', default=CLIENT)
+    parser.add_argument('--ca-file')
     args = parser.parse_args()
     try:
         p = urlsplit(args.base_url)
@@ -95,7 +109,7 @@ def main():
         secret = getpass.getpass('Current local admin client secret: ')
         if not secret:
             parser.error('secret required')
-        return 0 if verify(args.base_url.rstrip('/'), secret) else 1
+        return 0 if verify(args.base_url.rstrip('/'), secret, call=partial(request, ca_file=args.ca_file), realm=args.realm, client_id=args.client_id) else 1
     except (URLError, OSError, ValueError, TypeError, KeyError, KeyboardInterrupt):
         print('BLOCKED: provider communication or representation error; no body printed.', file=sys.stderr)
         return 2

@@ -13,7 +13,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import verify_admin_hardening as hardening
 
-REALM = 'sixpay-m2m-local'
+def legacy_realm():
+    # Backward compatibility: derive the name from the historical fixture.
+    fixture = Path(__file__).resolve().parents[1] / 'realm' / 'sixpay-m2m-local-realm.json'
+    return json.loads(fixture.read_text(encoding='utf-8'))['realm']
 CLIENT = 'sixpay-m2m-admin'
 ROLES = {'manage-clients', 'query-clients', 'view-clients'}
 FLAGS = dict.fromkeys(('standard.token.exchange.enabled', 'oauth2.jwt.authorization.grant.enabled', 'oauth2.device.authorization.grant.enabled', 'oidc.ciba.grant.enabled'), 'false')
@@ -132,11 +135,18 @@ def human(api, args, password, operator_password):
     return fresh, current
 
 
-def technical(api, args):
-    root = '/admin/realms/'+REALM
+def validate_realm(name):
+    require(isinstance(name, str) and re.fullmatch(r'[a-zA-Z0-9_.-]{1,80}', name) and name != 'master', 'Invalid dedicated realm')
+    return name
+
+
+def technical(api, args, realm_name=None, client_id=CLIENT, before_enable=None):
+    realm_name = validate_realm(realm_name if realm_name is not None else legacy_realm())
+    require(re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", client_id) is not None, "Invalid client identifier")
+    root = '/admin/realms/'+realm_name
     realm = api.get(root)
-    require(realm.get('realm') == REALM and realm.get('enabled') is True, 'Dedicated local realm not available')
-    client = exact(api,root+'/clients','clientId',CLIENT)
+    require(realm.get('realm') == realm_name and realm.get('enabled') is True, 'Dedicated local realm not available')
+    client = exact(api,root+'/clients','clientId',client_id)
     mgmt = exact(api,root+'/clients','clientId','realm-management')
     require(mgmt is not None, 'realm-management missing')
     mg = quote(mgmt['id'],safe='')
@@ -145,10 +155,10 @@ def technical(api, args):
     created = client is None
     if created:
         require(args.apply, 'Technical client absent; apply required')
-        rep = {'clientId':CLIENT,'enabled':False,'protocol':'openid-connect','publicClient':False,'clientAuthenticatorType':'client-secret','serviceAccountsEnabled':True,'standardFlowEnabled':False,'directAccessGrantsEnabled':False,'implicitFlowEnabled':False,'authorizationServicesEnabled':False,'fullScopeAllowed':False,'redirectUris':[],'webOrigins':[],'defaultClientScopes':[],'optionalClientScopes':[],'attributes':FLAGS}
+        rep = {'clientId':client_id,'enabled':False,'protocol':'openid-connect','publicClient':False,'clientAuthenticatorType':'client-secret','serviceAccountsEnabled':True,'standardFlowEnabled':False,'directAccessGrantsEnabled':False,'implicitFlowEnabled':False,'authorizationServicesEnabled':False,'fullScopeAllowed':False,'redirectUris':[],'webOrigins':[],'defaultClientScopes':[],'optionalClientScopes':[],'attributes':FLAGS}
         # No role grant until inherited client scopes have been removed.
         api.write(root+'/clients','POST',rep,(201,))
-        client = exact(api,root+'/clients','clientId',CLIENT)
+        client = exact(api,root+'/clients','clientId',client_id)
         require(client is not None,'Created client not visible; inspect before retry')
         path = root+'/clients/'+quote(client['id'],safe='')
         for kind in ('default-client-scopes','optional-client-scopes'):
@@ -177,6 +187,8 @@ def technical(api, args):
     sm = scope.get('clientMappings') or {}
     require(set(sm)=={'realm-management'} and not scope.get('realmMappings') and {r['name'] for r in sm['realm-management']['mappings']}==ROLES, 'Unexpected scope mappings')
     require({r['name'] for r in api.get(path+'/scope-mappings/clients/'+mg+'/composite')}==ROLES, 'Unexpected effective scope mappings')
+    if before_enable is not None:
+        before_enable(api, path, service, mg, created)
     if created:
         api.write(path,'PUT',{'enabled':True})
     secret = api.get(path+'/client-secret').get('value')
@@ -184,7 +196,7 @@ def technical(api, args):
     def call(url, token=None, form=None):
         require(url.startswith(api.base+'/'), 'Unexpected verifier origin')
         return api.call(url[len(api.base):], 'POST' if form is not None else 'GET', form=form, token=token, raw_status=True)
-    require(hardening.verify(api.base,secret,call=call), 'Technical verification failed; no bootstrap deletion')
+    require(hardening.verify(api.base,secret,call=call,realm=realm_name,client_id=client_id), 'Technical verification failed; no bootstrap deletion')
     print('PASS: technical client verified; secret not printed or rotated')
 
 
@@ -194,7 +206,8 @@ def main():
     p.add_argument('--ca-file')
     p.add_argument('--operator',required=True,help='Existing master administrator username')
     p.add_argument('--iam-user',required=True,help='Permanent master administrator username')
-    p.add_argument('--technical',action='store_true',help='Only existing sixpay-m2m-local realm')
+    p.add_argument('--technical',action='store_true',help='Only existing historical fixture realm')
+    p.add_argument('--realm',help='Explicit historical fixture realm; use bootstrap_admin_client.py for KCI-04D')
     p.add_argument('--retire-bootstrap',metavar='USERNAME',help='Explicit deletion; requires --apply and permanent operator')
     p.add_argument('--bootstrap-id',help='Expected temporary user UUID; required for retirement')
     m=p.add_mutually_exclusive_group(required=True)
@@ -202,6 +215,11 @@ def main():
     a=p.parse_args()
     try:
         a.base_url=origin(a.base_url)
+        if a.technical:
+            a.realm = validate_realm(a.realm if a.realm is not None else legacy_realm())
+            require(a.realm == legacy_realm(), 'Use KCI-04D entry point for another realm')
+        else:
+            require(a.realm is None, '--realm requires --technical')
         require(sys.stdin.isatty(),'Interactive terminal required')
         require(all(re.fullmatch(r'[a-zA-Z0-9_.-]{1,80}',n) for n in (a.operator,a.iam_user)), 'Invalid username')
         require(a.iam_user not in ('admin','sixpay-m2m-admin'),'Choose distinct permanent IAM username')
@@ -213,13 +231,13 @@ def main():
         api=API(a.base_url,a.ca_file,readonly=not a.apply).login(a.operator,op)
         existing=exact(api,'/admin/realms/master/users','username',a.iam_user)
         if a.technical:
-            realm=api.get('/admin/realms/'+REALM)
-            require(realm.get('realm')==REALM and realm.get('enabled') is True,'Local realm absent or disabled')
+            realm=api.get('/admin/realms/'+a.realm)
+            require(realm.get('realm')==a.realm and realm.get('enabled') is True,'Local realm absent or disabled')
         if a.dry_run:
             print('PLAN: permanent administrator '+('exists; verify before adoption' if existing else 'absent; create'))
             if existing: verify_human(api,existing)
             if a.technical:
-                client=exact(api,'/admin/realms/'+REALM+'/clients','clientId',CLIENT)
+                client=exact(api,'/admin/realms/'+a.realm+'/clients','clientId',CLIENT)
                 print('PLAN: technical client '+('exists; verify without repair' if client else 'absent; create'))
             print('No administrative mutation performed')
             return 0
@@ -232,7 +250,7 @@ def main():
             if existing is None and a.apply:
                 require(len(password)>=16 and password==getpass.getpass('Confirm permanent IAM password: '),'Password mismatch or shorter than 16 characters')
         fresh,user=human(api,a,password,op)
-        if a.technical: technical(fresh,a)
+        if a.technical: technical(fresh,a,realm_name=a.realm)
         if a.retire_bootstrap:
             old=exact(fresh,'/admin/realms/master/users','username',a.retire_bootstrap)
             if old is None:
