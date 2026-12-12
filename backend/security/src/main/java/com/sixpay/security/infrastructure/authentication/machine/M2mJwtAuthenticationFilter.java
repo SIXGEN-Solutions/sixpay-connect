@@ -12,7 +12,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
-import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
+import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import java.time.Duration;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
@@ -107,15 +110,19 @@ public final class M2mJwtAuthenticationFilter extends OncePerRequestFilter {
                     "M2M JWT issuer, JWK set URI and audience are mandatory when enabled");
         }
         NimbusJwtDecoder decoder = NimbusJwtDecoder
-                .withJwkSetUri(jwkSetUri.strip()).build();
+                .withJwkSetUri(jwkSetUri.strip()).jwsAlgorithm(SignatureAlgorithm.RS256).build();
         OAuth2TokenValidator<Jwt> audienceValidator = jwt ->
                 jwt.getAudience().contains(audience.strip())
                         ? OAuth2TokenValidatorResult.success()
                         : OAuth2TokenValidatorResult.failure(
                                 new OAuth2Error("invalid_token", "Invalid M2M audience", null));
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefaultWithIssuer(issuer.strip()), audienceValidator));
+        decoder.setJwtValidator(policyValidator(issuer.strip(), audienceValidator));
         return decoder;
+    }
+
+    static OAuth2TokenValidator<Jwt> policyValidator(String issuer, OAuth2TokenValidator<Jwt> audienceValidator) {
+        return JwtValidators.createDefaultWithValidators(new JwtIssuerValidator(issuer),
+                new JwtTimestampValidator(Duration.ofSeconds(30)), audienceValidator);
     }
 
     private static boolean blank(String text) {

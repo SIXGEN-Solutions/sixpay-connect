@@ -113,7 +113,8 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
         body.put("fullScopeAllowed", false);
         body.put("defaultClientScopes", List.of());
         body.put("optionalClientScopes", List.of());
-        body.put("attributes", Map.of(MARKER, "true"));
+        body.put("attributes", Map.of(MARKER, "true",
+                "client_credentials.use_refresh_token", "false"));
         body.put("protocolMappers", List.of(audienceMapper()));
         try {
             http.post().uri(adminClientsPath()).headers(h -> h.setBearerAuth(token))
