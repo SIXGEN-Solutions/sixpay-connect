@@ -1,0 +1,6 @@
+# PROV-4B.3B: dedicated operator maintenance profile, never a global default.
+# Activate only in an isolated runtime after verifying prior workers are stopped.
+sixpay:
+  administration:
+    m2m-recovery:
+      maintenance-enabled: ${SIXPAY_M2M_RECOVERY_MAINTENANCE_ENABLED:false}

@@ -7,11 +7,11 @@ export const environment = {
   authentication: {
     standalone: false,
     local: { enabled: false },
-    oidc: { 
+    oidc: {
       enabled: false,
       authority: 'https://identity.sixpay.example',
       clientId: 'sixpay-connect-frontend',
-      scope: 'openid profile email roles offline_access'
+      scope: 'openid profile email roles offline_access',
     },
     ldap: { enabled: true },
   },

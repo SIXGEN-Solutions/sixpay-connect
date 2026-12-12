@@ -40,7 +40,7 @@ Keycloak Admin Console: http://localhost:8180/admin
 
 Realm: `sixpay-m2m-local`.
 Client: `sixpay-partner-test` (confidential service account, no user login).
-Optional client scopes: `payment.initiate`, `payment.confirmation.read`, `payment.confirmation.verify`, `payment.confirmation.resend`.
+Optional client scopes: `payment.initiate`, `payment.confirmation.read`, `payment.confirmation.verify`, `payment.confirmation.resend`, `payment.read`.
 
 The verifier fetches a token using `client_credentials` and explicitly requests
 `payment.initiate`. It then asks Keycloak's token introspection endpoint whether
@@ -76,6 +76,8 @@ not a token audience. The realm therefore adds the **local-test-self-audience**
 mapper on this client, including `sixpay-partner-test` in the **access token**
 audience. This is **only** a local test accommodation; it does not define the
 production SIXPAY API audience or replace API-side JWT validation.
+
+Do not recreate this stack if it contains managed M2M clients or incident evidence. Preserve the existing Keycloak environment and follow the Administration IAM runbook. The following recreation procedure applies only to a disposable demonstration realm.
 
 The realm is imported only when it does not already exist. To apply changes to
 this disposable Keycloak stack, run `docker compose down` and
@@ -126,6 +128,7 @@ role or secret is created:
 - `payment.confirmation.read`
 - `payment.confirmation.verify`
 - `payment.confirmation.resend`
+- `payment.read`
 
 Postman: request the scopes required for the operation as a space-separated
 value (for example `payment.confirmation.read payment.confirmation.verify`).
@@ -144,3 +147,15 @@ Console or a controlled Admin API change instead.
 
 These scope mappings do not prove authorization or payment ownership on SIXPAY.
 The backend M2M security implementation must recognize the same scopes.
+
+## Administration service account — local IAM
+
+For the explicit operator setup and hardening of `sixpay-m2m-admin`, see
+[Administration IAM runbook](ADMINISTRATION_IAM_RUNBOOK.md). This procedure
+is separate from the M2M-1 realm import and must not reset an existing realm.
+
+
+> For persistent H2, shared PostgreSQL and the production-mode installation
+> candidate, see [Persistent Keycloak installation](INSTALLATION.md).
+> The original disposable Compose below is retained unchanged; do not recreate
+> a laboratory containing managed identities or incident evidence.

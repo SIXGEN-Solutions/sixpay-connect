@@ -18,7 +18,10 @@ import { MockStatePanelComponent } from '../../../shared/components/mock-state-p
 import { SpToolbarComponent } from '../../../shared/components/toolbar/sp-toolbar.component';
 import { PaymentSearchQuery, PaymentSort } from '../models/payment-query';
 import { PaymentT0ManualResult } from '../models/payment-t0-manual-reconciliation';
-import { isT0RecoveryCandidate, validT0Selection } from '../models/payment-t0-reconciliation-selection';
+import {
+  isT0RecoveryCandidate,
+  validT0Selection,
+} from '../models/payment-t0-reconciliation-selection';
 import { PAYMENT_STATUSES } from '../models/payments.response';
 import { PaymentSearchPage, PaymentSummary } from '../models/payments';
 import { PaymentsService } from '../services/payments.service';
@@ -120,11 +123,7 @@ import { PaymentsService } from '../services/payments.service';
 
           <div class="sp-filter-actions">
             @if (canReconcile()) {
-              <sp-button
-                type="button"
-                icon="filter_alt"
-                (buttonClick)="filterUncertain()"
-              >
+              <sp-button type="button" icon="filter_alt" (buttonClick)="filterUncertain()">
                 Résultats T0 incertains
               </sp-button>
             }
@@ -138,20 +137,35 @@ import { PaymentsService } from '../services/payments.service';
 
       @if (canReconcile()) {
         <sp-card title="Réconciliation manuelle T0">
-          <p>Sélectionnez les paiements en statut POSTING_PENDING ou POSTING_OUTCOME_UNKNOWN sur la page courante (50 maximum).</p>
+          <p>
+            Sélectionnez les paiements en statut POSTING_PENDING ou POSTING_OUTCOME_UNKNOWN sur la
+            page courante (50 maximum).
+          </p>
           <div class="sp-filter-actions">
             <span>{{ selectedCount() }} paiement(s) sélectionné(s)</span>
-            <sp-button type="button" icon="sync" [disabled]="reconciling() || selectedCount() === 0"
-              (buttonClick)="reconcileSelected()">Réconcilier</sp-button>
+            <sp-button
+              type="button"
+              icon="sync"
+              [disabled]="reconciling() || selectedCount() === 0"
+              (buttonClick)="reconcileSelected()"
+              >Réconcilier</sp-button
+            >
           </div>
-          @if (reconciling()) { <p role="status">Réconciliation en cours…</p> }
-          @if (reconcileError()) { <p role="alert">{{ reconcileError() }}</p> }
+          @if (reconciling()) {
+            <p role="status">Réconciliation en cours…</p>
+          }
+          @if (reconcileError()) {
+            <p role="alert">{{ reconcileError() }}</p>
+          }
           @if (reconcileResults().length > 0) {
             <div role="status" aria-live="polite">
               <p>Résultats de la dernière réconciliation :</p>
               <ul>
                 @for (item of reconcileResults(); track item.paymentId) {
-                  <li>{{ item.paymentId }} : {{ item.outcome }} — {{ item.paymentStatus ?? 'statut indisponible' }}</li>
+                  <li>
+                    {{ item.paymentId }} : {{ item.outcome }} —
+                    {{ item.paymentStatus ?? 'statut indisponible' }}
+                  </li>
                 }
               </ul>
             </div>
@@ -159,7 +173,9 @@ import { PaymentsService } from '../services/payments.service';
         </sp-card>
       }
 
-      @if (searchError()) { <p role="alert">{{ searchError() }}</p> }
+      @if (searchError()) {
+        <p role="alert">{{ searchError() }}</p>
+      }
       <sp-card title="Résultats">
         @switch (scenario.scenario()) {
           @case ('loading') {
@@ -201,7 +217,9 @@ import { PaymentsService } from '../services/payments.service';
                   <table class="sp-table">
                     <thead>
                       <tr>
-                        @if (canReconcile()) { <th>Sélection T0</th> }
+                        @if (canReconcile()) {
+                          <th>Sélection T0</th>
+                        }
                         <th>Référence</th>
                         <th>TresorPay</th>
                         <th>Compte</th>
@@ -218,11 +236,23 @@ import { PaymentsService } from '../services/payments.service';
                           @if (canReconcile()) {
                             <td>
                               @if (isCandidate(payment)) {
-                                <input type="checkbox" [checked]="isSelected(payment.paymentId)"
-                                  [disabled]="reconciling() || (selectedCount() >= 50 && !isSelected(payment.paymentId))"
-                                  [attr.aria-label]="'Sélectionner le paiement ' + payment.paymentReference"
-                                  (change)="toggleSelection(payment.paymentId, $any($event.target).checked)" />
-                              } @else { — }
+                                <input
+                                  type="checkbox"
+                                  [checked]="isSelected(payment.paymentId)"
+                                  [disabled]="
+                                    reconciling() ||
+                                    (selectedCount() >= 50 && !isSelected(payment.paymentId))
+                                  "
+                                  [attr.aria-label]="
+                                    'Sélectionner le paiement ' + payment.paymentReference
+                                  "
+                                  (change)="
+                                    toggleSelection(payment.paymentId, $any($event.target).checked)
+                                  "
+                                />
+                              } @else {
+                                —
+                              }
                             </td>
                           }
                           <td>
@@ -353,9 +383,12 @@ export class PaymentListPageComponent {
   private readonly backendMode = inject(BackendModeService);
 
   // Frontend role catalog currently omits OPS. Do not alter security configuration in R4.
-  protected readonly canReconcile = computed(() => this.backendMode.usesApi
-    && this.authentication.hasRole('ADMIN')
-    && this.authentication.hasPermission('payment.reconcile'));
+  protected readonly canReconcile = computed(
+    () =>
+      this.backendMode.usesApi &&
+      this.authentication.hasRole('ADMIN') &&
+      this.authentication.hasPermission('payment.reconcile'),
+  );
   protected readonly searchError = signal<string | null>(null);
   protected readonly selected = signal<readonly string[]>([]);
   protected readonly selectedCount = computed(() => this.selected().length);
@@ -433,21 +466,30 @@ export class PaymentListPageComponent {
     this.reconciling.set(true);
     this.reconcileError.set(null);
     this.reconcileResults.set([]);
-    this.payments.reconcileT0(ids).pipe(finalize(() => this.reconciling.set(false))).subscribe({
-      next: (response) => {
-        this.reconcileResults.set(response.results);
-        this.selected.set([]);
-        this.search();
-      },
-      error: (error: unknown) => {
-        const status = error instanceof HttpErrorResponse ? error.status : 0;
-        this.reconcileError.set(status === 401 ? 'Session non authentifiée.'
-          : status === 403 ? 'Permission de réconciliation insuffisante.'
-          : status === 400 ? 'Sélection de paiements invalide.'
-          : status === 503 ? 'Service de réconciliation indisponible.'
-          : 'La réconciliation a échoué. Vérifiez les états avant de relancer.');
-      },
-    });
+    this.payments
+      .reconcileT0(ids)
+      .pipe(finalize(() => this.reconciling.set(false)))
+      .subscribe({
+        next: (response) => {
+          this.reconcileResults.set(response.results);
+          this.selected.set([]);
+          this.search();
+        },
+        error: (error: unknown) => {
+          const status = error instanceof HttpErrorResponse ? error.status : 0;
+          this.reconcileError.set(
+            status === 401
+              ? 'Session non authentifiée.'
+              : status === 403
+                ? 'Permission de réconciliation insuffisante.'
+                : status === 400
+                  ? 'Sélection de paiements invalide.'
+                  : status === 503
+                    ? 'Service de réconciliation indisponible.'
+                    : 'La réconciliation a échoué. Vérifiez les états avant de relancer.',
+          );
+        },
+      });
   }
 
   protected reset(): void {

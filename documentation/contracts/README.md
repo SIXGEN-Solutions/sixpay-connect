@@ -268,3 +268,10 @@ provider-facing `amplitude-end-of-day-confirmation-api-v1`.
 
 No retry, replay, force-match, resolve, reverse or mark-integrated command is
 defined by this contract.
+
+## M2M emergency revocation reconciliation
+
+`internal/partner-m2m-revocation-reconciliation-administration-api-v1.yaml` defines
+the REC-01B target for list, diagnostic and explicit reconciliation in the existing
+M2M administration screen. Local qualification only. Existing runtime does not
+yet implement the new target; no production exposure before explicit signoff.

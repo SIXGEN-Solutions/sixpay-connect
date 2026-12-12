@@ -1,0 +1,382 @@
+<section class="sp-m2m-page sp-page">
+  <a class="back-link" routerLink="/administration">Retour à l'administration</a>
+  <sp-toolbar
+    title="Applications techniques M2M"
+    description="Administration des identités techniques. Aucune gestion des secrets."
+  />
+  @if (error()) {
+    <p role="alert" class="sp-message sp-message--error">{{ error() }}</p>
+  }
+  @if (busy()) {
+    <p role="status">Opération en cours…</p>
+  }
+  <sp-card title="Identification">
+    <div class="fields">
+      <mat-form-field appearance="outline">
+        <mat-label>Partenaire existant</mat-label>
+        <select
+          matNativeControl
+          [ngModel]="partnerId"
+          (ngModelChange)="selectPartner($event)"
+          [disabled]="busy()"
+        >
+          <option value="">Sélectionner</option>
+          @for (item of page()?.items ?? []; track item.id) {
+            <option [value]="item.id">{{ item.legalName }} — {{ item.status }}</option>
+          }
+        </select>
+      </mat-form-field>
+      @if (page(); as data) {
+        <div class="pagination">
+          <sp-button
+            type="button"
+            [disabled]="busy() || data.page === 0"
+            (buttonClick)="load(data.page - 1)"
+            variant="secondary"
+          >
+            Précédent
+          </sp-button>
+          <sp-button
+            type="button"
+            [disabled]="busy() || data.page + 1 >= data.totalPages"
+            (click)="load(data.page + 1)"
+          >
+            Suivant
+          </sp-button>
+        </div>
+      }
+      <mat-form-field appearance="outline">
+        <mat-label>Identifiant technique</mat-label>
+        <input
+          matInput
+          [(ngModel)]="clientId"
+          (ngModelChange)="clearView()"
+          [disabled]="busy()"
+          maxlength="128"
+        />
+      </mat-form-field>
+    </div>
+    @if (partner(); as selected) {
+      <p>Identifiant métier : {{ selected.partnerIdentifier }} — {{ selected.status }}</p>
+    }
+    <div class="actions">
+      <sp-button
+        type="button"
+        [disabled]="!validTarget() || blocked()"
+        (buttonClick)="request('provision')"
+      >
+        Provisionner
+      </sp-button>
+      <sp-button
+        type="button"
+        [disabled]="!validTarget() || blocked()"
+        (buttonClick)="request('activate')"
+      >
+        Activer
+      </sp-button>
+      <sp-button
+        type="button"
+        [disabled]="!validTarget() || blocked()"
+        (buttonClick)="request('revoke')"
+        variant="danger"
+      >
+        Révoquer
+      </sp-button>
+      <sp-button
+        type="button"
+        [disabled]="!validTarget()"
+        (buttonClick)="readPolicy()"
+        variant="secondary"
+      >
+        Consulter les habilitations
+      </sp-button>
+    </div>
+    @if (pending(); as operation) {
+      <div class="confirmation">
+        <p>Confirmer {{ operation }} pour {{ clientId }} / {{ partner()?.partnerIdentifier }} ?</p>
+        <sp-button
+          type="button"
+          (buttonClick)="confirm()"
+          [variant]="operation === 'revoke' ? 'danger' : 'primary'"
+          >Confirmer la commande</sp-button
+        >
+        <sp-button type="button" (buttonClick)="pending.set(null)" variant="secondary"
+          >Annuler</sp-button
+        >
+      </div>
+    }
+    @if (blocked()) {
+      <p class="sp-message sp-message--error">
+        Mutations bloquées dans cette session de page. Réconciliation opérateur nécessaire.
+      </p>
+    }
+  </sp-card>
+  <sp-card title="Derniers états confirmés">
+    @if (result(); as state) {
+      <dl class="state-details">
+        <dt>Client</dt>
+        <dd>{{ state.clientId }}</dd>
+        <dt>Partenaire</dt>
+        <dd>{{ state.partnerIdentifier }}</dd>
+        <dt>Keycloak</dt>
+        <dd>{{ state.keycloakEnabled ? 'Activé' : 'Désactivé' }}</dd>
+        <dt>Security</dt>
+        <dd>{{ state.machineAssociationEnabled ? 'Activée' : 'Désactivée' }}</dd>
+      </dl>
+    } @else {
+      <p>
+        Aucun état confirmé par une commande de cette page. Pas de lecture temps réel disponible.
+      </p>
+    }
+  </sp-card>
+  <sp-card title="Politique Security">
+    @if (policy(); as state) {
+      <p>{{ state.projectionStatus }} — version {{ state.version }}</p>
+      <p>Désirés : {{ state.desiredScopes.join(', ') || 'Aucun' }}</p>
+      <p>Effectifs : {{ state.effectiveScopes.join(', ') || 'Aucun' }}</p>
+      <fieldset [disabled]="!canEditEntitlements()">
+        <legend>Remplacement complet des habilitations</legend>
+        @for (scope of scopes; track scope) {
+          <label class="scope-option">
+            <input
+              type="checkbox"
+              #scopeCheckbox
+              [checked]="draft().includes(scope)"
+              (change)="toggleScope(scope, scopeCheckbox.checked)"
+            />
+            {{ scope }}
+          </label>
+        }
+        <mat-form-field appearance="outline">
+          <mat-label>Motif du changement</mat-label>
+          <textarea
+            matInput
+            [(ngModel)]="reason"
+            [disabled]="!canEditEntitlements()"
+            maxlength="500"
+            rows="3"
+          ></textarea>
+        </mat-form-field>
+        <p>Une sélection vide retire toutes les habilitations. Aucun droit implicite.</p>
+        <sp-button
+          type="button"
+          [disabled]="!canSubmitEntitlements()"
+          (buttonClick)="prepareEntitlements()"
+        >
+          Préparer le remplacement
+        </sp-button>
+      </fieldset>
+      @if (entitlementPending(); as change) {
+        <div class="confirmation">
+          <p>
+            Confirmer le remplacement pour {{ clientId }} / {{ change.partnerIdentifier }}, version
+            {{ change.expectedVersion }} ?
+          </p>
+          <p>Nouvel ensemble : {{ change.scopes.join(', ') || 'Aucun' }}</p>
+          <p>Motif : {{ change.reason }}</p>
+          <sp-button
+            type="button"
+            [disabled]="busy() || blocked()"
+            (buttonClick)="confirmEntitlements()"
+          >
+            Confirmer les habilitations
+          </sp-button>
+          <sp-button type="button" (buttonClick)="entitlementPending.set(null)" variant="secondary"
+            >Annuler le remplacement</sp-button
+          >
+        </div>
+      }
+    } @else {
+      <p>Politique non consultée.</p>
+    }
+  </sp-card>
+  <sp-card title="Réconciliation des révocations M2M">
+    <p>Incidents persistants. Le diagnostic ne constitue pas une preuve d’exécution.</p>
+    <div class="fields">
+      <mat-form-field appearance="outline">
+        <mat-label>Filtre client technique</mat-label>
+        <input
+          matInput
+          [(ngModel)]="reconciliationClient"
+          (ngModelChange)="clearReconciliationSearch()"
+          [disabled]="busy()"
+          maxlength="128"
+        />
+      </mat-form-field>
+      <sp-button
+        type="button"
+        variant="secondary"
+        [disabled]="busy()"
+        (buttonClick)="searchReconciliations()"
+        >Rechercher les révocations</sp-button
+      >
+      <mat-form-field appearance="outline">
+        <mat-label>Filtre identifiant partenaire</mat-label>
+        <input
+          matInput
+          [(ngModel)]="reconciliationPartner"
+          (ngModelChange)="clearReconciliationSearch()"
+          [disabled]="busy()"
+          maxlength="64"
+        />
+      </mat-form-field>
+    </div>
+    @if (reconciliationError()) {
+      <p role="alert" class="sp-message sp-message--error">{{ reconciliationError() }}</p>
+    }
+    @if (reconciliationMessage()) {
+      <p role="status">{{ reconciliationMessage() }}</p>
+    }
+    @if (reconciliationPage(); as data) {
+      <p>
+        {{ data.totalElements }} opération(s) — page {{ data.totalPages ? data.page + 1 : 0 }} /
+        {{ data.totalPages }}
+      </p>
+      <div class="reconciliation-table">
+        <table>
+          <caption>
+            Révocations non résolues ou interrompues
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Client</th>
+              <th scope="col">Partenaire</th>
+              <th scope="col">Journal</th>
+              <th scope="col">D12 / version</th>
+              <th scope="col">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (operation of data.items; track operation.operationId) {
+              <tr>
+                <td>{{ operation.clientId }}</td>
+                <td>{{ operation.partnerIdentifier }}</td>
+                <td>{{ operation.revocationStatus }}</td>
+                <td>{{ operation.lifecycleStatus }} / {{ operation.lifecycleVersion }}</td>
+                <td>
+                  <sp-button
+                    type="button"
+                    variant="secondary"
+                    [disabled]="busy()"
+                    [accessibleLabel]="'Diagnostiquer ' + operation.clientId"
+                    (buttonClick)="diagnoseReconciliation(operation)"
+                    >Diagnostiquer</sp-button
+                  >
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5">Aucune révocation à réconcilier.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <sp-button
+          type="button"
+          variant="secondary"
+          [disabled]="busy() || data.page === 0"
+          (buttonClick)="loadReconciliations(data.page - 1)"
+          >Page précédente</sp-button
+        >
+        <sp-button
+          type="button"
+          variant="secondary"
+          [disabled]="busy() || data.page + 1 >= data.totalPages"
+          (buttonClick)="loadReconciliations(data.page + 1)"
+          >Page suivante</sp-button
+        >
+      </div>
+    } @else {
+      <p>Rechercher pour consulter le journal persistant.</p>
+    }
+    @if (reconciliationSelected(); as selected) {
+      <div class="confirmation">
+        <sp-button
+          type="button"
+          variant="secondary"
+          [disabled]="busy()"
+          (buttonClick)="diagnoseReconciliation(selected)"
+          >Actualiser le diagnostic</sp-button
+        >
+        @if (reconciliationDiagnostic(); as diagnostic) {
+          <dl class="state-details">
+            <dt>Client</dt>
+            <dd>{{ diagnostic.operation.clientId }}</dd>
+            <dt>Partenaire</dt>
+            <dd>{{ diagnostic.operation.partnerIdentifier }}</dd>
+            <dt>Opération</dt>
+            <dd>{{ diagnostic.operation.operationId }}</dd>
+            <dt>Corrélation</dt>
+            <dd>{{ diagnostic.operation.correlationId }}</dd>
+            <dt>Journal de révocation</dt>
+            <dd>{{ diagnostic.operation.revocationStatus }}</dd>
+            <dt>État D12</dt>
+            <dd>{{ diagnostic.operation.lifecycleStatus }}</dd>
+            <dt>Version D12</dt>
+            <dd>{{ diagnostic.operation.lifecycleVersion }}</dd>
+            <dt>Observation Keycloak</dt>
+            <dd>{{ diagnostic.providerObservation }}</dd>
+            <dt>Association Security</dt>
+            <dd>{{ diagnostic.machineAssociationEnabled ? 'Activée' : 'Désactivée' }}</dd>
+            <dt>Révocation d’urgence</dt>
+            <dd>{{ diagnostic.emergencyRevoked ? 'Oui' : 'Non' }}</dd>
+            <dt>Réservation D12</dt>
+            <dd>{{ diagnostic.revocationReserved ? 'Oui' : 'Non' }}</dd>
+          </dl>
+          @if (!diagnostic.canReconcile) {
+            <p>Réconciliation indisponible : prérequis backend non établis.</p>
+          } @else if (
+            diagnostic.operation.lifecycleVersion !== selected.lifecycleVersion ||
+            diagnostic.operation.lifecycleStatus !== selected.lifecycleStatus
+          ) {
+            <p>État modifié. Actualiser la liste avant de réconcilier.</p>
+          }
+          <sp-button
+            type="button"
+            [disabled]="!canReconcileSelected() || !!reconciliationPending()"
+            (buttonClick)="prepareReconciliation()"
+            >Réconcilier la révocation</sp-button
+          >
+        }
+        @if (reconciliationPending(); as command) {
+          <div class="confirmation">
+            <p>
+              Confirmer la réconciliation de {{ command.clientId }} /
+              {{ command.partnerIdentifier }}, version {{ command.expectedVersion }} ?
+            </p>
+            <p>La révocation permanente reste en vigueur.</p>
+            <sp-button
+              type="button"
+              variant="danger"
+              [disabled]="!canReconcileSelected()"
+              (buttonClick)="confirmReconciliation()"
+              >Confirmer la réconciliation</sp-button
+            >
+            <sp-button
+              type="button"
+              variant="secondary"
+              [disabled]="busy()"
+              (buttonClick)="reconciliationPending.set(null)"
+              >Annuler la réconciliation</sp-button
+            >
+          </div>
+        }
+      </div>
+    }
+  </sp-card>
+  <sp-card title="Opérations de cette session de page">
+    <ul>
+      @for (entry of entries(); track entry.command.correlationId) {
+        <li>
+          {{ entry.operation }} — {{ entry.command.clientId }} —
+          {{ entry.command.partnerIdentifier }} — {{ entry.outcome }} —
+          {{ entry.command.correlationId }}
+        </li>
+      }
+    </ul>
+    <p>Ce journal temporaire ne remplace pas les preuves backend.</p>
+    <a routerLink="/incidents">Consulter les incidents opérationnels</a>
+  </sp-card>
+</section>

@@ -1,0 +1,17 @@
+# SIXPAY PROV-4C.6 local-only managed laboratory
+name: sixpay-m2m-vault-local
+services:
+  vault:
+    image: hashicorp/vault:1.21
+    container_name: sixpay-m2m-vault
+    command: ["server", "-dev"]
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: ${VAULT_DEV_ROOT_TOKEN_ID:?Provide local-only token in .env}
+      VAULT_DEV_LISTEN_ADDRESS: "0.0.0.0:8200"
+    ports:
+      - "127.0.0.1:8200:8200"
+    cap_add:
+      - IPC_LOCK
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"

@@ -42,6 +42,7 @@ classificationModel:
     AMPLITUDE: "Amplitude Core Banking."
     EMAIL_PROVIDER: "Configured operational email provider."
     PARTNER: "Registered external SIXPAY partner."
+    KEYCLOAK: "Configured M2M OAuth2 identity provider."
 
   directionEndpoints:
     SIXPAY: "SIXPAY CONNECT."
@@ -52,6 +53,7 @@ classificationModel:
     NOTIFICATION: "SIXPAY Notification capability."
     EMAIL_PROVIDER: "Configured email provider."
     PARTNER: "External SIXPAY partner."
+    KEYCLOAK: "Configured Keycloak Admin REST API provider."
 
   dataClassifications:
     PUBLIC: "Public data."
@@ -105,6 +107,250 @@ classificationModel:
         - "The physical contract declares info.x-sixpay-contract.capabilities"
         - "Physical metadata exactly matches registry entries sharing the path"
 contracts:
+  # PROV-4C.7C.1 — project-owner approved local contract; runtime exposure requires C.2/C.3/D coordination.
+  - id: "partner-m2m-entitlements-administration-api-v1"
+    path: "documentation/contracts/internal/partner-m2m-entitlements-administration-api-v1.yaml"
+    domain: "administration"
+    businessOwner: "administration"
+    deliveryOwner: "administration"
+    securityOwner: "security"
+    capability: "PARTNER_M2M_ENTITLEMENTS_ADMINISTRATION"
+    direction: "INTERNAL_CLIENT_TO_SIXPAY"
+    systemOfRecord: "SIXPAY"
+    lifecycleStatus: "ACTIVE_MVP"
+    approvalStatus: "APPROVED"
+    generationPolicy: "ACTIVE"
+    codeGenerationAllowed: true
+    security:
+      status: "APPROVED_FOR_LOCAL_IMPLEMENTATION"
+      authentication: ["HUMAN_SESSION_COOKIE", "CSRF_FOR_MUTATION"]
+      requiredRoles: ["ADMIN"]
+      dataClassification: "RESTRICTED"
+    mvpUsage:
+      included: true
+      readOnly: false
+      purpose:
+        - "Explicit complete replacement of the authoritative Security entitlement set"
+      constraints:
+        - "No default grants; no production deployment"
+        - "Runtime guard and durable inter-operation coordination required before exposure"
+        - "Keycloak optional scope projection only; no secret distribution"
+        - "No blind retry after uncertain provider outcome"
+
+  # PROV-4B: approved for local implementation; NOT production release.
+  # PROV-4C.5 — explicitly approved local-only rotation; no vault provider selected.
+  - id: "partner-m2m-secret-rotation-administration-api-v1"
+    path: "documentation/contracts/internal/partner-m2m-secret-rotation-administration-api-v1.yaml"
+    domain: "administration"
+    businessOwner: "administration"
+    deliveryOwner: "administration"
+    securityOwner: "security"
+    capability: "PARTNER_M2M_SECRET_ROTATION"
+    direction: "INTERNAL_CLIENT_TO_SIXPAY"
+    systemOfRecord: "SIXPAY"
+    lifecycleStatus: "ACTIVE_MVP"
+    approvalStatus: "APPROVED"
+    generationPolicy: "ACTIVE"
+    codeGenerationAllowed: true
+    security:
+      status: "APPROVED_FOR_LOCAL_IMPLEMENTATION"
+      authentication: ["BEARER_AUTHORIZATION_TOKEN"]
+      requiredRoles: ["ADMIN"]
+      dataClassification: "RESTRICTED"
+    mvpUsage:
+      included: true
+      readOnly: false
+      purpose:
+        - "Two-phase Keycloak secret rotation with external vault and adopted-credential proof"
+      constraints:
+        - "Local-only; feature disabled by default; production deployment forbidden"
+        - "No credential in API, database, audit or logs"
+        - "No concrete vault adapter until provider, access policy and endpoint are approved"
+
+  # PROV-4C.3 — LOCAL-only emergency containment; code allowed on approved scope only.
+  # REC-01B product target; local qualification and explicit signoff required.
+  - id: "partner-m2m-revocation-reconciliation-administration-api-v1"
+    path: "documentation/contracts/internal/partner-m2m-revocation-reconciliation-administration-api-v1.yaml"
+    domain: "administration"
+    businessOwner: "administration"
+    deliveryOwner: "administration"
+    securityOwner: "security"
+    capability: "PARTNER_M2M_REVOCATION_RECONCILIATION"
+    direction: "INTERNAL_CLIENT_TO_SIXPAY"
+    systemOfRecord: "SIXPAY"
+    lifecycleStatus: "ACTIVE_MVP"
+    approvalStatus: "APPROVED"
+    generationPolicy: "ACTIVE"
+    codeGenerationAllowed: true
+    security:
+      status: "APPROVED_FOR_LOCAL_IMPLEMENTATION"
+      authentication: ["HUMAN_SESSION_COOKIE", "CSRF_FOR_MUTATION"]
+      requiredRoles: ["ADMIN"]
+      dataClassification: "RESTRICTED"
+    mvpUsage:
+      included: true
+      readOnly: false
+      purpose:
+        - "ADMIN consultation, diagnosis and explicit reconciliation of uncertain emergency revocation from existing M2M administration"
+      constraints:
+        - "Local implementation and qualification only; no production deployment before explicit signoff; target consultation independent of global maintenance"
+        - "No Keycloak client or Security identity mutation; preserve permanent revocation barriers"
+        - "D12 versioned exclusive claim, authoritative IAM proof, continuous target exclusion through TX2 and atomic journal/audit completion"
+        - "No automatic retry, claim expiry, reinstatement or new permissions; existing Angular M2M screen is the target consumer"
+
+  - id: "partner-m2m-emergency-revocation-administration-api-v1"
+    path: "documentation/contracts/internal/partner-m2m-emergency-revocation-administration-api-v1.yaml"
+    domain: "administration"
+    businessOwner: "administration"
+    deliveryOwner: "administration"
+    securityOwner: "security"
+    capability: "PARTNER_M2M_EMERGENCY_REVOCATION"
+    direction: "INTERNAL_CLIENT_TO_SIXPAY"
+    systemOfRecord: "SIXPAY"
+    lifecycleStatus: "ACTIVE_MVP"
+    approvalStatus: "APPROVED"
+    generationPolicy: "ACTIVE"
+    codeGenerationAllowed: true
+    security:
+      status: "APPROVED_FOR_LOCAL_IMPLEMENTATION"
+      authentication: ["BEARER_AUTHORIZATION_TOKEN"]
+      requiredRoles: ["ADMIN"]
+      dataClassification: "RESTRICTED"
+    mvpUsage:
+      included: true
+      readOnly: false
+      purpose:
+        - "Emergency Security confinement followed by managed Keycloak client disable"
+      constraints:
+        - "Local-only; production IAM, Payment JWT and mTLS signoff outstanding"
+        - "No secret delivery or automatic recovery of unknown provider outcomes"
+        - "Reactivation after emergency revocation is not provided"
+
+  - id: "partner-m2m-lifecycle-administration-api-v1"
+    path: "documentation/contracts/internal/partner-m2m-lifecycle-administration-api-v1.yaml"
+    domain: "administration"
+    businessOwner: "administration"
+    deliveryOwner: "administration"
+    securityOwner: "security"
+    capability: "PARTNER_M2M_LIFECYCLE_ADMINISTRATION"
+    direction: "INTERNAL_CLIENT_TO_SIXPAY"
+    systemOfRecord: "SIXPAY"
+    lifecycleStatus: "ACTIVE_MVP"
+    approvalStatus: "APPROVED"
+    generationPolicy: "ACTIVE"
+    codeGenerationAllowed: true
+    security:
+      status: "APPROVED_FOR_LOCAL_IMPLEMENTATION"
+      authentication: ["BEARER_AUTHORIZATION_TOKEN"]
+      requiredRoles: ["ADMIN"]
+      dataClassification: "RESTRICTED"
+    mvpUsage:
+      included: true
+      readOnly: false
+      purpose:
+        - "Propose a controlled lifecycle for existing M2M client and machine-to-Partner binding"
+      constraints:
+        - "Local ADMIN activation only; no production exposure without IAM, mTLS and end-to-end signoff"
+        - "Activation may enable an existing owned Keycloak client and Security association; no Payment scopes, secret delivery or deployment"
+        - "PROV-4B adds audited Security activation and durable Administration operation state"
+        - "Audience conformity required before activation and recovery; no mapper repair"
+
+
+  # PROV-3C — ADMIN API approved by project owner for local implementation only; no production release.
+  - id: "partner-m2m-provisioning-administration-api-v1"
+    path: "documentation/contracts/internal/partner-m2m-provisioning-administration-api-v1.yaml"
+    domain: "administration"
+    businessOwner: "administration"
+    deliveryOwner: "administration"
+    securityOwner: "security"
+    capability: "PARTNER_M2M_PROVISIONING_ADMINISTRATION"
+    direction: "INTERNAL_CLIENT_TO_SIXPAY"
+    systemOfRecord: "SIXPAY"
+    lifecycleStatus: "ACTIVE_MVP"
+    approvalStatus: "APPROVED"
+    generationPolicy: "ACTIVE"
+    codeGenerationAllowed: true
+    security:
+      status: "APPROVED_FOR_LOCAL_IMPLEMENTATION"
+      authentication: ["BEARER_AUTHORIZATION_TOKEN"]
+      requiredRoles: ["ADMIN"]
+      dataClassification: "RESTRICTED"
+    mvpUsage:
+      included: true
+      readOnly: false
+      purpose:
+        - "Provision a Keycloak M2M client disabled and Security machine association disabled"
+        - "Return a safe confirmed disabled state for trusted ADMIN callers"
+      constraints:
+        - "No client activation, Payment scopes or secrets in API requests or responses"
+        - "No new database schema, provider credential lifecycle or frontend in PROV-3C"
+        - "Existing PROV-3A orchestration remains the only implementation of business workflow"
+        - "Dedicated environment-configured SIXPAY audience mapper required; no historical migration"
+
+  # PROV-2B — outbound Keycloak M2M administration; approved for local implementation.
+  # Production privileges, secret vault, realm isolation and deployment require separate validation.
+  - id: "keycloak-m2m-client-administration-integration-v1"
+    path: "documentation/contracts/external/keycloak-m2m-client-administration-integration-v1.md"
+    domain: "administration"
+    businessOwner: "administration"
+    deliveryBoundary: "administration"
+    securityOwner: "security"
+    capability: "KEYCLOAK_M2M_CLIENT_ADMINISTRATION"
+    direction: "SIXPAY_TO_KEYCLOAK"
+    sourceSystem: "SIXPAY"
+    systemOfRecord: "KEYCLOAK"
+    lifecycleStatus: "ACTIVE_MVP"
+    approvalStatus: "APPROVED"
+    generationPolicy: "ACTIVE"
+    codeGenerationAllowed: true
+    security:
+      authentication: "OAUTH2_CLIENT_CREDENTIALS"
+      authorization: "KEYCLOAK_REALM_ADMIN_CLIENT_MANAGEMENT"
+      dataClassification: "RESTRICTED"
+    mvpUsage:
+      included: true
+      readOnly: false
+      purpose:
+        - "Query and create disabled Keycloak M2M clients via Administration-owned outbound adapter"
+        - "Disable only approved SIXPAY M2M clients without enabling Payment"
+      constraints:
+        - "No new SIXPAY REST controller, database table or migration"
+        - "No Partner association or payment activation in PROV-2B"
+        - "Service account dedicated to Keycloak administration and secret externalized"
+        - "No blind retry after uncertain remote mutation outcome"
+        - "manage-clients privileges and inherited scopes require formal Security approval"
+        - "Dedicated client audience mapper creation and read-back only; no realm-wide mutation"
+        - "C.1 extension permits approved optional-scope associations only; runtime guard and durable coordination required before exposure"
+
+  # PROPOSAL ONLY. Must receive product, architecture and security approval before use.
+  - id: "general-parameter-management-api-v1"
+    path: "documentation/contracts/internal/general-parameter-management-api-v1.yaml"
+    domain: "administration"
+    businessOwner: "administration"
+    deliveryOwner: "administration"
+    capability: "GENERAL_PARAMETER_MANAGEMENT"
+    direction: "INTERNAL_CLIENT_TO_SIXPAY"
+    systemOfRecord: "SIXPAY"
+    lifecycleStatus: "ACTIVE_MVP"
+    approvalStatus: "PENDING_APPROVAL"
+    generationPolicy: "REFERENCE_ONLY"
+    codeGenerationAllowed: false
+    security:
+      status: "PENDING_APPROVAL"
+      authentication: ["BEARER_AUTHORIZATION_TOKEN"]
+      requiredRoles: ["ADMIN"]
+    mvpUsage:
+      included: true
+      purpose:
+        - "Manage general_parameter current values via authorized internal UI"
+        - "Append actor, reason and old/new data to historical records"
+        - "Restore a historical parameter value and description with ADMIN-only authorization, actor, reason and conflict protection"
+      constraints:
+        - "No delete; RESTORE is append-only and never overwrites history"
+        - "No change to the read-only administration operational API"
+        - "Keep Payment in-process general parameter lookup unchanged"
+        - "Do not expose secrets as general parameters"
+
   - id: "dynamic-settings-management-api-v1"
     path: "documentation/contracts/internal/dynamic-settings-management-api-v1.yaml"
     domain: "administration"
@@ -135,8 +381,7 @@ contracts:
         - "Domain-specific semantics remain owned by the setting domain"
         - "Rollback never deletes prior history"
 
-  # Proposed partner-neutral replacement. PENDING_APPROVAL: do not generate
-  # or deploy externally before contract/security approval and legacy disposition.
+  # C-DEC-06 — project-owner approval for isolated local implementation; production signoff outstanding.
   - id: "payment-consultation-api-v1"
     path: "documentation/contracts/external/payment-consultation-api-v1.yaml"
     domain: "payment"
@@ -145,11 +390,12 @@ contracts:
     sourceSystem: "PARTNER"
     systemOfRecord: "SIXPAY"
     lifecycleStatus: "ACTIVE_MVP"
-    approvalStatus: "PENDING_APPROVAL"
-    generationPolicy: "REFERENCE_ONLY"
-    codeGenerationAllowed: false
+    approvalStatus: "APPROVED"
+    generationPolicy: "ACTIVE"
+    codeGenerationAllowed: true
     security:
-      active: ["OAUTH2_CLIENT_CREDENTIALS", "MUTUAL_TLS"]
+      active: ["OAUTH2_CLIENT_CREDENTIALS"]
+      optionalAuthentication: ["MUTUAL_TLS"]
       requiredScopes:
         read: "payment.read"
     mvpUsage:
@@ -158,7 +404,8 @@ contracts:
         - "Read-only partner-owned SIXPAY Payment consultation by paymentReference"
       constraints:
         - "No Core Banking call or Payment mutation"
-        - "Object ownership is checked from authenticated M2M partner binding"
+        - "Object ownership is checked from authenticated M2M partner binding and original initiating machine"
+        - "C-DEC-06 approval is limited to local implementation; production signoff outstanding"
         - "Prior TresorPay recovery contract requires separate retirement decision"
 
   - id: "tresorpay-payment-request-api-v1"
@@ -195,12 +442,13 @@ contracts:
     generationPolicy: "ACTIVE"
     codeGenerationAllowed: true
     security:
-      active: ["OAUTH2_CLIENT_CREDENTIALS", "MUTUAL_TLS"]
+      active: ["OAUTH2_CLIENT_CREDENTIALS"]
+      optionalAuthentication: ["MUTUAL_TLS"]
       conditional: ["TRANSPORT_API_KEY", "ANTI_REPLAY_HEADERS"]
     mvpUsage:
       included: true
       purpose:
-        - "Initiate Payment via POST /v1/payments/initiate"
+        - "Initiate Payment via POST /api/v1/payments/initiate"
         - "Resolve CustomerSubscription through referenceClient and authenticated Partner"
         - "Create bank-owned ACTIVE OTP challenge before returning AWAITING_OTP"
       constraints:
@@ -263,7 +511,8 @@ contracts:
     codeGenerationAllowed: true
     security:
       status: "APPROVED_CONTRACT_PROFILE"
-      authentication: ["OAUTH2_BEARER_JWT", "MUTUAL_TLS"]
+      authentication: ["OAUTH2_BEARER_JWT"]
+      optionalAuthentication: ["MUTUAL_TLS"]
       requiredScopes:
         verify: "payment.confirmation.verify"
         resend: "payment.confirmation.resend"
@@ -311,7 +560,7 @@ contracts:
     governanceDecision: "D00-CB-OWNERSHIP"
     security:
       status: "APPROVED_CONTRACT_PROFILE"
-      authentication: ["OAUTH2_CLIENT_CREDENTIALS", "MUTUAL_TLS"]
+      authentication: ["MUTUAL_TLS"]
       correlationHeader: "X-Correlation-ID"
       institutionHeader: "X-Financial-Institution-Code"
       operationalParameters: "EXTERNAL_CONFIGURATION"
@@ -343,7 +592,7 @@ contracts:
         - "The approved Payment Confirmation policy invalidates customer confirmation when the configurable one-minute post-OTP execution window is exceeded and requires a new OTP challenge"
         - "Security approval requires previous HMAC keys to remain available for idempotency replay/fingerprint verification while they are still needed; no retention duration is invented"
         - "The contract records La Regionale, Security and Architecture approval of the Core Banking Payment Confirmation capability"
-        - "Environment-specific OAuth2/mTLS endpoints, certificates, trust material and operational limits remain external runtime configuration and do not authorize generation"
+        - "Environment-specific mTLS certificates, trust material and operational limits remain external runtime configuration and do not authorize generation"
         - "OTP success does not establish funds availability or posting success"
 
   - id: "amplitude-customer-verification-api-v1"
@@ -403,7 +652,7 @@ contracts:
     governanceDecision: "ACCOUNTING_T1_T1_4_APPROVED_DECISIONS"
     security:
       status: "APPROVED_CONTRACT_PROFILE_REUSED"
-      authentication: ["OAUTH2_CLIENT_CREDENTIALS", "MUTUAL_TLS"]
+      authentication: ["MUTUAL_TLS"]
       correlationHeader: "X-Correlation-ID"
       institutionHeader: "X-Financial-Institution-Code"
       idempotencyHeader: "Idempotency-Key"
@@ -446,10 +695,7 @@ contracts:
     governanceDecision: "D00-CB-OWNERSHIP"
     security:
       status: "APPROVED_CONTRACT_PROFILE"
-      authentication: ["OAUTH2_CLIENT_CREDENTIALS", "MUTUAL_TLS"]
-      requiredScopes:
-        execute: "amplitude.payment.execution"
-        read: "amplitude.payment.execution.read"
+      authentication: ["MUTUAL_TLS"]
       correlationHeader: "X-Correlation-ID"
       institutionHeader: "X-Financial-Institution-Code"
       idempotencyHeader: "Idempotency-Key"
@@ -471,7 +717,7 @@ contracts:
         - "SIXPAY persists reduced immutable snapshots, not the complete historical Amplitude bkeve/bkmvti entity/table schema"
         - "Provider-specific payloads and mappings remain in Payment infrastructure"
         - "Debtor and creditor account references use the approved age-ncp-clc exchange format"
-        - "The auxiliary event-number, accounting-date and night-mode lookups are read-only Core Banking context operations under the same OAuth2 client-credentials plus mTLS profile"
+        - "The auxiliary event-number, accounting-date and night-mode lookups are read-only Core Banking context operations under the same mTLS client-certificate profile"
         - "No standalone read-only Funds Control Core Banking call exists in the MVP"
         - "The canonical debtor account reference comes from the earlier VERIFIED Customer Verification result"
         - "The protected creditor account reference is resolved from Partner-owned data before snapshot finalization"
@@ -481,7 +727,7 @@ contracts:
         - "Same Idempotency-Key plus same logical request maps to the same financial operation/result"
         - "Same Idempotency-Key plus a different logical request is a conflict"
         - "Unknown financial outcomes permit authoritative lookup only, never blind replay"
-        - "OAuth2 Client Credentials and mTLS remain application-level security even inside the same bank SI"
+        - "mTLS client certificate and bank-side authorization remain mandatory even inside the same bank SI"
       approvedOperations:
         execute: "POST /api/v1/payment-events"
         lookupByPaymentReference: "GET /api/v1/payment-events/{paymentReference}"
@@ -557,7 +803,7 @@ contracts:
         - "TFJ delay alone never authorizes automatic reversal"
     approvalPrerequisite:
       - "SIXPAY Accounting and Integration approve the target callback, lookup and business-status semantics"
-      - "Security approves mTLS plus HMAC for callback and OAuth2 plus mTLS for lookup"
+      - "Security reviews mTLS plus HMAC for callback and mTLS without Bearer for lookup"
       - "Accounting and Operations approve cutoff, quarantine and reconciliation procedures"
 
   - id: "tresorpay-treasury-integration-webhook-v1"
@@ -973,7 +1219,7 @@ contracts:
     sourceSystem: "SIXPAY"
     systemOfRecord: "SIXPAY"
     lifecycleStatus: "ACTIVE_MVP"
-    approvalStatus: "PENDING_APPROVAL"
+    approvalStatus: "APPROVED"
     generationPolicy: "REFERENCE_ONLY"
     codeGenerationAllowed: false
     security:
@@ -1151,7 +1397,7 @@ contracts:
     sourceSystem: "SIXPAY"
     systemOfRecord: "SIXPAY"
     lifecycleStatus: "ACTIVE_MVP"
-    approvalStatus: "PENDING_APPROVAL"
+    approvalStatus: "APPROVED"
     generationPolicy: "REFERENCE_ONLY"
     codeGenerationAllowed: false
     security:

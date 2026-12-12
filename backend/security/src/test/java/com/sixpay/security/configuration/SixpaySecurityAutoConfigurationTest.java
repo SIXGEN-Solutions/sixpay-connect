@@ -92,6 +92,16 @@ class SixpaySecurityAutoConfigurationTest {
     @MockitoBean
     private SecurityAuditPort securityAuditPort;
 
+    @Autowired
+    private java.util.List<org.springframework.security.web.SecurityFilterChain> securityChains;
+
+    @Test
+    void defaultRuntimeDoesNotInstallM2mFilter() {
+        assertThat(securityChains.stream().flatMap(chain -> chain.getFilters().stream())
+                .noneMatch(com.sixpay.security.infrastructure.authentication.machine.M2mJwtAuthenticationFilter.class::isInstance))
+                .isTrue();
+    }
+
     @Test
     void createsDefaultSecurityBeans() {
         assertThat(currentUserProvider)

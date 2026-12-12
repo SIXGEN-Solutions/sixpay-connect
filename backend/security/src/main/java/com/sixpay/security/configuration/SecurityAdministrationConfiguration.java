@@ -8,6 +8,14 @@ import com.sixpay.security.application.port.input.SecurityUserAdministrationUseC
 import com.sixpay.security.application.port.output.LdapSecurityUserProvisioningPort;
 import com.sixpay.security.application.port.output.PasswordHistoryPort;
 import com.sixpay.security.application.port.output.SecurityAuditPort;
+import com.sixpay.security.application.port.output.M2mEntitlementStore;
+import com.sixpay.security.infrastructure.authentication.machine.JpaM2mEntitlementStoreAdapter;
+import com.sixpay.security.infrastructure.authentication.machine.M2mEntitlementPolicySpringDataRepository;
+import com.sixpay.security.infrastructure.authentication.machine.M2mEntitlementScopeSpringDataRepository;
+import com.sixpay.security.infrastructure.authentication.machine.M2mEntitlementOperationSpringDataRepository;
+import com.sixpay.security.application.port.input.PartnerM2mActivationAuditEvidenceQuery;
+import com.sixpay.security.infrastructure.administration.JdbcPartnerM2mActivationAuditEvidenceAdapter;
+import org.springframework.jdbc.core.JdbcTemplate;
 import com.sixpay.security.application.port.output.SecurityUserAdministrationPort;
 import com.sixpay.security.application.service.LdapAdministratorBootstrapService;
 import com.sixpay.security.application.service.ProvisionLdapSecurityUserService;
@@ -59,9 +67,30 @@ import org.springframework.security.crypto.password.PasswordEncoder;
         PartnerMachineIdentitySpringDataRepository.class
 })
 public class SecurityAdministrationConfiguration {
+    @Bean @ConditionalOnMissingBean(M2mEntitlementStore.class)
+    @org.springframework.context.annotation.Lazy
+    M2mEntitlementStore m2mEntitlementStore(M2mEntitlementPolicySpringDataRepository policies,
+            M2mEntitlementScopeSpringDataRepository scopes, M2mEntitlementOperationSpringDataRepository operations,
+            JdbcTemplate jdbc) {
+        return new JpaM2mEntitlementStoreAdapter(policies, scopes, operations, jdbc);
+    }
     @Bean @ConditionalOnMissingBean(SecurityAuditPort.class)
     SecurityAuditPort securityAuditPort(SecurityAuditSpringDataRepository repository) {
         return new JpaSecurityAuditAdapter(repository);
+    }
+
+    @Bean @ConditionalOnMissingBean(PartnerM2mActivationAuditEvidenceQuery.class)
+    PartnerM2mActivationAuditEvidenceQuery partnerM2mActivationAuditEvidenceQuery(JdbcTemplate jdbc) {
+        return new JdbcPartnerM2mActivationAuditEvidenceAdapter(jdbc);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(com.sixpay.security.application.service.PartnerM2mRevocationEvidenceService.class)
+    com.sixpay.security.application.service.PartnerM2mRevocationEvidenceService partnerM2mRevocationEvidenceService(
+            JdbcTemplate jdbc, SecurityAuditPort audit,
+            com.sixpay.security.authentication.CurrentUserProvider users) {
+        return new com.sixpay.security.application.service.PartnerM2mRevocationEvidenceService(
+                new com.sixpay.security.infrastructure.administration.JdbcPartnerM2mRevocationEvidenceAdapter(jdbc), audit, users);
     }
 
     @Bean @ConditionalOnMissingBean(PasswordPolicy.class)
