@@ -27,6 +27,24 @@ output, raw tokens or secrets. Use `config --quiet` for validation. Environment
 variables exported in the shell take precedence over dotenv values; clear
 conflicting values before running. No Vault dependency or rotation changes.
 
+## Bootstrap credential lifecycle (KCI-03-HF02)
+
+For a fresh instance, supply both bootstrap admin variables with nonempty
+values before the first startup. Compose now permits both to be absent or empty
+for an already initialized instance; readiness alone does not prove that a fresh
+instance has an administrator. Never start a fresh instance without the pair.
+Do not set only one of the two variables. Follow BOOTSTRAP_KCI03.md to establish
+and independently verify a permanent administrator, verify the technical account
+where applicable, and retire the temporary account explicitly by its UUID and
+native temporary marker. Keep an independently verified recovery procedure and
+backup; do not reset a volume or database. After successful retirement remove
+both bootstrap values from the private dotenv file and clear any corresponding
+shell environment overrides. Validate with `config --quiet`, then recreate only
+the selected persistent qualification project and confirm permanent login,
+unchanged UUIDs, absence of the temporary user and technical authentication
+where applicable. Keep all database and local test-client credentials intact.
+The historical Compose is unchanged. No production authorization is implied.
+
 ## Local H2 (persistent)
 
 PowerShell: `Copy-Item config/h2/.env.example .env.kci-h2`.

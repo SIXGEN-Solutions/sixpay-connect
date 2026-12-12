@@ -53,6 +53,16 @@ class PersistentConfigurationTest(unittest.TestCase):
                           'dev-file', ':8080', ':9000', 'vault'):
             self.assertNotIn(forbidden, prod)
 
+    def test_bootstrap_credentials_optional_after_initialization(self):
+        for overlay in ('docker-compose.local.yml', 'docker-compose.production.yml'):
+            text = self.load(overlay)
+            for name in ('KC_BOOTSTRAP_ADMIN_USERNAME', 'KC_BOOTSTRAP_ADMIN_PASSWORD'):
+                lines = [line.strip() for line in text.splitlines()
+                         if line.strip().startswith(name + ':')]
+                self.assertEqual(lines, [name + ': ${' + name + ':-}'], overlay)
+        local = self.load('docker-compose.local.yml')
+        self.assertIn('${SIXPAY_M2M_TEST_CLIENT_SECRET:?', local)
+
     def test_example_secrets_are_empty(self):
         for mode in ('h2', 'postgres', 'production'):
             text = self.load(f'config/{mode}/.env.example')
