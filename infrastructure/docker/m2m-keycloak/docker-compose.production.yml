@@ -10,8 +10,8 @@ services:
       KC_HTTP_ENABLED: 'false'
       KC_HTTPS_CERTIFICATE_FILE: /opt/keycloak/conf/kci-server.crt
       KC_HTTPS_CERTIFICATE_KEY_FILE: /opt/keycloak/conf/kci-server.key
-      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-}
-      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:-}
+      KC_BOOTSTRAP_ADMIN_USERNAME:
+      KC_BOOTSTRAP_ADMIN_PASSWORD:
     ports:
       - "127.0.0.1:${KEYCLOAK_HTTPS_PORT:-8543}:8443"
     volumes:

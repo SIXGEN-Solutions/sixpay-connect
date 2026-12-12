@@ -59,7 +59,7 @@ class PersistentConfigurationTest(unittest.TestCase):
             for name in ('KC_BOOTSTRAP_ADMIN_USERNAME', 'KC_BOOTSTRAP_ADMIN_PASSWORD'):
                 lines = [line.strip() for line in text.splitlines()
                          if line.strip().startswith(name + ':')]
-                self.assertEqual(lines, [name + ': ${' + name + ':-}'], overlay)
+                self.assertEqual(lines, [name + ':'], overlay)
         local = self.load('docker-compose.local.yml')
         self.assertIn('${SIXPAY_M2M_TEST_CLIENT_SECRET:?', local)
 

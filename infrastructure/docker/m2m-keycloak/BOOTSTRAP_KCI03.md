@@ -75,3 +75,22 @@ including independent authentication, no duplicate identities or rotated secret,
 existing incompatible objects refused, no bootstrap retirement on failure,
 wrong hostname/CA refusal, and persistence after recreation. Never run LIVE tests
 on historical clients. No execution evidence is claimed by this document.
+
+
+## KCI-03-HF03 — Absent bootstrap credentials
+
+The persistent local and production overlays declare both bootstrap variables
+as mapping keys without values. Compose resolves them from the selected
+private environment or shell; unresolved keys are omitted from the container.
+Do not use empty-string defaults (`${VAR:-}`): Keycloak 26.8.1 rejected that
+configuration after bootstrap retirement. For a fresh instance supply both
+nonempty values; for an initialized instance after retirement remove both
+keys entirely from the private dotenv file and shell, not merely their values.
+Never supply just one value. Keep all other settings and storage unchanged.
+`config --quiet` alone is not runtime proof. Before recreation, inspect only
+presence of the two keys in the resolved service environment (never print
+values or full configuration). After recreation verify that neither key is
+present in the actual container environment, readiness is healthy, the
+permanent identity and technical client UUIDs persist, and the retired user
+is absent. Qualify both initial bootstrap and post-retirement startup in
+separate disposable environments; never reset existing storage for this test.

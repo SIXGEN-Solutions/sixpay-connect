@@ -3,8 +3,8 @@ services:
   keycloak:
     command: ["start-dev", "--import-realm"]
     environment:
-      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-}
-      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:-}
+      KC_BOOTSTRAP_ADMIN_USERNAME:
+      KC_BOOTSTRAP_ADMIN_PASSWORD:
       SIXPAY_M2M_TEST_CLIENT_SECRET: ${SIXPAY_M2M_TEST_CLIENT_SECRET:?Set local test client secret}
       KC_HOSTNAME: http://localhost:${KEYCLOAK_HTTP_PORT:-8181}
     ports:
