@@ -131,18 +131,27 @@ une représentation ne suffit pas à prouver l'absence de privilèges effectifs.
 Le port 8180 est une valeur de laboratoire existante, pas un défaut à corriger
 arbitrairement. Aucun changement Java ou flag nécessaire pour le présent audit.
 
-## Décisions ouvertes (propositions, non approbations)
+## Décisions du propriétaire et paramètres restant à qualifier
 
 | ID | Décision | Recommandation à valider |
 |---|---|---|
-| D01 | Nom realm cible | sixpay-m2m, distinct de sixpay-m2m-local; confirmer noms par environnement |
-| D02 | Politique realm, transport et flows | Pas de fixture ni sslRequired=none en cible HTTPS; inscription/reset/flows humains métier à confirmer, master hors périmètre |
-| D03 | TTL tokens | 300 s partenaire (valeur locale), 60 s admin (proposition seulement); qualifier latence et expirations |
-| D04 | Signature, refresh, sessions | Confirmer algorithme compatible avec décodeur, politique refresh et sessions, tolérance horloge; aucun offline access administratif |
-| D05 | Privilèges admin | Trois rôles locaux candidats; approbation de portée manage-clients, rôle effectif et isolation; pas de realm-admin |
-| D06 | Secrets | Procédure opérateur externalisée, sans Vault obligatoire selon orientation projet; clarifier tension avec exigence vault production de C avant GO, pas de changement de contrat implicite |
-| D07 | Audience et catalogue | Conserver sixpay-api et cinq scopes, absence d'attribution globale; approbation cible explicite |
-| D08 | Divergence | Create absent / verify present / refuse drift; aucune réactivation, rotation, suppression ou réconciliation implicite |
+| D01 | Nom realm cible | APPROUVÉ: sixpay-m2m, distinct de sixpay-m2m-local; aucun renommage automatique |
+| D02 | Politique realm, transport et flows | Orientation approuvée: realm M2M sans fixture, pas de sslRequired=none en cible HTTPS, pas d’inscription publique; paramètres précis à qualifier, master hors périmètre |
+| D03 | TTL tokens | Recommandation maintenue après question du propriétaire: 300 s partenaire, 60 s admin; confirmation de la durée cible et qualification de latence/expiration requises; aucune mutation runtime |
+| D04 | Signature, refresh, sessions | Orientation approuvée; algorithme compatible, sessions et tolérance horloge à qualifier; aucun offline access administratif; absence de refresh token M2M recommandée |
+| D05 | Privilèges admin | Orientation approuvée: trois rôles locaux, pas de realm-admin; qualification effective, héritage et isolation encore obligatoires avant production |
+| D06 | Secrets | APPROUVÉ le 2026-12-12: dossiers restreints hors Git, injection runtime, rotation/révocation manuelles; Vault reporté; contrat C et registre CR alignés; ACL et exploitation à qualifier KCI-07 |
+| D07 | Audience et catalogue | APPROUVÉ: sixpay-api et cinq scopes, aucune attribution globale |
+| D08 | Divergence | APPROUVÉ: create absent / verify present / refuse drift; aucune réactivation, rotation, suppression ou réconciliation implicite |
+
+Les orientations D01–D08 ont reçu l’accord de principe du propriétaire le
+2026-12-12, avec une question sur D03. Aucun TTL, rôle ou paramètre runtime n’est
+modifié ici. Recommandation D03: réutiliser le token partenaire en mémoire par
+contexte d’habilitation, renouveler avant expiration (marge indicative 30 s),
+éviter les acquisitions concurrentes. Mesurer les acquisitions et la latence
+administrative avant toute optimisation KCI-05. Les durées proposées ne sont
+pas une preuve de capacité. Les valeurs de signature/session non définies et
+les preuves de sécurité restent à établir. Aucun GO production.
 
 ## Suite ciblée et critères
 
@@ -155,7 +164,9 @@ arbitrairement. Aucun changement Java ou flag nécessaire pour le présent audit
 | F | T/V/K ne couvrent pas conformité complète | dry-run/verify sans mutation; TLS/no redirect; échecs ambigus sans retry; audit non secret |
 | G | Preuve dynamique à réaliser | création neuve, seconde application sans mutation, UUID/secrets conservés, client révoqué préservé, persistance H2/PG/HTTPS |
 
-Aucune modification de contrat, realm, client, rôle, feature flag, code Java,
+L’audit initial KCI-04A n’a modifié aucun contrat. La consolidation D06 modifie
+uniquement le contrat fournisseur et son registre, ainsi que cette matrice.
+Aucune modification de realm, client, rôle, feature flag, code Java,
 Compose, migration ou secret dans KCI-04A. Aucun test nouveau runtime nécessaire
 pour une matrice documentaire. Les tests existants à préserver incluent
 I/tests/test_bootstrap_keycloak.py, test_admin_hardening.py,

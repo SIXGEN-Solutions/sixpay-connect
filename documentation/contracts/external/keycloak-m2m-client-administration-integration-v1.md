@@ -20,8 +20,24 @@
 - D01 Administration owns this outbound integration. `bootstrap` remains composition-only.
 - D02 Dedicated administrative service account; smallest effective privileges possible.
 - D03 Newly created M2M clients start `enabled=false`; activation is beyond PROV-2B.
-- D04 OAuth2 `client_credentials`; secret external to Git, runtime injection; approved production vault and documented rotation/revocation required.
+- D04 OAuth2 `client_credentials`; secret external to Git, runtime injection; MVP credential storage in restricted directories outside Git is approved as the storage mechanism (KCI04-D06); documented manual rotation/revocation remains required. Vault adoption is deferred to a subsequent project phase.
 - D05 Unknown mutation outcome -> exact read/reconciliation; no blind POST retry.
+
+## KCI04-D06 — MVP credential storage decision (2026-12-12)
+
+The project owner approved restricted-directory storage outside source control for
+MVP M2M credentials. This decision changes only the credential storage prerequisite;
+it does not authorize production operation or additional IAM permissions.
+Credentials must remain externalized and injected through existing runtime settings.
+Directory and file access must be limited to authorized operators and the required
+runtime identity; runtime access should be read-only where feasible. No secrets in
+Git, command-line arguments, logs, audit, API responses or application databases.
+Protect backups and transfers, verify effective OS permissions, and document manual
+renewal/revocation and recovery before production. Exact paths and ACLs are subject
+to operational qualification (KCI-07). Vault adoption is deferred; existing local
+Vault/rotation implementation and its disabled-by-default flags are preserved.
+No filesystem fallback is authorized for the separate automated rotation workflow.
+All other contract constraints and production qualification gates remain unchanged.
 
 ## Provider operations (verify against deployed Keycloak version)
 
@@ -70,16 +86,16 @@ Source: Keycloak 26.8.1 `server-spi-private/src/main/java/org/keycloak/models/ut
 
 - Local trial showed `query-clients` + `view-clients` + `create-client` -> 403 for the Admin REST POST; adding `manage-clients` in disposable realm -> 201 and successful disable.
 - `manage-clients` may manage other clients in the realm; realm isolation and an app-side marker are **not** hard boundaries for a compromised administrative credential.
-- Approved effective role policy, inter-realm negative test, client ownership evidence, scopes and secret vault remain outstanding controls.
+- Approved effective role policy, inter-realm negative test, client ownership evidence, scopes and effective restricted-directory credential protection remain outstanding controls.
 - Any 401/403 fails closed. A 5xx/timeout after POST/PUT is an UNKNOWN outcome; read state but never blind retry.
-- Never log, audit, expose or persist the admin secret/access token or client secrets.
+- Never log, audit or expose the admin secret/access token or client secrets. Never persist access tokens or secrets in SIXPAY application databases or audit records. Authorized credential storage outside Git in restricted directories and normal provider-side credential storage are not prohibited by this rule.
 - No admin REST API for SIXPAY users; no Payment scopes automatically assigned.
 
 ## Approval prerequisites and decision
 
 1. Architecture and Security/IAM approve realm isolation and residual `manage-clients` risk.
 2. Integration owner confirms target Keycloak version and actual Admin REST representation.
-3. Ops approves vault, bootstrap, rotation, revocation, TLS and monitoring.
+3. Ops approves restricted-directory access controls and runtime credential injection for the MVP, bootstrap, manual rotation, revocation, TLS and monitoring. Vault is not an MVP prerequisite.
 4. Contract owner approves source/target, physical interface, and exact registry lifecycle/approval/generation flags.
 5. Only after approval may the registry be changed to `approvalStatus: APPROVED`, `generationPolicy: ACTIVE`, `codeGenerationAllowed: true`; this patch does **not** make that decision.
 

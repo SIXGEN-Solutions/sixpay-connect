@@ -317,6 +317,7 @@ contracts:
         - "No new SIXPAY REST controller, database table or migration"
         - "No Partner association or payment activation in PROV-2B"
         - "Service account dedicated to Keycloak administration and secret externalized"
+        - "KCI04-D06: MVP credentials in restricted directories outside Git; runtime injection and manual rotation/revocation required; Vault adoption deferred; no production authorization implied"
         - "No blind retry after uncertain remote mutation outcome"
         - "manage-clients privileges and inherited scopes require formal Security approval"
         - "Dedicated client audience mapper creation and read-back only; no realm-wide mutation"
