@@ -2,6 +2,7 @@
 import argparse
 import getpass
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import quote
@@ -20,6 +21,19 @@ class CountingAPI(scopes.FreshAPI):
         super().__init__(*args, **kwargs)
         self.attempted = 0
         self.confirmed = 0
+        self.requests = 0
+        self.operator_token_requests = 0
+        self.http_seconds = 0.0
+
+    def call(self, path, method='GET', *args, **kwargs):
+        self.requests += 1
+        if path == '/realms/master/protocol/openid-connect/token' and method == 'POST':
+            self.operator_token_requests += 1
+        started = time.monotonic()
+        try:
+            return super().call(path, method, *args, **kwargs)
+        finally:
+            self.http_seconds += time.monotonic() - started
 
     def write(self, path, method, body=None, expected=(204,)):
         k.require(not self.readonly, 'Administrative write blocked')
@@ -75,7 +89,7 @@ def run(api, args):
     k.require(api.readonly == (args.mode != 'apply'), 'Transport mode mismatch')
     policy = scopes.policy()
     rid = expected_identity(api, args)
-    print('STAGE KCI-04B')
+    print('STAGE KCI-04B', flush=True)
     if rid is None:
         writes_before = api.confirmed
         realm.reconcile(api, args.mode, realm.policy())
@@ -93,7 +107,17 @@ def run(api, args):
     current = SimpleNamespace(**{**vars(args), 'realm_id': rid, 'expect_absent': False})
     admin.target(current)
     before, missing, existing = preflight(api, current, policy)
-    print('STAGE KCI-04C')
+    print('STAGE KCI-04C', flush=True)
+    if current.mode == 'verify':
+        k.require(not missing and existing is not None, 'Required IAM objects absent')
+        print('PASS: Payment scope catalog and associations (validated inventory)', flush=True)
+        started = time.monotonic()
+        final = oauth.verify_integrated(api, current, before)
+        k.require(final == before, 'Final IAM inventory changed')
+        result = report_identity(api, current, final, final['clients'][current.client_id])
+        print('Complete inventories: 3 (read-only verification path)')
+        print('D/E verification duration: {:.2f} s'.format(time.monotonic() - started))
+        return result
     scopes.reconcile(api, current.mode, policy, rid, current.master_id, api.refresh)
     if current.mode == 'dry-run' and missing:
         print('PLAN: create administrative client and apply OAuth policy after catalog completion')
@@ -123,10 +147,14 @@ def run(api, args):
               and final['defaults'] == before['defaults']
               and all(final['clients'].get(n) == v for n, v in before['clients'].items()),
               'Existing IAM inventory changed')
+    return report_identity(api, current, final, existing)
+
+
+def report_identity(api, current, final, existing):
     cid = scopes.uid(existing[0])
     service = api.get('/admin/realms/' + current.realm + '/clients/' + quote(cid, safe='') + '/service-account-user')
     sid = scopes.uid(service.get('id'))
-    print('Realm UUID=' + rid)
+    print('Realm UUID=' + current.realm_id)
     for name in sorted(scopes.NAMES):
         print('Scope ' + name + ' UUID=' + final['scopes'][name])
     print('Administrative client UUID=' + cid)
@@ -151,6 +179,7 @@ def parser():
 def main():
     args = parser().parse_args()
     api = None
+    started = None
     try:
         base = target(args)
         k.require(sys.stdin.isatty(), 'Interactive terminal required')
@@ -161,6 +190,7 @@ def main():
         password = getpass.getpass('Permanent IAM administrator password: ')
         k.require(bool(password), 'Password required')
         api = CountingAPI(base, args.ca_file, args.operator, password, readonly=args.mode != 'apply')
+        started = time.monotonic()
         api.refresh()
         result = run(api, args)
         print('Integrated result: ' + result)
@@ -172,6 +202,11 @@ def main():
         print('BLOCKED: communication or representation error; no credentials printed.', file=sys.stderr)
     finally:
         if api is not None:
+            print('HTTP requests attempted: ' + str(api.requests))
+            print('Operator token requests: ' + str(api.operator_token_requests))
+            print('HTTP call duration: {:.2f} s'.format(api.http_seconds))
+            if started is not None:
+                print('Total execution duration (excluding user input): {:.2f} s'.format(time.monotonic() - started))
             print('Administrative writes attempted: ' + str(api.attempted))
             print('Administrative writes confirmed: ' + str(api.confirmed))
             if api.attempted != api.confirmed:

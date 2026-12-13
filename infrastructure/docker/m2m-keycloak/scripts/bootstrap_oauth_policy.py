@@ -35,8 +35,9 @@ def validate_token(body, issuer, client_id, ttl):
     return token
 
 
-def inspect(api, args):
-    state = scopes.snapshot(api, scopes.policy(), args.realm_id, args.master_id)
+def inspect(api, args, *, verified_state=None):
+    state = (scopes.snapshot(api, scopes.policy(), args.realm_id, args.master_id)
+             if verified_state is None else verified_state)
     k.require(scopes.NAMES <= set(state['scopes']), 'Payment catalog incomplete')
     k.require(set(state['clients']) == NATIVE | {args.client_id}, 'Initial dedicated realm only; unexpected clients')
     root = '/admin/realms/' + args.realm
@@ -50,6 +51,32 @@ def inspect(api, args):
     attrs = full.get('attributes')
     k.require(isinstance(attrs, dict), 'Missing client attributes')
     return state, root, path, realm, full
+
+
+def verify_integrated(api, args, before):
+    """Read-only KCI-04F path: reuse validated inventory; preserve all D/E checks."""
+    k.require(api.readonly and args.mode == 'verify', 'Integrated verification requires read-only mode')
+    _, root, path, realm, client = inspect(api, args, verified_state=before)
+    k.require(not delta(realm, REALM_POLICY) and not delta(client['attributes'], ADMIN_POLICY), 'OAuth policy drift')
+    secret = api.get(path + '/client-secret').get('value')
+    k.require(isinstance(secret, str) and bool(secret), 'Missing administrative credential')
+    # D still performs its intermediate inventory, role checks, token negatives and final inventory.
+    print('STAGE KCI-04D: full administrative verification', flush=True)
+    after = admin.reconcile(api, args, verified_before=before)
+    k.require(after == before, 'IAM inventory changed during verification')
+    print('STAGE KCI-04E: OAuth readback and token verification', flush=True)
+    _, _, final_path, final_realm, final_client = inspect(api, args, verified_state=after)
+    k.require(final_path == path and not delta(final_realm, REALM_POLICY)
+              and not delta(final_client['attributes'], ADMIN_POLICY), 'OAuth policy or identity drift')
+    k.require(final_client['attributes'] == client['attributes'], 'Client attributes changed during verification')
+    k.require(secrets.compare_digest(secret, api.get(path + '/client-secret').get('value', '')), 'Administrative credential changed')
+    issuer = api.base + '/realms/' + args.realm
+    status, body = api.call('/realms/' + args.realm + '/protocol/openid-connect/token', 'POST', form={'grant_type':'client_credentials','client_id':args.client_id,'client_secret':secret}, raw_status=True)
+    k.require(status == 200, 'Administrative token refused')
+    validate_token(body, issuer, args.client_id, 60)
+    print('PASS: administrative TTL 60 s; RS256 header; no refresh token')
+    print('PASS: realm TTL 300 s configured; partner token proof pending KCI-05')
+    return after
 
 
 def reconcile(api, args):

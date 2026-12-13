@@ -93,11 +93,12 @@ class BootstrapIamTest(unittest.TestCase):
              patch.object(iam.scopes, 'snapshot', return_value=s), \
              patch.object(iam.scopes, 'reconcile') as c, \
              patch.object(iam.admin, 'reconcile') as d, \
-             patch.object(iam.oauth, 'reconcile') as e:
+             patch.object(iam.oauth, 'verify_integrated', return_value=s) as e:
             self.assertEqual('VERIFIED', iam.run(self.api, args()))
-            c.assert_called_once()
+            c.assert_not_called()  # C was already checked by preflight.
             d.assert_not_called()  # E owns D verification for existing client.
             e.assert_called_once()
+            self.assertEqual(s, e.call_args.args[2])
             self.api.write.assert_not_called()
 
     def test_failure_stops_later_stages(self):
@@ -107,9 +108,28 @@ class BootstrapIamTest(unittest.TestCase):
              patch.object(iam.scopes, 'reconcile', side_effect=iam.k.Blocked('failure')), \
              patch.object(iam.admin, 'reconcile') as d, patch.object(iam.oauth, 'reconcile') as e:
             with self.assertRaises(iam.k.Blocked):
-                iam.run(self.api, args())
+                iam.run(self.api, args('dry-run'))
             d.assert_not_called()
             e.assert_not_called()
+
+    def test_verify_missing_admin_stops_before_oauth(self):
+        with patch.object(iam.realm, 'inventory', return_value={'master': MID, 'sixpay-m2m': RID}), \
+             patch.object(iam.realm, 'reconcile'), patch.object(iam.admin, 'target'), \
+             patch.object(iam.scopes, 'snapshot', return_value=state(False)), \
+             patch.object(iam.oauth, 'verify_integrated') as e:
+            with self.assertRaises(iam.k.Blocked):
+                iam.run(self.api, args())
+            e.assert_not_called()
+            self.api.write.assert_not_called()
+
+    def test_verify_final_inventory_drift_stops(self):
+        with patch.object(iam.realm, 'inventory', return_value={'master': MID, 'sixpay-m2m': RID}), \
+             patch.object(iam.realm, 'reconcile'), patch.object(iam.admin, 'target'), \
+             patch.object(iam.scopes, 'snapshot', return_value=state()), \
+             patch.object(iam.oauth, 'verify_integrated', return_value=state(False)):
+            with self.assertRaises(iam.k.Blocked):
+                iam.run(self.api, args())
+            self.api.write.assert_not_called()
 
     def test_transport_mode_mismatch(self):
         with self.assertRaises(iam.k.Blocked):

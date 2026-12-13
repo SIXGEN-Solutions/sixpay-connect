@@ -66,3 +66,26 @@ for targeted diagnostics and regressions.
 python3 -m unittest discover -s tests -p 'test_bootstrap_iam.py' -v
 python3 -m unittest discover -s tests -p 'test_*.py' -v
 ```
+
+
+## KCI-04F-HF01 — read-only verification performance
+
+The integrated `--verify` path reuses its initial validated inventory in D,
+retains D's intermediate and final inventories, and checks E policy before and
+after D. It performs three complete inventories rather than eleven on a
+successful existing-realm verification. D's full hardening, role inheritance,
+negative token checks, secret continuity and final inventory checks remain.
+E still verifies the real administrative token's lifetime and claims. JWT
+header inspection is not independent cryptographic signature proof.
+
+No persistent cache or automatic retry. `--apply` and `--dry-run` preserve the
+existing stage behavior; write paths retain their fresh checks. The initial
+lab-only restrictions, no-production authorization and partner runtime proof
+pending KCI-05 are unchanged.
+
+The final summary reports actual HTTP call attempts, operator token requests,
+aggregate HTTP call duration and total elapsed time excluding user input.
+A successful integrated verify reports three complete inventories from the
+fixed verified path. Compare elapsed time with the previous local measurement;
+performance targets are not guarantees. Test both standalone and integrated
+verification, reject policy drift, and repeat after PostgreSQL recreation.

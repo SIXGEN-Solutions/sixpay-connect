@@ -107,10 +107,13 @@ def check_token(api, args, root, client, secret):
     print('PASS: technical token scope/audience, catalog visibility, wrong secret and master denial')
 
 
-def reconcile(api, args):
+def reconcile(api, args, *, verified_before=None):
     root = '/admin/realms/' + args.realm
     expected = scopes.policy()
-    before = scopes.snapshot(api, expected, args.realm_id, args.master_id)
+    if verified_before is not None:
+        k.require(api.readonly and args.mode == 'verify', 'Snapshot reuse restricted to read-only verification')
+    before = (scopes.snapshot(api, expected, args.realm_id, args.master_id)
+              if verified_before is None else verified_before)
     k.require(scopes.NAMES <= set(before['scopes']), 'Payment catalog incomplete')
     client = k.exact(api, root + '/clients', 'clientId', args.client_id)
     k.require(client is None or client.get('enabled') is True, 'Existing disabled client; no reactivation')
@@ -143,6 +146,7 @@ def reconcile(api, args):
     k.require(after['scopes'] == before['scopes'] and after['defaults'] == before['defaults'] and {n:v for n,v in after['clients'].items() if n != args.client_id} == {n:v for n,v in before['clients'].items() if n != args.client_id}, 'Unexpected IAM drift')
     print('PASS: technical client UUID=' + cid)
     print('CREATED' if client is None else 'UNCHANGED: no administrative mutation')
+    return after
 
 
 def main():

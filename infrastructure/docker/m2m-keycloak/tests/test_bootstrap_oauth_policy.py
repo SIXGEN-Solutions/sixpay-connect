@@ -3,6 +3,8 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import bootstrap_oauth_policy as policy
 
@@ -35,3 +37,56 @@ class OAuthPolicyTests(unittest.TestCase):
     def test_wrong_issuer(self):
         with self.assertRaises(policy.k.Blocked):
             policy.validate_token(token_body(), 'https://wrong', 'admin', 60)
+
+
+class IntegratedOAuthVerificationTests(unittest.TestCase):
+    def setUp(self):
+        self.api = Mock()
+        self.api.readonly = True
+        self.api.base = 'https://test'
+        self.api.get.return_value = {'value': 'synthetic-test-secret'}
+        self.api.call.return_value = (200, token_body())
+        self.args = SimpleNamespace(mode='verify', realm='m2m', client_id='admin')
+        self.state = {'scopes': {}, 'clients': {}, 'defaults': {}}
+        self.rep = (self.state, '/admin/realms/m2m', '/admin/realms/m2m/clients/id',
+                    dict(policy.REALM_POLICY), {'attributes': dict(policy.ADMIN_POLICY)})
+
+    def test_reuses_validated_state_and_verifies_admin_once(self):
+        with patch.object(policy, 'inspect', return_value=self.rep) as inspect, \
+             patch.object(policy.admin, 'reconcile', return_value=self.state) as admin:
+            self.assertEqual(self.state, policy.verify_integrated(self.api, self.args, self.state))
+            self.assertEqual(2, inspect.call_count)
+            admin.assert_called_once_with(self.api, self.args, verified_before=self.state)
+            self.api.write.assert_not_called()
+            self.api.call.assert_called_once()
+
+    def test_apply_transport_refused(self):
+        self.api.readonly = False
+        with self.assertRaises(policy.k.Blocked):
+            policy.verify_integrated(self.api, self.args, self.state)
+        self.api.get.assert_not_called()
+
+    def test_policy_drift_stops_before_admin(self):
+        invalid = (*self.rep[:3], {}, self.rep[4])
+        with patch.object(policy, 'inspect', return_value=invalid), \
+             patch.object(policy.admin, 'reconcile') as admin:
+            with self.assertRaises(policy.k.Blocked):
+                policy.verify_integrated(self.api, self.args, self.state)
+            admin.assert_not_called()
+            self.api.write.assert_not_called()
+
+    def test_secret_drift_refused(self):
+        self.api.get.side_effect = [{'value': 'before'}, {'value': 'after'}]
+        with patch.object(policy, 'inspect', return_value=self.rep), \
+             patch.object(policy.admin, 'reconcile', return_value=self.state):
+            with self.assertRaises(policy.k.Blocked):
+                policy.verify_integrated(self.api, self.args, self.state)
+            self.api.call.assert_not_called()
+
+    def test_wrong_token_ttl_refused(self):
+        self.api.call.return_value = (200, token_body(300))
+        with patch.object(policy, 'inspect', return_value=self.rep), \
+             patch.object(policy.admin, 'reconcile', return_value=self.state):
+            with self.assertRaises(policy.k.Blocked):
+                policy.verify_integrated(self.api, self.args, self.state)
+            self.api.write.assert_not_called()
