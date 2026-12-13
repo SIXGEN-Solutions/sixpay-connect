@@ -57,6 +57,8 @@ import static org.mockito.Mockito.*;
                 "spring.flyway.create-schemas=true", "spring.flyway.locations=classpath:db/migration",
                 "spring.flyway.validate-on-migrate=true", "spring.flyway.baseline-on-migrate=false",
                 "spring.flyway.clean-disabled=true", "spring.flyway.out-of-order=true",
+                // Persistence test: no live Keycloak administrative integration.
+                "sixpay.administration.keycloak.enabled=false",
                 "sixpay.payment.callback.enabled=false", "sixpay.customer.verification.banking.enabled=false",
                 "sixpay.notification.operational.email.enabled=false", "sixpay.notification.operational.retry.enabled=false",
                 "sixpay.notification.operational.operations.retention-enabled=false",

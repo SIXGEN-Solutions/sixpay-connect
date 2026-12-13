@@ -51,6 +51,8 @@ import static org.mockito.Mockito.when;
                 "spring.flyway.baseline-on-migrate=false",
                 "spring.flyway.clean-disabled=true",
                 "spring.flyway.out-of-order=true",
+                // Persistence test: no live Keycloak administrative integration.
+                "sixpay.administration.keycloak.enabled=false",
                 "sixpay.payment.callback.enabled=false",
                 "sixpay.customer.verification.banking.enabled=false",
                 "sixpay.notification.operational.email.enabled=false",

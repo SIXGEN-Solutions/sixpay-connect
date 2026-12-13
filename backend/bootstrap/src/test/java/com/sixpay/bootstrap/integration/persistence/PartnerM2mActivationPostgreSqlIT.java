@@ -1,7 +1,8 @@
 package com.sixpay.bootstrap.integration.persistence;
 
 import com.sixpay.SixpayApplication;
-import com.sixpay.administration.application.port.output.KeycloakM2mClientAdministrationPort;
+import com.sixpay.administration.infrastructure.keycloak.KeycloakM2mClientAdministrationAdapter;
+import com.sixpay.administration.application.port.output.KeycloakM2mRevocationConfinementPort;
 import com.sixpay.administration.application.port.output.M2mActivationOperationPort;
 import com.sixpay.administration.application.port.input.PartnerM2mActivationUseCase;
 import com.sixpay.administration.application.model.KeycloakM2mClientView;
@@ -89,7 +90,10 @@ class PartnerM2mActivationPostgreSqlIT {
     @Autowired PartnerM2mActivationAuditEvidenceQuery auditEvidence;
     @MockitoBean CurrentUserProvider users;
     @MockitoBean PartnerEligibilityPort eligibility;
-    @MockitoBean KeycloakM2mClientAdministrationPort keycloak;
+    @MockitoBean(enforceOverride = true) KeycloakM2mClientAdministrationAdapter keycloak;
+    // The real factory calls a method on the concrete adapter; do not invoke it on a mock.
+    @MockitoBean(name = "keycloakM2mRevocationConfinementPort", enforceOverride = true)
+    KeycloakM2mRevocationConfinementPort confinement;
 
     @BeforeEach void admin() {
         when(users.requireCurrentUser()).thenReturn(
