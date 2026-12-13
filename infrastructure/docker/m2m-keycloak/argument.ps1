@@ -1,3 +1,3 @@
-$ProdContainerAfter = docker compose @ProdCompose ps -q keycloak
+$GKeycloakAfter = docker compose @GCompose ps -q keycloak
 
-Write-Host "PROD container recreated: $([bool]($ProdContainerBefore -and $ProdContainerAfter -and ($ProdContainerBefore -ne $ProdContainerAfter)))"
+Write-Host "Keycloak container recreated: $($GKeycloakBefore -ne $GKeycloakAfter)"
