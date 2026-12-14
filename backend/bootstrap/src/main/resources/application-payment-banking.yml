@@ -11,3 +11,8 @@ spring:
             location: ${AMPLITUDE_PAYMENT_TRUSTSTORE_LOCATION}
             password: ${AMPLITUDE_PAYMENT_TRUSTSTORE_PASSWORD}
             type: ${AMPLITUDE_PAYMENT_TRUSTSTORE_TYPE:PKCS12}
+        keycloak-client:
+          truststore:
+            location: ${SIXPAY_KEYCLOAK_TRUSTSTORE_LOCATION}
+            password: ${SIXPAY_KEYCLOAK_TRUSTSTORE_PASSWORD}
+            type: ${SIXPAY_KEYCLOAK_TRUSTSTORE_TYPE:PKCS12}
