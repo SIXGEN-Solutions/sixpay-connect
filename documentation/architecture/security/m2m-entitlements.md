@@ -746,3 +746,13 @@ La clôture technique ne vaut ni autorisation de réconciliation historique ni a
 - Production de la capacité de réconciliation : NO-GO.
 
 Les trois incidents historiques demeurent conservés sans modification de leur état.
+
+## New-client native scope normalization
+
+Administration retains the zero-default/optional-scope invariant at provisioning.
+The local HF01 contract permits detaching only the automatically associated
+`service_account` after confirmed creation of a disabled managed partner client,
+with pre- and post-mutation verification. Existing clients and uncertain
+creations are not repaired. Entitlement projection, D12 coordination, Security
+authorization, activation and revocation rules are unchanged. See
+[Keycloak outbound contract](../../contracts/external/keycloak-m2m-client-administration-integration-v1.md).

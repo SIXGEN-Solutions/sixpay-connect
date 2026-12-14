@@ -116,9 +116,11 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
         body.put("attributes", Map.of(MARKER, "true",
                 "client_credentials.use_refresh_token", "false"));
         body.put("protocolMappers", List.of(audienceMapper()));
+        boolean created;
         try {
-            http.post().uri(adminClientsPath()).headers(h -> h.setBearerAuth(token))
-                    .contentType(MediaType.APPLICATION_JSON).body(body).retrieve().toBodilessEntity();
+            created = http.post().uri(adminClientsPath()).headers(h -> h.setBearerAuth(token))
+                    .contentType(MediaType.APPLICATION_JSON).body(body).retrieve().toBodilessEntity()
+                    .getStatusCode().value() == 201;
         } catch (RestClientResponseException ex) {
             if (ex.getStatusCode().value() == 409) {
                 var reloaded = lookup(id, token);
@@ -144,6 +146,7 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
         var reloaded = lookup(id, token);
         if (reloaded == null || !owned(reloaded) || !Boolean.FALSE.equals(reloaded.get("enabled")))
             throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME);
+        if (created) reloaded = normalizeNewClientDefaultScope(id, reloaded, token);
         return confirmedDisabled(reloaded, token);
     }
 
@@ -471,6 +474,69 @@ public final class KeycloakM2mClientAdministrationAdapter implements KeycloakM2m
     }
 
     private static ProjectionException projectionDrift() { return new ProjectionException(Failure.DRIFT); }
+
+    // Normalize only the known native association after a confirmed POST 201.
+    private Map<String, Object> normalizeNewClientDefaultScope(String id,
+            Map<String, Object> client, String token) {
+        if (List.of().equals(client.get("defaultClientScopes"))) return client;
+        if (!List.of("service_account").equals(client.get("defaultClientScopes"))
+                || !id.equals(client.get("clientId"))
+                || !Boolean.FALSE.equals(client.get("enabled"))
+                || !(client.get("id") instanceof String uuid) || !canonicalUuid(uuid))
+            throw failure(KeycloakM2mAdminException.Category.CONFLICT);
+        var normalized = new LinkedHashMap<>(client);
+        normalized.put("defaultClientScopes", List.of());
+        if (!restricted(normalized) || !mapperCompliant(client, token))
+            throw failure(KeycloakM2mAdminException.Category.CONFLICT);
+
+        String path = adminClientsPath() + "/" + uuid + "/default-client-scopes";
+        List<?> defaults = provisioningScopes(path, token);
+        if (defaults.size() != 1 || !(defaults.getFirst() instanceof Map<?, ?> scope)
+                || !"service_account".equals(scope.get("name"))
+                || !(scope.get("id") instanceof String scopeId) || !canonicalUuid(scopeId)
+                || !provisioningScopes(adminClientsPath() + "/" + uuid + "/optional-client-scopes", token).isEmpty())
+            throw failure(KeycloakM2mAdminException.Category.CONFLICT);
+
+        try {
+            var response = http.delete().uri(path + "/" + scopeId)
+                    .headers(h -> h.setBearerAuth(token)).retrieve().toBodilessEntity();
+            if (response.getStatusCode().value() != 204)
+                throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME);
+        } catch (RestClientResponseException ex) {
+            if (ex.getStatusCode().is5xxServerError() || ex.getStatusCode().value() == 429)
+                throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME);
+            throw classified(ex);
+        } catch (RestClientException ex) {
+            throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME);
+        }
+        // No repeated DELETE, including after ambiguous or inconsistent readback.
+        try {
+            var verified = lookup(id, token);
+            if (verified == null || !uuid.equals(verified.get("id"))
+                    || !Boolean.FALSE.equals(verified.get("enabled"))
+                    || !restricted(verified) || !mapperCompliant(verified, token)
+                    || !provisioningScopes(path, token).isEmpty()
+                    || !provisioningScopes(adminClientsPath() + "/" + uuid + "/optional-client-scopes", token).isEmpty())
+                throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME);
+            return verified;
+        } catch (RuntimeException ex) {
+            throw failure(KeycloakM2mAdminException.Category.UNKNOWN_OUTCOME);
+        }
+    }
+
+    private List<?> provisioningScopes(String path, String token) {
+        try {
+            List<?> scopes = http.get().uri(path).headers(h -> h.setBearerAuth(token))
+                    .retrieve().body(List.class);
+            if (scopes == null) throw failure(KeycloakM2mAdminException.Category.PROVIDER_FAILURE);
+            return scopes;
+        } catch (RestClientResponseException ex) { throw classified(ex); }
+          catch (RestClientException ex) { throw failure(KeycloakM2mAdminException.Category.PROVIDER_FAILURE); }
+    }
+
+    private static boolean canonicalUuid(String value) {
+        return value.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+    }
 
     private KeycloakM2mClientView confirmedDisabled(Map<String, Object> client, String token) {
         if (!Boolean.FALSE.equals(client.get("enabled")) || !audienceCompliant(client, token))

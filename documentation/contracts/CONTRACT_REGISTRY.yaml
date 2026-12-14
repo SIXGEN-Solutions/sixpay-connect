@@ -322,6 +322,7 @@ contracts:
         - "manage-clients privileges and inherited scopes require formal Security approval"
         - "Dedicated client audience mapper creation and read-back only; no realm-wide mutation"
         - "C.1 extension permits approved optional-scope associations only; runtime guard and durable coordination required before exposure"
+        - "HF01 permits only native service_account default association detachment after confirmed creation of a verified disabled managed partner client; no existing-client repair, realm mutation, privilege expansion or blind retry"
 
   # PROPOSAL ONLY. Must receive product, architecture and security approval before use.
   - id: "general-parameter-management-api-v1"
