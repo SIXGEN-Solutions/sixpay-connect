@@ -1,0 +1,15 @@
+# Combine with common + postgres + production, never with local/H2.
+# This overlay is not a deployment authorization.
+services:
+  keycloak:
+    environment:
+      KC_PROXY_HEADERS: xforwarded
+      KC_PROXY_TRUSTED_ADDRESSES: ${KEYCLOAK_TRUSTED_PROXY_ADDRESSES:?Set verified Caddy source IP or CIDR as seen by Keycloak}
+    networks:
+      private-iam:
+        aliases:
+          - iam-sandbox.laregionalebank.com
+networks:
+  private-iam:
+    external: true
+    name: ${KEYCLOAK_PRIVATE_IAM_NETWORK:?Set approved private backend-to-IAM network}
