@@ -1,0 +1,102 @@
+# KCI-06 candidate for VM-01. Not a production authorization.
+# Install individual certificate chains and keys at the indicated paths.
+# Restrict backend site to approved source CIDRs via Caddy service environment.
+# Preserve the existing frontend same-origin Nginx API forwarding.
+# Payment mTLS gateway policy must be approved/qualified before exposure.
+
+sixpay-sandbox.laregionalebank.com {
+    tls /etc/caddy/certs/sixpay-public-chain.pem /etc/caddy/certs/sixpay-public.key
+    encode zstd gzip
+    header {
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
+    reverse_proxy 127.0.0.1:8088
+}
+
+backend-sixpay-sandbox.laregionalesa.lan {
+    tls /etc/caddy/certs/backend-private-chain.pem /etc/caddy/certs/backend-private.key
+    encode zstd gzip
+    header {
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
+    @payment_initiate {
+        method POST
+        path /api/v1/payments/initiate
+    }
+    @payment_consult {
+        method GET
+        path_regexp ^/api/v1/payments/[^/]+$
+    }
+    @challenge_consult {
+        method GET
+        path_regexp ^/api/v1/payments/[^/]+/confirmation-challenge$
+    }
+    @challenge_verify {
+        method POST
+        path_regexp ^/api/v1/payments/[^/]+/confirmation-challenge/verify$
+    }
+    @challenge_resend {
+        method POST
+        path_regexp ^/api/v1/payments/[^/]+/confirmation-challenge/resend$
+    }
+    @outside_private not remote_ip {$SIXPAY_BACKEND_ALLOWED_CIDRS}
+    route {
+        respond @outside_private "Forbidden" 403
+        handle @payment_initiate {
+            reverse_proxy 127.0.0.1:8081
+        }
+        handle @payment_consult {
+            reverse_proxy 127.0.0.1:8081
+        }
+        handle @challenge_consult {
+            reverse_proxy 127.0.0.1:8081
+        }
+        handle @challenge_verify {
+            reverse_proxy 127.0.0.1:8081
+        }
+        handle @challenge_resend {
+            reverse_proxy 127.0.0.1:8081
+        }
+        handle {
+            respond "Forbidden" 403
+        }
+    }
+}
+
+(iam_upstream) {
+    reverse_proxy https://127.0.0.1:8543 {
+        header_up Host iam-sandbox.laregionalebank.com
+        transport http {
+            tls_server_name iam-sandbox.laregionalebank.com
+            tls_trust_pool file /etc/caddy/certs/iam-upstream-ca.pem
+        }
+    }
+}
+
+iam-sandbox.laregionalebank.com {
+    tls /etc/caddy/certs/iam-public-chain.pem /etc/caddy/certs/iam-public.key
+    encode zstd gzip
+    header {
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
+    @oidc_read {
+        method GET HEAD
+        path /realms/sixpay-m2m/.well-known/openid-configuration /realms/sixpay-m2m/protocol/openid-connect/certs
+    }
+    @oidc_token {
+        method POST
+        path /realms/sixpay-m2m/protocol/openid-connect/token
+    }
+    handle @oidc_read {
+        import iam_upstream
+    }
+    handle @oidc_token {
+        import iam_upstream
+    }
+    handle {
+        respond "Forbidden" 403
+    }
+}
