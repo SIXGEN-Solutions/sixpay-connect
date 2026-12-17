@@ -1,17 +1,17 @@
-"""KCI-03: explicit local IAM operator bootstrap (Keycloak 26.8.1)."""
+"""KCI-03: explicit IAM operator bootstrap for approved targets (Keycloak 26.8.1)."""
 import argparse
 import getpass
 import json
 import re
-import ssl
 import sys
 from urllib.error import HTTPError
-from urllib.parse import urlencode, urlsplit, quote
-from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler, HTTPSHandler
+from urllib.parse import urlencode, quote
+from urllib.request import Request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import verify_admin_hardening as hardening
+import iam_target
 
 def legacy_realm():
     # Backward compatibility: derive the name from the historical fixture.
@@ -21,33 +21,27 @@ CLIENT = 'sixpay-m2m-admin'
 ROLES = {'manage-clients', 'query-clients', 'view-clients'}
 FLAGS = dict.fromkeys(('standard.token.exchange.enabled', 'oauth2.jwt.authorization.grant.enabled', 'oauth2.device.authorization.grant.enabled', 'oidc.ciba.grant.enabled'), 'false')
 
-class Blocked(Exception):
-    pass
+Blocked = iam_target.Blocked
 
 def require(ok, message):
     if not ok:
         raise Blocked(message)
 
 def origin(value):
-    p = urlsplit(value)
-    require(p.scheme in ('http', 'https') and p.hostname in ('localhost', '127.0.0.1', '::1') and p.port and not (p.username or p.password or p.query or p.fragment) and p.path in ('', '/'), 'Explicit loopback origin with port required')
-    return value.rstrip('/')
+    return iam_target.origin(value)
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
 
 class API:
     def __init__(self, base, ca=None, readonly=False):
         self.base = origin(base)
         self.readonly = readonly
         self.token = None
-        context = ssl.create_default_context(cafile=ca)
-        self.opener = build_opener(ProxyHandler({}), NoRedirect(), HTTPSHandler(context=context))
+        self.opener = iam_target.make_opener(self.base, ca)
+        self._target_checked = False
 
     def call(self, path, method='GET', body=None, form=None, token=None, expected=(200,), raw_status=False):
         require(path.startswith('/') and not path.startswith('//'), 'Invalid path')
-        require(not self.readonly or method == 'GET' or (form is not None and path.endswith('/protocol/openid-connect/token')), 'Mutation blocked in read-only mode')
+        require(not self.readonly or method == 'GET' or (method == 'POST' and form is not None and re.fullmatch(r'/realms/[a-zA-Z0-9_.-]{1,80}/protocol/openid-connect/token', path)), 'Mutation blocked in read-only mode')
         headers = {'Accept': 'application/json'}
         if token or self.token and form is None:
             headers['Authorization'] = 'Bearer ' + (token or self.token)
@@ -73,11 +67,19 @@ class API:
         return (status, result) if raw_status else result
 
     def login(self, name, password):
+        if iam_target.explicit() and not self._target_checked:
+            discovery = self.call('/realms/master/.well-known/openid-configuration')
+            require(isinstance(discovery, dict) and discovery.get('issuer') == iam_target.issuer_for(self.base, 'master'), 'Master discovery issuer mismatch')
+            self._target_checked = True
         result = self.call('/realms/master/protocol/openid-connect/token', 'POST', form={'grant_type':'password','client_id':'admin-cli','username':name,'password':password})
         require(isinstance(result, dict) and isinstance(result.get('access_token'), str) and result['access_token'], 'No admin access token')
         self.token = result['access_token']
         info = self.call('/admin/serverinfo')
         require(info.get('systemInfo', {}).get('version') == '26.8.1', 'Unsupported Keycloak version')
+        master_id = iam_target.expected_master_id()
+        if master_id:
+            master = self.call('/admin/realms/master')
+            require(isinstance(master, dict) and master.get('realm') == 'master' and master.get('id') == master_id, 'Master UUID mismatch')
         return self
 
     def get(self, path):
@@ -212,8 +214,10 @@ def main():
     p.add_argument('--bootstrap-id',help='Expected temporary user UUID; required for retirement')
     m=p.add_mutually_exclusive_group(required=True)
     for flag in ('dry-run','apply','verify'): m.add_argument('--'+flag,action='store_true')
+    iam_target.add_arguments(p)
     a=p.parse_args()
     try:
+        iam_target.configure(a, 'apply' if a.apply else 'verify' if a.verify else 'dry-run')
         a.base_url=origin(a.base_url)
         if a.technical:
             a.realm = validate_realm(a.realm if a.realm is not None else legacy_realm())
@@ -225,7 +229,7 @@ def main():
         require(a.iam_user not in ('admin','sixpay-m2m-admin'),'Choose distinct permanent IAM username')
         require(not a.retire_bootstrap or (a.apply and a.operator==a.iam_user and a.bootstrap_id and not a.technical and a.retire_bootstrap!=a.iam_user), 'Retirement requires separate apply as permanent operator and expected bootstrap UUID')
         if a.apply:
-            require(input('Type the exact target origin to authorize local IAM changes: ')==a.base_url, 'Target confirmation failed')
+            require(input('Type the exact target origin to authorize IAM changes: ')==a.base_url, 'Target confirmation failed')
         op=getpass.getpass('Existing administrator password: ')
         require(bool(op),'Password required')
         api=API(a.base_url,a.ca_file,readonly=not a.apply).login(a.operator,op)

@@ -1,4 +1,4 @@
-"""KCI-04F: orchestrate approved B/C/D/E in an isolated HTTPS lab."""
+"""KCI-04F: orchestrate approved B/C/D/E in an approved initial HTTPS target."""
 import argparse
 import getpass
 import sys
@@ -173,6 +173,7 @@ def parser():
     modes = p.add_mutually_exclusive_group(required=True)
     for mode in ('dry-run', 'apply', 'verify'):
         modes.add_argument('--' + mode, dest='mode', action='store_const', const=mode)
+    k.iam_target.add_arguments(p)
     return p
 
 
@@ -181,11 +182,12 @@ def main():
     api = None
     started = None
     try:
+        k.iam_target.configure(args, args.mode)
         base = target(args)
         k.require(sys.stdin.isatty(), 'Interactive terminal required')
         if args.mode == 'apply':
             confirmation = 'INSTALL IAM ' + base + ' ' + args.master_id + ' ' + (args.realm_id or 'ABSENT:' + args.realm) + ' ' + args.client_id
-            k.require(input('Confirm isolated lab, verified backup and exclusive window: type ' + confirmation + ': ') == confirmation,
+            k.require(input('Confirm approved target, verified backup and exclusive window: type ' + confirmation + ': ') == confirmation,
                       'Confirmation failed')
         password = getpass.getpass('Permanent IAM administrator password: ')
         k.require(bool(password), 'Password required')

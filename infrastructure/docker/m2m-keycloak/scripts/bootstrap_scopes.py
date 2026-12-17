@@ -1,4 +1,4 @@
-"""KCI-04C: install unassigned Payment scopes in the isolated HTTPS lab only."""
+"""KCI-04C: install unassigned Payment scopes for approved initial HTTPS targets."""
 import argparse
 import getpass
 import json
@@ -227,15 +227,17 @@ def main():
     modes = parser.add_mutually_exclusive_group(required=True)
     for mode in ('dry-run', 'apply', 'verify'):
         modes.add_argument('--' + mode, dest='mode', action='store_const', const=mode)
+    k.iam_target.add_arguments(parser)
     args = parser.parse_args()
     try:
+        k.iam_target.configure(args, args.mode)
         base = b.target_origin(args.base_url)
         realm_id, master_id = uid(args.realm_id), uid(args.master_id)
         k.require(realm_id != master_id and args.operator == 'sixpay-iam-admin', 'Invalid lab identity')
         expected = policy()
         k.require(sys.stdin.isatty() and Path(args.ca_file).is_file(), 'Interactive terminal and CA file required')
         if args.mode == 'apply':
-            k.require(input('Confirm isolated lab, backup and exclusive window: type INSTALL SCOPES ' + realm_id + ': ') ==
+            k.require(input('Confirm approved target, backup and exclusive window: type INSTALL SCOPES ' + realm_id + ': ') ==
                       'INSTALL SCOPES ' + realm_id, 'Confirmation failed')
         password = getpass.getpass('Permanent IAM administrator password: ')
         k.require(bool(password), 'Password required')

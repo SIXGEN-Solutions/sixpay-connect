@@ -1,4 +1,4 @@
-"""KCI-04E: apply approved OAuth policy to the isolated KCI-04D lab."""
+"""KCI-04E: apply approved OAuth policy to an approved initial KCI-04D target."""
 import argparse
 import getpass
 import json
@@ -70,7 +70,7 @@ def verify_integrated(api, args, before):
               and not delta(final_client['attributes'], ADMIN_POLICY), 'OAuth policy or identity drift')
     k.require(final_client['attributes'] == client['attributes'], 'Client attributes changed during verification')
     k.require(secrets.compare_digest(secret, api.get(path + '/client-secret').get('value', '')), 'Administrative credential changed')
-    issuer = api.base + '/realms/' + args.realm
+    issuer = k.iam_target.issuer_for(api.base, args.realm)
     status, body = api.call('/realms/' + args.realm + '/protocol/openid-connect/token', 'POST', form={'grant_type':'client_credentials','client_id':args.client_id,'client_secret':secret}, raw_status=True)
     k.require(status == 200, 'Administrative token refused')
     validate_token(body, issuer, args.client_id, 60)
@@ -112,7 +112,7 @@ def reconcile(api, args):
     k.require(after == before and not delta(new_realm, REALM_POLICY) and not delta(new_client['attributes'], ADMIN_POLICY), 'Policy or inventory readback failed')
     k.require({x:y for x,y in new_client['attributes'].items() if x not in ADMIN_POLICY} == {x:y for x,y in client['attributes'].items() if x not in ADMIN_POLICY}, 'Unrelated client attributes changed')
     k.require(secrets.compare_digest(secret, api.get(path + '/client-secret').get('value', '')), 'Administrative credential changed')
-    issuer = api.base + '/realms/' + args.realm
+    issuer = k.iam_target.issuer_for(api.base, args.realm)
     status, body = api.call('/realms/' + args.realm + '/protocol/openid-connect/token', 'POST', form={'grant_type':'client_credentials','client_id':args.client_id,'client_secret':secret}, raw_status=True)
     k.require(status == 200, 'Administrative token refused')
     validate_token(body, issuer, args.client_id, 60)
@@ -129,13 +129,15 @@ def main():
     modes = p.add_mutually_exclusive_group(required=True)
     for mode in ('dry-run','apply','verify'):
         modes.add_argument('--'+mode, dest='mode', action='store_const', const=mode)
+    k.iam_target.add_arguments(p)
     args = p.parse_args()
     try:
+        k.iam_target.configure(args, args.mode)
         base = admin.target(args)
         k.require(sys.stdin.isatty(), 'Interactive terminal required')
         if args.mode == 'apply':
             confirm = 'INSTALL OAUTH ' + base + ' ' + args.realm_id + ' ' + args.client_id
-            k.require(input('Confirm isolated lab, backup and exclusive window: type '+confirm+': ') == confirm, 'Confirmation failed')
+            k.require(input('Confirm approved target, backup and exclusive window: type '+confirm+': ') == confirm, 'Confirmation failed')
         password = getpass.getpass('Permanent IAM administrator password: ')
         k.require(bool(password), 'Password required')
         api = scopes.FreshAPI(base,args.ca_file,args.operator,password,readonly=args.mode != 'apply')

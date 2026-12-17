@@ -20,3 +20,54 @@ $PrivateEnv must point to an existing private populated file; no secrets printed
 
 ## Scope limits
 The overlay is a candidate, not a production signoff. Exact private network, human administration route, certificates and database TLS policy remain deployment parameters/decisions. Backup policy and update strategy still to approve in KCI-06; automation KCI-07. No role, Java, contract or migration change. No actual deployment or secret generation.
+
+## Explicit IAM administrative target profiles (KCI-06)
+
+The original invocation without `--environment` keeps the historical loopback
+origin guards, including the fixed KCI-04B/C/F origin. Explicit profiles use
+one shared target policy (`iam_target.py`), with HTTPS, a CA file and an
+independently selected canonical issuer origin. The administrative URL always
+has an explicit port and may differ from the issuer. Tokens and discovery are
+checked against the expected issuer, never against a value learned from a token.
+DNS results are checked before credential input and on each connection, with
+numeric socket connection to the validated destination, original Host/SNI and
+certificate hostname validation. No implicit proxies or redirects. No changes
+to realm/client/scope/role policy, version pin or initial installation guards.
+These tools do not reconcile an expanded realm or change existing secrets.
+
+Local KCI-06 example (PowerShell, run from `infrastructure/docker/m2m-keycloak`):
+
+```powershell
+$IamTarget = @('--environment','local', '--base-url','https://iam-sandbox.laregionalebank.com:8643', '--issuer-origin','https://iam-sandbox.laregionalebank.com', '--ca-file',$CaCert)
+py scripts/bootstrap_keycloak.py @IamTarget --operator kci06-bootstrap-admin --iam-user sixpay-iam-admin --dry-run
+```
+
+Use the same target options for the remaining six entry points (the standalone
+hardening verifier is read-only). Retain the original script-specific arguments,
+master/realm UUID checks, backup, exclusive operator window, and interactive
+confirmation. For explicit Apply, type the environment/target confirmation in
+addition to the original script's confirmation. An independently checked master
+UUID can also be supplied locally with `--target-master-id`.
+
+STAGING and PRODUCTION support is an execution-policy candidate, not an approval
+to operate on a bank environment. The caller must use an approved private
+administrative origin, the approved canonical issuer and CA, and exact allowed
+RFC1918/ULA addresses (repeat `--allowed-address` for each DNS address; no CIDR).
+All remote commands require `--approval-ref` from the authorized external
+change process; bootstrap commands also require an independently confirmed master UUID
+(`--master-id` where already available, otherwise `--target-master-id`; if both
+are given they must match). Apply additionally requires `--dry-run-confirmed` and an
+interactive confirmation including the environment, origin, master UUID and
+approval reference. These flags are operator attestations, not a signed change
+record or technical proof of a previous dry-run. External authorization,
+network controls, identity and certificate lifecycle (including CRL/OCSP),
+recovery/backup and admission gates remain mandatory; the current local-only
+contract approval does not authorize remote IAM access. The standalone remote
+hardening verifier requires the approved dedicated realm/client; it does not
+have a master administrator's privileges and cannot verify the master UUID.
+No actual staging/production target or secret is supplied by this patch.
+
+After installing the patch, run `py -m unittest discover -s tests -p 'test_*.py' -v`
+from `infrastructure/docker/m2m-keycloak` and
+review the repository documentation/hygiene gates. Qualify the local Dry-run
+before Apply. Do not use remote profiles without the separate required approval.

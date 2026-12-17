@@ -1,26 +1,20 @@
-"""Read-only local IAM verification; never print credentials or provider bodies."""
+"""Read-only approved-target IAM verification; never print credentials or provider bodies."""
 import getpass
 import json
 import sys
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit, quote
-from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
+from urllib.request import Request
 import argparse
 import re
 from pathlib import Path
-import ssl
 from functools import partial
-from urllib.request import HTTPSHandler
+import iam_target
 
 ROLES = {'manage-clients', 'query-clients', 'view-clients'}
 CLIENT = 'sixpay-m2m-admin'
 def legacy_realm():
     return json.loads((Path(__file__).resolve().parent / 'realm' / 'sixpay-m2m-local-realm.json').read_text(encoding='utf-8'))['realm']
-
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
 
 def request(url, token=None, form=None, ca_file=None):
     headers = {'Accept': 'application/json'}
@@ -30,7 +24,9 @@ def request(url, token=None, form=None, ca_file=None):
     if form is not None:
         data = urlencode(form).encode('ascii')
         headers['Content-Type'] = 'application/x-www-form-urlencoded'
-    opener = build_opener(ProxyHandler({}), NoRedirect(), HTTPSHandler(context=ssl.create_default_context(cafile=ca_file)))
+    p = urlsplit(url)
+    base = iam_target.origin(p.scheme + '://' + p.netloc)
+    opener = iam_target.make_opener(base, ca_file)
     try:
         with opener.open(Request(url, data=data, headers=headers), timeout=10) as resp:
             status, raw = resp.status, resp.read(2_000_001)
@@ -99,18 +95,25 @@ def main():
     parser.add_argument('--realm', help='Dedicated realm; defaults to historical fixture')
     parser.add_argument('--client-id', default=CLIENT)
     parser.add_argument('--ca-file')
+    iam_target.add_arguments(parser, verifier=True)
     args = parser.parse_args()
     try:
-        p = urlsplit(args.base_url)
-        if p.scheme not in ('http', 'https') or p.hostname not in ('localhost', '127.0.0.1', '::1') or p.username or p.password or p.query or p.fragment or p.path not in ('', '/') or p.port is None:
-            parser.error('explicit loopback origin with port required')
+        iam_target.configure(args, 'verify', verifier=True)
+        base = iam_target.origin(args.base_url)
+        if iam_target.explicit():
+            realm = args.realm or legacy_realm()
+            if not re.fullmatch(r'[a-zA-Z0-9_.-]{1,80}', realm) or realm == 'master':
+                raise ValueError('Invalid dedicated realm')
+            status, discovery = request(base + '/realms/' + realm + '/.well-known/openid-configuration', ca_file=args.ca_file)
+            if status != 200 or not isinstance(discovery, dict) or discovery.get('issuer') != iam_target.issuer_for(base, realm):
+                raise ValueError('Discovery issuer mismatch')
         if not sys.stdin.isatty():
             parser.error('interactive terminal required for secret input')
-        secret = getpass.getpass('Current local admin client secret: ')
+        secret = getpass.getpass('Current admin client secret: ')
         if not secret:
             parser.error('secret required')
-        return 0 if verify(args.base_url.rstrip('/'), secret, call=partial(request, ca_file=args.ca_file), realm=args.realm, client_id=args.client_id) else 1
-    except (URLError, OSError, ValueError, TypeError, KeyError, KeyboardInterrupt):
+        return 0 if verify(base, secret, call=partial(request, ca_file=args.ca_file), realm=args.realm, client_id=args.client_id) else 1
+    except (iam_target.Blocked, URLError, OSError, ValueError, TypeError, KeyError, KeyboardInterrupt):
         print('BLOCKED: provider communication or representation error; no body printed.', file=sys.stderr)
         return 2
 

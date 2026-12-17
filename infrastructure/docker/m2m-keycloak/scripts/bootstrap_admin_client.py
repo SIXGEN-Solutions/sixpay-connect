@@ -1,4 +1,4 @@
-"""KCI-04D: install or verify the dedicated technical administrator in an approved loopback HTTPS environment."""
+"""KCI-04D: install or verify the dedicated technical administrator in an approved initial HTTPS environment."""
 import argparse
 import getpass
 import json
@@ -81,7 +81,7 @@ def check_token(api, args, root, client, secret):
         k.require(isinstance(body, dict) and isinstance(body.get('access_token'), str), 'Missing technical token')
         token = body['access_token']
         c = claims(token)
-        k.require(c.get('iss') == api.base + '/realms/' + args.realm and c.get('azp') == args.client_id, 'Unexpected technical token identity')
+        k.require(c.get('iss') == k.iam_target.issuer_for(api.base, args.realm) and c.get('azp') == args.client_id, 'Unexpected technical token identity')
         aud = c.get('aud', [])
         k.require(isinstance(aud, (str, list)) and 'sixpay-api' not in ([aud] if isinstance(aud,str) else aud), 'Payment audience present')
         scope = c.get('scope', '')
@@ -156,13 +156,15 @@ def main():
     modes = p.add_mutually_exclusive_group(required=True)
     for mode in ('dry-run','apply','verify'):
         modes.add_argument('--'+mode, dest='mode', action='store_const', const=mode)
+    k.iam_target.add_arguments(p)
     args = p.parse_args()
     try:
+        k.iam_target.configure(args, args.mode)
         base = target(args)
         k.require(sys.stdin.isatty(), 'Interactive terminal required')
         if args.mode == 'apply':
             confirmation = 'INSTALL ADMIN ' + base + ' ' + args.realm_id + ' ' + args.client_id
-            k.require(input('Confirm isolated approved lab, backup and exclusive window: type '+confirmation+': ') == confirmation, 'Confirmation failed')
+            k.require(input('Confirm approved target, backup and exclusive window: type '+confirmation+': ') == confirmation, 'Confirmation failed')
         password = getpass.getpass('Permanent IAM administrator password: ')
         k.require(bool(password), 'Password required')
         api = scopes.FreshAPI(base,args.ca_file,args.operator,password,readonly=args.mode != 'apply')

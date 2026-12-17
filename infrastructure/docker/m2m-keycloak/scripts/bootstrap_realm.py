@@ -1,4 +1,4 @@
-"""KCI-04B: explicit realm initialization in the isolated HTTPS lab only."""
+"""KCI-04B: explicit initial realm initialization for approved HTTPS targets."""
 import argparse
 import getpass
 import json
@@ -21,7 +21,11 @@ def policy():
 
 
 def target_origin(value):
-    k.require(k.origin(value) == BASE, 'Only isolated HTTPS lab localhost:8543 is allowed')
+    base = k.origin(value)
+    if k.iam_target.explicit():
+        k.require(base.startswith('https://'), 'HTTPS required')
+        return base
+    k.require(base == BASE, 'Only isolated HTTPS lab localhost:8543 is allowed in legacy mode')
     return BASE
 
 
@@ -69,14 +73,16 @@ def main():
     modes = parser.add_mutually_exclusive_group(required=True)
     for mode in ('dry-run', 'apply', 'verify'):
         modes.add_argument('--' + mode, dest='mode', action='store_const', const=mode)
+    k.iam_target.add_arguments(parser)
     args = parser.parse_args()
     try:
+        k.iam_target.configure(args, args.mode)
         base = target_origin(args.base_url)
         expected = policy()
         k.require(sys.stdin.isatty() and Path(args.ca_file).is_file(), 'Interactive terminal and CA file required')
         k.require(args.operator == 'sixpay-iam-admin', 'Permanent lab operator required')
         if args.mode == 'apply':
-            k.require(input('Confirm isolated lab, backup and exclusive operator window by typing https://localhost:8543 sixpay-m2m: ') == BASE + ' ' + REALM, 'Confirmation failed')
+            k.require(input('Confirm approved target, backup and exclusive operator window by typing ' + base + ' ' + REALM + ': ') == base + ' ' + REALM, 'Confirmation failed')
         password = getpass.getpass('Permanent IAM administrator password: ')
         k.require(bool(password), 'Password required')
         api = k.API(base, args.ca_file, readonly=args.mode != 'apply').login(args.operator, password)
