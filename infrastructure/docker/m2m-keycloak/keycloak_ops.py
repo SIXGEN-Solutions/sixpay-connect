@@ -229,10 +229,45 @@ def main(argv=None):
     parser.add_argument('--master-id', help='Independently confirmed master UUID for initialize')
     parser.add_argument('--bootstrap-id', help='Independently confirmed temporary user UUID')
     parser.add_argument('--bootstrap-user', help='Exact temporary master administrator username')
+    parser.add_argument('--archive', help='External custom-format archive for isolated restore')
+    parser.add_argument('--archive-sha256', help='Independently recorded lowercase SHA256')
+    parser.add_argument('--isolated-restore', action='store_true', help='Attest dedicated offline restore target and exclusive window')
+    parser.add_argument('--source-pg15-confirmed', action='store_true', help='Independent PostgreSQL 15 compatibility evidence for older manifests')
+    parser.add_argument('--backup-phase', choices=('operational', 'pre-upgrade'), default='operational')
     args = parser.parse_args(argv)
     try:
         require(args.operation != 'reset' or args.environment == 'local', 'Reset forbidden outside LOCAL')
         from keycloak_lifecycle import LIFECYCLE, execute, Uncertain
+        if args.operation in ('backup', 'restore'):
+            # Reject incomplete or unauthorized recovery requests before loading
+            # external configuration. The recovery module repeats target checks.
+            require(args.environment == 'local', 'Recovery only supported in LOCAL')
+            require(args.env_file and args.backup_dir, 'External dotenv and restricted backup directory required')
+            require(bool(args.native_db_config) != bool(args.postgres_container_id),
+                    'Choose exactly one database strategy')
+            require(not args.postgres_container_id or re.fullmatch(r'[a-f0-9]{64}', args.postgres_container_id),
+                    'Full PostgreSQL container ID required')
+            require(not any((args.deploy, args.final_env_file, args.master_id, args.bootstrap_id, args.bootstrap_user)),
+                    'Initialization options not applicable')
+            require(args.dry_run or args.confirm, 'Explicit project confirmation required')
+            if args.operation == 'backup':
+                require(args.container_id and re.fullmatch(r'[a-f0-9]{64}', args.container_id)
+                        and not any((args.archive, args.archive_sha256, args.isolated_restore, args.source_pg15_confirmed)),
+                        'Backup requires exact Keycloak ID; restore options forbidden')
+            else:
+                require(not args.container_id and args.archive and args.archive_sha256
+                        and re.fullmatch(r'[a-f0-9]{64}', args.archive_sha256)
+                        and args.isolated_restore and args.backup_phase == 'operational',
+                        'Restore requires archive, SHA256 and explicit isolated restore attestation')
+            from keycloak_recovery import execute as recovery_execute
+            cfg = load_config(args.config, args.environment)
+            try:
+                return recovery_execute(cfg, args)
+            except Uncertain as exc:
+                print('UNCERTAIN: ' + str(exc), file=sys.stderr)
+                return 4
+        require(not any((args.archive, args.archive_sha256, args.isolated_restore, args.source_pg15_confirmed))
+                and args.backup_phase == 'operational', 'Recovery options require backup or restore')
         if args.deploy or args.native_db_config or args.operation == 'initialize' and args.final_env_file:
             from keycloak_installation import execute as industrial_execute
             cfg = load_config(args.config, args.environment)

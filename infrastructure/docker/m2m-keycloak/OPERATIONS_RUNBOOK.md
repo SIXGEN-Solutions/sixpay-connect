@@ -267,3 +267,45 @@ runtime. Reuse prior KCI07-02V evidence for unchanged legacy lifecycle, with
 regression tests. Caddy provisioning, host capacity and SELinux validation,
 approved production target admission, backup/restore automation and encrypted
 offsite copies are not implemented by this patch. Do not deploy to production.
+
+## KCI07-04 — LOCAL backup and isolated SQL restore
+
+Use the existing final bootstrap-free dotenv and protected external backup directory.
+Keep an exclusive operator window. Windows ACL and encryption remain operator
+responsibilities; POSIX owner-only permissions are checked. No automatic deletion,
+retention, offsite copy or scheduler is installed. Retain the sole usable recovery
+point and pre-upgrade archives until recovery acceptance. The existing common dump
+function supplies the manifest, and operational backups add version/duration evidence.
+
+```powershell
+$Common = @('--environment','local','--config',$OpsConfig,'--postgres-container-id',$PgId,'--env-file',$FinalEnv,'--backup-dir',$ProtectedBackupDir)
+py keycloak_ops.py backup @Common --container-id $KeycloakId --dry-run
+py keycloak_ops.py backup @Common --container-id $KeycloakId --confirm $Project
+# Optional --backup-phase pre-upgrade
+```
+
+For native PostgreSQL replace the container ID option with `--native-db-config`
+and the approved external JSON. Restore requires a DIFFERENT dedicated LOCAL project,
+a genuinely empty database, no Keycloak container, no other database sessions,
+independent network/endpoint ownership and a protected copy of the archive and
+manifest (including evidence sidecar when available). Select only trusted archives.
+A manifest and checksum do not authenticate untrusted SQL archives. Use an
+independently recorded lowercase SHA256. Never reuse a live source database.
+
+```powershell
+# $RestoreCommon contains TARGET config, target PG ID (or native JSON),
+# target final dotenv and directory holding the trusted archive and manifest.
+py keycloak_ops.py restore @RestoreCommon --archive $Archive --archive-sha256 $Sha256 --isolated-restore --dry-run
+py keycloak_ops.py restore @RestoreCommon --archive $Archive --archive-sha256 $Sha256 --isolated-restore --confirm $RestoreProject
+```
+
+For KCI07-03 post-initialization manifests lacking version evidence, independently
+confirm PostgreSQL 15 compatibility and add `--source-pg15-confirmed`. Manual
+legacy dumps without JSON manifests are not accepted by this CLI. Pre-IAM and
+pre-retirement archives are rejected. Restore uses a single transaction without
+clean/create or owner/ACL replay; DBA must prepare ownership and ACL separately.
+SQL readback is not full recovery. Keep Keycloak offline until revoked identities,
+rotated credentials, bootstrap absence, UUIDs, token continuity and duplicate
+signing identity isolation have been reconciled and approved. Code 4 means inspect
+before any retry. Production remains blocked. Daily scheduling, 30-day retention,
+encrypted offsite copy, alerting and recovery/RTO qualification remain open.
