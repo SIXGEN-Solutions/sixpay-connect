@@ -216,3 +216,7 @@ present in the actual container environment, readiness is healthy, the
 permanent identity and technical client UUIDs persist, and the retired user
 is absent. Qualify both initial bootstrap and post-retirement startup in
 separate disposable environments; never reset existing storage for this test.
+
+For the KCI-06 reverse-proxy overlay and permanent private human administration
+configuration, see [config/kci06/README.md](config/kci06/README.md). The direct
+TLS and historical local combinations above are unchanged.

@@ -71,3 +71,81 @@ After installing the patch, run `py -m unittest discover -s tests -p 'test_*.py'
 from `infrastructure/docker/m2m-keycloak` and
 review the repository documentation/hygiene gates. Qualify the local Dry-run
 before Apply. Do not use remote profiles without the separate required approval.
+
+## KCI-06 — private human administration ingress
+
+The public IAM issuer is unchanged. The KCI-06 overlay requires
+`KEYCLOAK_ADMIN_HTTPS_HOSTNAME` (full HTTPS origin, no path/query/fragment).
+Set it to the same origin as Caddy `SIXPAY_IAM_ADMIN_ORIGIN`, distinct from
+`KEYCLOAK_HTTPS_HOSTNAME`. This is not a realm frontendUrl change. The existing
+private REST/script URL and backend route remain available; do not change the
+canonical issuer used by scripts. Do not change roles, credentials or realms.
+
+Keycloak hostname v2 uses the frontend origin for master authentication and
+some static resources. The canonical site therefore admits `/realms/master`
+and descendants and `/resources` and descendants **only** from approved direct
+administration sources. `/admin` and `/admin/*` remain forbidden on the canonical
+site even from those sources. The separate admin listener permits admin,
+master and resources paths only after checking the same source allowlist;
+management endpoints and all other paths are denied. Public M2M discovery,
+JWKS and token paths are unchanged. Do not configure trusted proxies in front
+of these source checks: `remote_ip` must be the real immediate client IP, not
+an untrusted forwarded header or a shared NAT/proxy address. Firewall and DNS
+restrictions are mandatory for remote use. Do not use 0.0.0.0/0, ::/0, broad
+shared client ranges or a shared NAT address as an administrative allowlist.
+If client source identity cannot be distinguished, do not activate this design;
+use a dedicated private ingress/split DNS after security approval.
+
+Set these nonsecret Caddy service environment values (not the Keycloak dotenv):
+
+| Variable | LOCAL example | STAGING/PRODUCTION |
+|---|---|---|
+| SIXPAY_IAM_ADMIN_ORIGIN | https://iam-sandbox.laregionalebank.com:9444 | approved distinct private HTTPS FQDN |
+| SIXPAY_IAM_ADMIN_BIND | 127.0.0.1 | approved private listener IP |
+| SIXPAY_IAM_ADMIN_ALLOWED_CIDRS | 127.0.0.1/32 | exact approved direct admin source IPs/CIDRs |
+| SIXPAY_IAM_ADMIN_CERT_FILE | /etc/caddy/certs/iam-public-chain.pem | private hostname certificate chain |
+| SIXPAY_IAM_ADMIN_KEY_FILE | /etc/caddy/certs/iam-public.key | matching protected private key |
+| SIXPAY_IAM_UPSTREAM_PORT | 8643 | actual Keycloak loopback published port (normally 8543) |
+
+LOCAL uses the same DNS name and existing TLS certificate on a distinct port,
+not the direct Keycloak port. Preserve the existing loopback binding for all
+three original Caddy sites and global `auto_https disable_redirects` in the
+local deployed copy. The repository example retains its original sandbox public
+site names; adapt all public names and certificate/SNI paths as required for
+other environments. In remote environments, provision DNS, certificate SAN,
+private bind IP, firewall and distinct trusted source policy before activation.
+If a private admin listener and public site share port 443, review Caddy listener
+bindings to avoid wildcard/private socket conflicts; use a dedicated port or
+explicitly disjoint interface bindings. Do not copy LOCAL addresses to remote.
+Use a separate reviewed service configuration for Caddy; never print secrets.
+
+### Rollout and acceptance (operator executed)
+
+1. Preserve the active Caddyfile and its service drop-ins, private dotenv and
+   the current post-retirement recovery point. Do not overwrite unrelated local
+   bindings. Set the new origin and Caddy environment values. Validate exact
+   source ranges and listener/DNS/TLS, then `docker compose @Compose config --quiet`
+   and `caddy validate --config <candidate> --adapter caddyfile` with the same
+   service environment and service-user certificate permissions.
+2. In an approved maintenance window, recreate only Keycloak (`up -d --no-deps
+   --force-recreate keycloak`), wait for healthy, and reload Caddy only after
+   validation. Do not recreate PostgreSQL or supply bootstrap credentials.
+3. From an authorized browser open `<admin-origin>/admin/master/console/`,
+   authenticate with the permanent admin, navigate to sixpay-m2m and inspect
+   the existing client credential without rotation. Confirm TLS trust, no
+   redirect loop, and unchanged public M2M issuer. Verify the existing private
+   script target and technical client. Test public OIDC/JWKS/token on 443.
+4. From a genuinely unauthorized source verify 403 for canonical `/admin/`,
+   `/realms/master/...` and `/resources/...`, including POST token to master;
+   verify forged X-Forwarded-For cannot grant access and the private listener
+   is unreachable or denied. From the admin source canonical `/admin/` must
+   still return 403; master authentication is now intentionally allowed there.
+   LOCAL loopback cannot establish a distinct external source proof by itself.
+   Confirm no public 9000/5432 and no new bootstrap user. No token/secret in logs.
+5. Roll back by restoring previous Caddy config/environment and removing the
+   new overlay setting via the reviewed Git diff, then recreate only Keycloak
+   with prior config; preserve DB and credentials. Do not reset or restore DB
+   for a hostname-only rollback. Remote activation requires separate approval.
+
+This is a configuration candidate. Static tests do not prove browser login,
+source isolation, TLS or production admission; those are runtime gates.

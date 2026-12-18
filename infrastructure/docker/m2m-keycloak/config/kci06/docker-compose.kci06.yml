@@ -3,6 +3,7 @@
 services:
   keycloak:
     environment:
+      KC_HOSTNAME_ADMIN: ${KEYCLOAK_ADMIN_HTTPS_HOSTNAME:?Set approved private administration HTTPS URL}
       KC_PROXY_HEADERS: xforwarded
       KC_PROXY_TRUSTED_ADDRESSES: ${KEYCLOAK_TRUSTED_PROXY_ADDRESSES:?Set verified Caddy source IP or CIDR as seen by Keycloak}
     networks:

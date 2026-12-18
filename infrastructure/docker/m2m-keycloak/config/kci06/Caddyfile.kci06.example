@@ -66,8 +66,10 @@ backend-sixpay-sandbox.laregionalesa.lan {
 }
 
 (iam_upstream) {
-    reverse_proxy https://127.0.0.1:8543 {
-        header_up Host iam-sandbox.laregionalebank.com
+    reverse_proxy https://127.0.0.1:{$SIXPAY_IAM_UPSTREAM_PORT:8543} {
+        header_up Host {hostport}
+        header_up -X-Forwarded-Port
+        header_up -Forwarded
         transport http {
             tls_server_name iam-sandbox.laregionalebank.com
             tls_trust_pool file /etc/caddy/certs/iam-upstream-ca.pem
@@ -90,6 +92,15 @@ iam-sandbox.laregionalebank.com {
         method POST
         path /realms/sixpay-m2m/protocol/openid-connect/token
     }
+    # Admin console authenticates against the canonical frontend origin.
+    # Only directly connected, approved administration sources may use these paths.
+    @private_admin_frontend {
+        remote_ip {$SIXPAY_IAM_ADMIN_ALLOWED_CIDRS}
+        path /realms/master /realms/master/* /resources /resources/*
+    }
+    handle @private_admin_frontend {
+        import iam_upstream
+    }
     handle @oidc_read {
         import iam_upstream
     }
@@ -98,5 +109,22 @@ iam-sandbox.laregionalebank.com {
     }
     handle {
         respond "Forbidden" 403
+    }
+}
+
+# Private human administration listener; never use public source CIDRs.
+{$SIXPAY_IAM_ADMIN_ORIGIN} {
+    bind {$SIXPAY_IAM_ADMIN_BIND}
+    tls {$SIXPAY_IAM_ADMIN_CERT_FILE} {$SIXPAY_IAM_ADMIN_KEY_FILE}
+    @outside_admin not remote_ip {$SIXPAY_IAM_ADMIN_ALLOWED_CIDRS}
+    @admin_paths path /admin /admin/* /resources /resources/* /realms/master /realms/master/*
+    route {
+        respond @outside_admin "Forbidden" 403
+        handle @admin_paths {
+            import iam_upstream
+        }
+        handle {
+            respond "Forbidden" 403
+        }
     }
 }
