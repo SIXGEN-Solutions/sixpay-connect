@@ -309,3 +309,66 @@ rotated credentials, bootstrap absence, UUIDs, token continuity and duplicate
 signing identity isolation have been reconciled and approved. Code 4 means inspect
 before any retry. Production remains blocked. Daily scheduling, 30-day retention,
 encrypted offsite copy, alerting and recovery/RTO qualification remain open.
+
+## KCI07-05/06 — Guarded maintenance candidate
+
+The qualified reference remains Keycloak 26.8.1. `upgrade` validates a newer
+version pinned by SHA256, a change reference and compatibility qualification
+reference. `--dry-run` is offline. `--prepare-upgrade` explicitly performs only
+current-runtime verification and a pre-upgrade backup via KCI07-04; it does not
+pull or start the candidate. Actual version change is blocked until an approved
+version-specific migration and verifier update (existing IAM checks pin 26.8.1).
+References are operator attestations, not independently verified approvals.
+Do not infer staging/production admission. Before actual migration require an
+independently restored copy, encrypted offsite backup, documented compatibility,
+identity baseline and recovery acceptance.
+
+```powershell
+$Common = @('--environment','local','--config',$OpsConfig,'--postgres-container-id',$PgId,'--env-file',$FinalEnv,'--backup-dir',$ProtectedBackupDir)
+# $Candidate is the exact reviewed quay.io/keycloak/keycloak:VERSION@sha256:DIGEST
+$Upgrade = $Common + @('--container-id',$KeycloakId,'--candidate-image',$Candidate,'--change-ref',$ChangeRef,'--qualification-ref',$QualificationRef)
+py keycloak_ops.py upgrade @Upgrade --dry-run
+# Preparation only, no candidate migration:
+py keycloak_ops.py upgrade @Upgrade --prepare-upgrade --maintenance-reviewed --confirm $Project
+```
+
+`rollback` reuses the transactional restore path, accepts only a verified
+pre-upgrade archive of the qualified reference, requires a DIFFERENT empty
+isolated project and no Keycloak container on that target. It never rolls an
+image back on migrated data or starts duplicate signing identities. For native
+PostgreSQL replace the Docker PG ID with the approved `--native-db-config`.
+Use the target's own config, final dotenv, backup directory and DB identity.
+
+```powershell
+$Rollback = $TargetCommon + @('--archive',$Archive,'--archive-sha256',$Hash,'--isolated-restore','--change-ref',$ChangeRef)
+py keycloak_ops.py rollback @Rollback --dry-run
+py keycloak_ops.py rollback @Rollback --maintenance-reviewed --confirm $TargetProject
+```
+
+SQL restore is not functional rollback acceptance. Keep target offline pending
+reconciliation of post-backup rotations/revocations, functional verification
+and explicit recovery approval. Never activate duplicate signing identities.
+
+`reset` is destructive, Docker PostgreSQL only, on a NEW dedicated project
+matching `sixpay-keycloak-kci07-disposable-<suffix>` with exact full IDs and
+volume `<project>-pgdata`. Existing KCI06/KCI07 projects are excluded. Stop
+Keycloak first using its existing lifecycle operation. Exclusive operator window,
+protected external backup directory and independent disposable-target approval
+are mandatory; no other DB sessions or volume users. The command requires a
+separate interactive DELETE confirmation, creates and verifies a backup before
+removing exact stopped Keycloak and dedicated PostgreSQL containers/volume.
+Networks and backups remain. Native PostgreSQL reset is forbidden. No force,
+prune, automatic retry or recreation. After reset, manually provision a new
+empty database and follow the fresh install workflow. Exit 4 means uncertainty;
+inspect actual state before any further action. Do not execute on existing labs.
+
+```powershell
+$Reset = $DisposableCommon + @('--container-id',$DisposableKeycloakId,'--reset-volume',"$DisposableProject-pgdata",'--disposable-reset','--change-ref',$ChangeRef)
+py keycloak_ops.py reset @Reset --dry-run
+# Only on separately approved disposable laboratory after stopping Keycloak:
+py keycloak_ops.py reset @Reset --maintenance-reviewed --confirm $DisposableProject
+```
+
+All maintenance is LOCAL only. Actual candidate migration, functional rollback,
+reset/rebuild, offsite encryption/retention and target admission are not qualified
+by the unit tests. Run the Python suite and applicable repository gates.

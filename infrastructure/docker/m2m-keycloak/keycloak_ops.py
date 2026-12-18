@@ -17,7 +17,7 @@ REPO = ROOT.parents[2]
 IMAGE = 'quay.io/keycloak/keycloak:26.8.1'
 REALM = 'sixpay-m2m'
 OPERATIONS = ('install', 'initialize', 'start', 'verify', 'restart', 'stop',
-              'backup', 'restore', 'upgrade', 'reset')
+              'backup', 'restore', 'upgrade', 'rollback', 'reset')
 ENVIRONMENTS = ('local', 'staging', 'production')
 FIELDS = {'environment', 'compose_project', 'docker_context', 'direct_origin',
           'issuer_origin', 'ca_file', 'allowed_addresses', 'approval_ref'}
@@ -234,10 +234,29 @@ def main(argv=None):
     parser.add_argument('--isolated-restore', action='store_true', help='Attest dedicated offline restore target and exclusive window')
     parser.add_argument('--source-pg15-confirmed', action='store_true', help='Independent PostgreSQL 15 compatibility evidence for older manifests')
     parser.add_argument('--backup-phase', choices=('operational', 'pre-upgrade'), default='operational')
+    parser.add_argument('--candidate-image', help='Approved version and immutable digest for upgrade planning')
+    parser.add_argument('--change-ref', help='External maintenance approval reference')
+    parser.add_argument('--qualification-ref', help='External candidate compatibility qualification reference')
+    parser.add_argument('--prepare-upgrade', action='store_true', help='Verify current runtime and back up; never start candidate')
+    parser.add_argument('--maintenance-reviewed', action='store_true', help='Attest prior reviewed dry-run and exclusive window')
+    parser.add_argument('--reset-volume', help='Exact dedicated disposable PostgreSQL volume')
+    parser.add_argument('--disposable-reset', action='store_true', help='Attest target is a disposable LOCAL laboratory')
     args = parser.parse_args(argv)
     try:
         require(args.operation != 'reset' or args.environment == 'local', 'Reset forbidden outside LOCAL')
         from keycloak_lifecycle import LIFECYCLE, execute, Uncertain
+        if args.operation in ('upgrade', 'rollback', 'reset'):
+            from keycloak_maintenance import validate_args, execute as maintenance_execute
+            validate_args(args)
+            cfg = load_config(args.config, args.environment)
+            try:
+                return maintenance_execute(cfg, args)
+            except Uncertain as exc:
+                print('UNCERTAIN: ' + str(exc), file=sys.stderr)
+                return 4
+        require(not any((args.candidate_image, args.change_ref, args.qualification_ref,
+                         args.prepare_upgrade, args.maintenance_reviewed, args.reset_volume,
+                         args.disposable_reset)), 'Maintenance options not applicable')
         if args.operation in ('backup', 'restore'):
             # Reject incomplete or unauthorized recovery requests before loading
             # external configuration. The recovery module repeats target checks.
