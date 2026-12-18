@@ -222,10 +222,27 @@ def main(argv=None):
     parser.add_argument('--container-id', help='Full existing container ID for lifecycle')
     parser.add_argument('--postgres-container-id', help='Full dedicated LOCAL PostgreSQL container ID')
     parser.add_argument('--confirm', help='Explicit dedicated project confirmation')
+    parser.add_argument('--deploy', action='store_true', help='Install a fresh Keycloak; default install only prepares')
+    parser.add_argument('--native-db-config', help='External approved native PostgreSQL target JSON')
+    parser.add_argument('--final-env-file', help='External bootstrap-free dotenv for initialize')
+    parser.add_argument('--backup-dir', help='Existing restricted external directory for initialization backups')
+    parser.add_argument('--master-id', help='Independently confirmed master UUID for initialize')
+    parser.add_argument('--bootstrap-id', help='Independently confirmed temporary user UUID')
+    parser.add_argument('--bootstrap-user', help='Exact temporary master administrator username')
     args = parser.parse_args(argv)
     try:
         require(args.operation != 'reset' or args.environment == 'local', 'Reset forbidden outside LOCAL')
         from keycloak_lifecycle import LIFECYCLE, execute, Uncertain
+        if args.deploy or args.native_db_config or args.operation == 'initialize' and args.final_env_file:
+            from keycloak_installation import execute as industrial_execute
+            cfg = load_config(args.config, args.environment)
+            try:
+                return industrial_execute(cfg, args)
+            except Uncertain as exc:
+                print('UNCERTAIN: ' + str(exc), file=sys.stderr)
+                return 4
+        require(not any((args.final_env_file, args.backup_dir, args.master_id,
+                         args.bootstrap_id, args.bootstrap_user)), 'Initialization options require initialize')
         require(args.operation == 'verify' or args.operation in LIFECYCLE, 'Operation not implemented in this release; no action performed')
         cfg = load_config(args.config, args.environment)
         if args.operation in LIFECYCLE:

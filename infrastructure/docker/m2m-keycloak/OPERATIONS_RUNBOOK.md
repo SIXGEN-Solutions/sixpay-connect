@@ -159,3 +159,111 @@ lifecycle qualification. Existing LOCAL `verify` remains supported for KCI-06.
 python -m unittest discover -s tests -p 'test_keycloak_*.py' -v
 python -m unittest discover -s tests -p 'test_*.py' -v
 ```
+
+## KCI07-03 — Common installation/initialization candidate
+
+The existing `install` remains preparation-only unless `--deploy` is explicitly
+provided. New `install --deploy` and `initialize` are fresh-install commands,
+never adopt or repair an existing database automatically. Preserve the qualified
+KCI07-02 lifecycle command syntax. The new PostgreSQL-native adapter is separate
+from the IAM target environment: native database qualification is possible in a
+new isolated LOCAL IAM project, not an admission to STAGING or PRODUCTION.
+The remote lifecycle guard is unchanged. Native endpoint, private route, approved
+PKI, firewall and exact address/host/port must be supplied by the DBA/security
+team; do not reuse a live bank database. No database service administration.
+
+Prerequisites (manual/DBA/OS responsibility): approved image tags, dedicated
+external networks, existing dedicated empty `keycloakdb` owned by nonprivileged
+`keycloak_user`, credentials and CA outside Git, protected filesystem/ACL,
+independent Caddy already validated and running with the approved ingress policy,
+loopback IAM origins, exclusive operator window, adequate CPU/RAM/disk and
+verified host port availability. The native PG bridge must allow egress to the
+approved private PostgreSQL endpoint (not `--internal`); the Docker PG bridge
+remains dedicated/internal as in KCI07-02. Restrict firewall/egress and `pg_hba.conf`
+on native hosts. No public database port. Network names alone are not isolation
+proof. On Linux maintain SELinux enforcing and approved file labels; on Windows
+verify NTFS ACL and effective container UID/GID. Never use world-readable private
+keys or disable TLS verification. CA revocation/renewal requires approved PKI;
+LOCAL Schannel best-effort is not a production setting.
+
+### Local PostgreSQL Docker
+
+Use a NEW dedicated KCI07 project, not KCI06 or the initialized KCI07 lifecycle
+project. Prepare Caddy/PKI/PostgreSQL manually using INSTALLATION.md and KCI06
+runbooks, with matching origins and ports. A protected initial dotenv contains
+both bootstrap settings. Prepare a second external dotenv with exactly the same
+configuration, except the two bootstrap lines completely removed. Keep both
+protected; only the final dotenv may be used after retirement. Dispose of the
+obsolete initial credential file through the approved secret handling procedure.
+
+```powershell
+$Common = @('--environment','local','--config',$OpsConfig,'--postgres-container-id',$PgId)
+py keycloak_ops.py install @Common --env-file $InitialEnv --deploy --dry-run
+py keycloak_ops.py install @Common --env-file $InitialEnv --deploy --confirm $Project
+# Record the full installed container ID; independently identify master and
+# temporary administrator UUIDs from the private admin console/API.
+$Init = $Common + @('--container-id',$KeycloakId,'--env-file',$InitialEnv,'--final-env-file',$FinalEnv,'--backup-dir',$ProtectedBackupDir,'--master-id',$MasterId,'--bootstrap-id',$BootstrapId,'--bootstrap-user',$BootstrapUser)
+py keycloak_ops.py initialize @Init --dry-run
+py keycloak_ops.py initialize @Init --confirm $Project
+```
+
+`initialize` requires an interactive terminal. Existing IAM scripts request
+credentials and explicit confirmations; do not pipe passwords. It checks the
+fresh master and bootstrap identity; generates validated local pre-IAM and
+pre-retirement archives; creates/verifies permanent admin and catalogue using
+existing scripts; retires bootstrap; recreates only Keycloak from the final
+bootstrap-free dotenv; checks IAM IDs, secret continuity (in memory), runtime
+TLS/OIDC and creates a post-initialization archive. It prints the new full ID.
+Use that ID for lifecycle, not the old ID. If any mutation is uncertain (code 4),
+stop and inspect; no automatic retry, cleanup or rollback. Do not replay on an
+already initialized lab. Archives include IAM secrets and are not encrypted by
+this LOCAL candidate; protect with filesystem permissions, and use the approved
+encrypted offsite procedure before production. Archive listing is not a restore.
+
+### Native PostgreSQL adapter (candidate, LOCAL only)
+
+Create a separate nonsecret JSON file outside Git using these fields (examples
+are placeholders, not approved addresses):
+
+```json
+{"host":"pg-iam.example.test","address":"192.168.50.2","port":5432,"ca_file":"/secure/pg-ca.pem","approval_ref":"LAB-APPROVAL"}
+```
+
+The private PostgreSQL DNS name must match the server certificate, address must
+be the exact approved RFC1918 IPv4 endpoint, and the CA must be external. The
+native host is independently operated; no container ID or Docker PG volume is
+used. The initial and final dotenv both contain the existing PG variables plus:
+
+```dotenv
+KEYCLOAK_PG_HOST=pg-iam.example.test
+KEYCLOAK_PG_PORT=5432
+KEYCLOAK_PG_ADDRESS=192.168.50.2
+KEYCLOAK_PG_CA_FILE=/secure/pg-ca.pem
+KEYCLOAK_PG_NETWORK=<dedicated-project>-pg-net
+```
+
+Use a dedicated non-internal bridge for the PostgreSQL connection. The CLI adds
+`docker-compose.native-postgres.yml` automatically, pins libpq hostaddr and
+JVM extra_hosts, requires `verify-full` and a read-only CA mount, and checks
+actual probe TLS/endpoint and existing SQL privilege readiness. Native mode
+uses the same installation/initialization logic and lifecycle implementation.
+Replace `--postgres-container-id $PgId` in `$Common` with
+`--native-db-config $NativeDbConfig`; never supply both. Native start/restart
+also require `--env-file $FinalEnv` for actual SQL/TLS readiness; native stop
+uses the exact existing container ID without connecting to PostgreSQL. Native
+configuration and runtime checks do not prove production network isolation,
+certificate revocation, offsite recoverability or cross-database denial.
+
+### Validation and reserves
+
+```bash
+python -m unittest discover -s tests -p 'test_keycloak_*.py' -v
+python -m unittest discover -s tests -p 'test_*.py' -v
+```
+
+New deployment/initialization and native adapter require integrated LOCAL
+qualification; mocked tests alone are not proof of Docker/Keycloak/PostgreSQL
+runtime. Reuse prior KCI07-02V evidence for unchanged legacy lifecycle, with
+regression tests. Caddy provisioning, host capacity and SELinux validation,
+approved production target admission, backup/restore automation and encrypted
+offsite copies are not implemented by this patch. Do not deploy to production.

@@ -89,7 +89,7 @@ def pg_guard(cfg, expected, running=True, keycloak_id=None):
                 'Unexpected active peer on dedicated PostgreSQL network')
 
 
-def target(cfg, expected):
+def target(cfg, expected, preparing=False, native=None):
     context(cfg)
     ids = ops.docker(cfg, 'ps', '-a', '--no-trunc', '--filter',
                      'label=com.docker.compose.project=' + cfg['compose_project'], '--filter',
@@ -112,7 +112,13 @@ def target(cfg, expected):
                 and labels.get('com.docker.compose.service') == 'keycloak', 'Container identity mismatch')
     ops.require(image == ops.IMAGE and json.loads(cmd) == ['start'] and network != 'host'
                 and privileged == 'false', 'Unexpected runtime profile')
-    runtime_guard(cfg, env)
+    if native:
+        from keycloak_installation import native_runtime
+        native_runtime(cfg, native, expected, env, mounts)
+        runtime_guard(cfg, {**env, 'KC_DB_URL_HOST': cfg['compose_project'] + '-postgres',
+                           'KC_DB_URL_PORT': '5432'}, preparing=preparing, native=True)
+    else:
+        runtime_guard(cfg, env, preparing=preparing)
     names = set(json.loads(networks))
     project = cfg['compose_project']
     ops.require(names == {project + '_default', project + '-pg-net', project + '-iam-net'},
@@ -121,13 +127,15 @@ def target(cfg, expected):
     ops.require(bool(bindings) and all(b.get('HostIp') in ('127.0.0.1', '::1') and
                 b.get('HostPort') == str(urlsplit(cfg['direct_origin']).port) for b in bindings)
                 and not any(v for k, v in ports.items() if k != '8443/tcp'), 'Unexpected port bindings')
-    ops.require(len(mounts) == 2 and {m.get('Destination') for m in mounts} == {
-        '/opt/keycloak/conf/kci-server.crt', '/opt/keycloak/conf/kci-server.key'} and
-        all(m.get('Type') == 'bind' and m.get('RW') is False for m in mounts), 'Unexpected mounts')
+    destinations = {'/opt/keycloak/conf/kci-server.crt', '/opt/keycloak/conf/kci-server.key'}
+    if native:
+        destinations.add('/opt/keycloak/conf/kci-pg-ca.pem')
+    ops.require(len(mounts) == len(destinations) and {m.get('Destination') for m in mounts} == destinations and
+                all(m.get('Type') == 'bind' and m.get('RW') is False for m in mounts), 'Unexpected mounts')
     return state, health
 
 
-def runtime_guard(cfg, env, preparing=False):
+def runtime_guard(cfg, env, preparing=False, native=False):
     expected = {'KC_DB': 'postgres', 'KC_HTTP_ENABLED': 'false', 'KC_HOSTNAME_STRICT': 'true',
                 'KC_HOSTNAME': cfg['issuer_origin'], 'KC_DB_URL_DATABASE': 'keycloakdb',
                 'KC_DB_USERNAME': 'keycloak_user', 'KC_DB_SCHEMA': 'public'}
@@ -136,6 +144,10 @@ def runtime_guard(cfg, env, preparing=False):
                 str(env.get('KC_DB_URL_PORT')) == '5432' and
                 not any(k in env for k in ('KEYCLOAK_ADMIN', 'KEYCLOAK_ADMIN_PASSWORD')),
                 'Unexpected runtime or database configuration')
+    ops.require(not any(k in env for k in ('KC_DB_URL', 'KC_DB_URL_FULL')),
+                'Full JDBC URL override forbidden')
+    ops.require(native or not any(k in env for k in ('KC_DB_URL_PROPERTIES', 'KC_DB_TLS_MODE', 'KC_DB_TLS_TRUST_STORE_FILE')),
+                'Native TLS configuration requires explicit native strategy')
     bootstrap = ('KC_BOOTSTRAP_ADMIN_USERNAME', 'KC_BOOTSTRAP_ADMIN_PASSWORD')
     present = [k for k in bootstrap if k in env and (not preparing or env[k] is not None)]
     if preparing and present:
@@ -145,11 +157,13 @@ def runtime_guard(cfg, env, preparing=False):
         ops.require(not present, 'Bootstrap credentials must be absent for lifecycle')
 
 
-def install(cfg, env_file):
+def prepare(cfg, env_file, native=None):
     context(cfg)
     args = ['compose', '-p', cfg['compose_project'], '--env-file', str(env_file)]
     for f in FILES:
         args.extend(('-f', f))
+    if native:
+        args.extend(('-f', 'docker-compose.native-postgres.yml'))
     # Resolved configuration contains secrets: keep in memory, never print.
     env = command_env()
     result = subprocess.run(['docker', '--context', cfg['docker_context'], *args, 'config', '--format', 'json'],
@@ -169,7 +183,14 @@ def install(cfg, env_file):
                 and pe['PGDATABASE'] == e['KC_DB_URL_DATABASE'] and pe['PGUSER'] == e['KC_DB_USERNAME']
                 and isinstance(e['KC_DB_PASSWORD'], str) and bool(e['KC_DB_PASSWORD'])
                 and pe['PGPASSWORD'] == e['KC_DB_PASSWORD'], 'Inconsistent PostgreSQL probe configuration')
-    runtime_guard(cfg, e, preparing=True)
+    if native:
+        from keycloak_installation import native_model
+        native_model(cfg, native, kc, pg)
+        # Reuse all common runtime constraints, not the Docker DB hostname rule.
+        runtime_guard(cfg, {**e, 'KC_DB_URL_HOST': cfg['compose_project'] + '-postgres',
+                           'KC_DB_URL_PORT': '5432'}, preparing=True, native=True)
+    else:
+        runtime_guard(cfg, e, preparing=True)
     ports = kc['ports']
     ops.require(len(ports) == 1 and ports[0].get('host_ip') == '127.0.0.1'
                 and str(ports[0]['target']) == '8443' and str(ports[0]['published']) ==
@@ -183,8 +204,11 @@ def install(cfg, env_file):
     for mount in kc['volumes']:
         ops.require(mount.get('read_only') is True and mount.get('type') == 'bind', 'Unexpected certificate mount')
         certs[mount['target']] = ops.external_file(mount['source'])
-    ops.require(len(kc['volumes']) == 2 and set(certs) == {'/opt/keycloak/conf/kci-server.crt',
-                '/opt/keycloak/conf/kci-server.key'}, 'Unexpected certificate mount targets')
+    expected_certs = {'/opt/keycloak/conf/kci-server.crt', '/opt/keycloak/conf/kci-server.key'}
+    if native:
+        expected_certs.add('/opt/keycloak/conf/kci-pg-ca.pem')
+    ops.require(len(kc['volumes']) == len(expected_certs) and set(certs) == expected_certs,
+                'Unexpected certificate mount targets')
     ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(
         str(certs['/opt/keycloak/conf/kci-server.crt']), str(certs['/opt/keycloak/conf/kci-server.key']),
         password=lambda: '')
@@ -195,14 +219,19 @@ def install(cfg, env_file):
         images = ops.docker(cfg, 'image', 'ls', '--filter', 'reference=' + image, '--format', '{{.ID}}')
         if not images:
             run(cfg, 'install', ['pull', image], timeout=600)
+    return args, model
+
+
+def install(cfg, env_file):
+    prepare(cfg, env_file)
     print('PREPARED: Compose and local prerequisites checked, images available; no container created')
     print('NOT_RUN: actual database readiness, service installation, TLS runtime and identity continuity')
 
 
-def wait(cfg, expected, stopped=False):
+def wait(cfg, expected, stopped=False, native=None):
     deadline = time.monotonic() + 420
     while True:
-        state, health = target(cfg, expected)
+        state, health = target(cfg, expected, native=native) if native else target(cfg, expected)
         if stopped and state == 'exited':
             return
         if not stopped and state == 'running' and health == 'healthy':
@@ -231,8 +260,14 @@ def execute(cfg, args):
     if args.operation == 'install':
         install(cfg, env_file)
         return 0
+    return change_state(cfg, args)
+
+
+def change_state(cfg, args, native=None):
     expected = args.container_id
-    state, health = target(cfg, expected)
+    def inspect():
+        return target(cfg, expected, native=native) if native else target(cfg, expected)
+    state, health = inspect()
     if args.operation != 'stop':
         ops.http_reader(cfg, cfg['direct_origin'])
         ops.http_reader(cfg, cfg['issuer_origin'])
@@ -246,7 +281,10 @@ def execute(cfg, args):
             if state == 'running':
                 changed = True
                 run(cfg, op, ['stop', '--time', '60', expected], timeout=90)
-                wait(cfg, expected, stopped=True)
+                if native:
+                    wait(cfg, expected, stopped=True, native=native)
+                else:
+                    wait(cfg, expected, stopped=True)
             print('STOPPED: selected container only; no removal' if changed else 'ALREADY_STOPPED: no action')
             return 0
         if op == 'start' and state != 'running':
@@ -255,10 +293,13 @@ def execute(cfg, args):
         elif op == 'restart':
             changed = True
             run(cfg, op, ['restart', '--time', '60', expected], timeout=120)
-        wait(cfg, expected)
+        if native:
+            wait(cfg, expected, native=native)
+        else:
+            wait(cfg, expected)
         ops.verify_docker(cfg)
         ops.verify_http(cfg)
-        ops.check(target(cfg, expected) == ('running', 'healthy'), 'Target changed after verification')
+        ops.check(inspect() == ('running', 'healthy'), 'Target changed after verification')
     except (Exception, KeyboardInterrupt):
         if changed:
             raise Uncertain('Mutation attempted; final verification incomplete; inspect target before retry') from None

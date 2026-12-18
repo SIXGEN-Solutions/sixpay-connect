@@ -4,7 +4,7 @@ kind: "SIXPAY_ACTIVE_MASTER_PROMPT_INPUT"
 metadata:
   project: "SIXPAY CONNECT"
   repository: "SIXGEN-Solutions/sixpay-connect"
-  baselineCommit: "84ebe5b707746c4b24e5737cc15b9aaf1407edb6"
+  baselineCommit: "95e353597a22b0bd48125b7f196747ba667c27a8"
   generatedOn: "2026-11-07"
   status: "ACTIVE"
   purpose: >-
