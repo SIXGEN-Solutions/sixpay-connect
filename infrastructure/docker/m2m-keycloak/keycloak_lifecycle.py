@@ -1,0 +1,268 @@
+"""KCI07-02 LOCAL lifecycle wrappers; no create/recreate or database administration."""
+import json
+import re
+import subprocess
+import time
+import os
+import ssl
+from urllib.parse import urlsplit
+import keycloak_ops as ops
+
+# Importing this module from the CLI must use the same exception types.
+LIFECYCLE = ('install', 'start', 'stop', 'restart')
+FILES = ('docker-compose.common.yml', 'docker-compose.postgres.yml',
+         'docker-compose.production.yml', 'config/kci06/docker-compose.kci06.yml')
+
+
+def command_env():
+    endpoint_overrides = {'DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_TLS',
+                          'DOCKER_TLS_VERIFY', 'DOCKER_CERT_PATH', 'DOCKER_API_VERSION'}
+    return {k: v for k, v in os.environ.items() if not k.upper().startswith(
+        ('COMPOSE_', 'KEYCLOAK_', 'KC_')) and k.upper() not in endpoint_overrides}
+
+
+def run(cfg, operation, args, timeout=30):
+    env = command_env()
+    try:
+        result = subprocess.run(['docker', '--context', cfg['docker_context'], *args],
+                                cwd=ops.ROOT, env=env, shell=False, capture_output=True,
+                                text=True, encoding='utf-8', errors='replace', timeout=timeout)
+    except (subprocess.TimeoutExpired, KeyboardInterrupt):
+        raise Uncertain('Docker operation interrupted or timed out; inspect target before retry') from None
+    if result.returncode != 0:
+        raise Uncertain('Docker operation failed; inspect target before retry')
+    # Mutation output is intentionally ignored. Never return or print it.
+
+
+class Uncertain(Exception):
+    pass
+
+
+def guard(cfg):
+    ops.require(cfg['environment'] == 'local', 'Lifecycle only supported in LOCAL')
+    ops.require(re.fullmatch(r'sixpay-keycloak-kci07-[a-z0-9][a-z0-9-]{0,39}', cfg['compose_project']),
+                'Lifecycle requires a dedicated KCI07 project; existing labs protected')
+    direct = urlsplit(cfg['direct_origin']).port
+    issuer = urlsplit(cfg['issuer_origin']).port
+    ops.require(issuer is not None and direct != issuer and
+                not {direct, issuer}.intersection({443, 8643, 9444}),
+                'Dedicated non-KCI06 LOCAL HTTPS listener ports required')
+
+
+def context(cfg):
+    host = json.loads(ops.docker(cfg, 'context', 'inspect', cfg['docker_context'],
+                                '--format', '{{json .Endpoints.docker}}')).get('Host')
+    ops.require(host in ('unix:///var/run/docker.sock', 'npipe:////./pipe/docker_engine',
+                         'npipe:////./pipe/dockerDesktopLinuxEngine'), 'Nonlocal Docker endpoint')
+
+
+def pg_guard(cfg, expected, running=True, keycloak_id=None):
+    """Require a dedicated, independently identified LOCAL database container."""
+    project = cfg['compose_project']
+    context(cfg)
+    fmt = ('{{.Id}}\n{{.Name}}\n{{.Config.Image}}\n{{.State.Status}}\n'
+           '{{json .Mounts}}\n{{json .NetworkSettings.Networks}}\n'
+           '{{json .HostConfig.PortBindings}}')
+    lines = ops.docker(cfg, 'inspect', '--type', 'container', '--format', fmt, expected).splitlines()
+    ops.require(len(lines) == 7, 'Unexpected PostgreSQL inspection representation')
+    cid, name, image, state, mounts, networks, ports = lines
+    ops.require(cid == expected and name == '/' + project + '-postgres' and image == 'postgres:15',
+                'PostgreSQL identity or version mismatch')
+    ops.require(not running or state == 'running', 'Dedicated PostgreSQL must be running')
+    mounts = json.loads(mounts)
+    volume = project + '-pgdata'
+    ops.require(len(mounts) == 1 and mounts[0].get('Type') == 'volume' and
+                mounts[0].get('Name') == volume and mounts[0].get('Destination') ==
+                '/var/lib/postgresql/data' and mounts[0].get('RW') is True, 'Unexpected PostgreSQL storage')
+    ops.require(set(json.loads(networks)) == {project + '-pg-net'}, 'Unexpected PostgreSQL network')
+    ops.require(not any((json.loads(ports) or {}).values()), 'PostgreSQL must not publish ports')
+    volume_info = ops.docker(cfg, 'volume', 'inspect', '--format', '{{json .Driver}}\n{{json .Options}}', volume).splitlines()
+    ops.require(len(volume_info) == 2 and json.loads(volume_info[0]) == 'local' and
+                not json.loads(volume_info[1]), 'Dedicated plain local volume required')
+    users = ops.docker(cfg, 'ps', '-a', '--no-trunc', '--filter', 'volume=' + volume,
+                       '--format', '{{.ID}}').splitlines()
+    ops.require(users == [expected], 'PostgreSQL volume is not exclusively attached to selected database')
+    peers = json.loads(ops.docker(cfg, 'network', 'inspect', '--format', '{{json .Containers}}',
+                                 project + '-pg-net')) or {}
+    allowed = {expected} | ({keycloak_id} if keycloak_id else set())
+    ops.require(set(peers).issubset(allowed) and (not running or expected in peers),
+                'Unexpected active peer on dedicated PostgreSQL network')
+
+
+def target(cfg, expected):
+    context(cfg)
+    ids = ops.docker(cfg, 'ps', '-a', '--no-trunc', '--filter',
+                     'label=com.docker.compose.project=' + cfg['compose_project'], '--filter',
+                     'label=com.docker.compose.service=keycloak', '--format', '{{.ID}}').splitlines()
+    ops.require(ids == [expected], 'Expected full container ID does not match unique target')
+    fmt = ('{{.Id}}\n{{.State.Status}}\n{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}\n'
+           '{{.Config.Image}}\n{{json .Config.Labels}}\n{{json .HostConfig.PortBindings}}\n'
+           '{{json .Config.Cmd}}\n{{.HostConfig.NetworkMode}}\n'
+           '{{.HostConfig.Privileged}}\n{{json .Mounts}}\n'
+           '{{json .NetworkSettings.Networks}}\n{{json .Config.Env}}')
+    lines = ops.docker(cfg, 'inspect', '--type', 'container', '--format', fmt, expected).splitlines()
+    ops.require(len(lines) == 12, 'Unexpected container configuration')
+    cid, state, health, image, labels, ports, cmd, network, privileged, mounts, networks, env = lines
+    labels, ports, mounts = json.loads(labels), json.loads(ports), json.loads(mounts)
+    # Read internally for configuration comparison only; never log environment or values.
+    entries = [x.split('=', 1) for x in json.loads(env) if '=' in x]
+    env = dict(entries)
+    ops.require(len(env) == len(entries), 'Duplicate container environment key')
+    ops.require(cid == expected and labels.get('com.docker.compose.project') == cfg['compose_project']
+                and labels.get('com.docker.compose.service') == 'keycloak', 'Container identity mismatch')
+    ops.require(image == ops.IMAGE and json.loads(cmd) == ['start'] and network != 'host'
+                and privileged == 'false', 'Unexpected runtime profile')
+    runtime_guard(cfg, env)
+    names = set(json.loads(networks))
+    project = cfg['compose_project']
+    ops.require(names == {project + '_default', project + '-pg-net', project + '-iam-net'},
+                'Unexpected or shared network names')
+    bindings = ports.get('8443/tcp') or []
+    ops.require(bool(bindings) and all(b.get('HostIp') in ('127.0.0.1', '::1') and
+                b.get('HostPort') == str(urlsplit(cfg['direct_origin']).port) for b in bindings)
+                and not any(v for k, v in ports.items() if k != '8443/tcp'), 'Unexpected port bindings')
+    ops.require(len(mounts) == 2 and {m.get('Destination') for m in mounts} == {
+        '/opt/keycloak/conf/kci-server.crt', '/opt/keycloak/conf/kci-server.key'} and
+        all(m.get('Type') == 'bind' and m.get('RW') is False for m in mounts), 'Unexpected mounts')
+    return state, health
+
+
+def runtime_guard(cfg, env, preparing=False):
+    expected = {'KC_DB': 'postgres', 'KC_HTTP_ENABLED': 'false', 'KC_HOSTNAME_STRICT': 'true',
+                'KC_HOSTNAME': cfg['issuer_origin'], 'KC_DB_URL_DATABASE': 'keycloakdb',
+                'KC_DB_USERNAME': 'keycloak_user', 'KC_DB_SCHEMA': 'public'}
+    ops.require(all(env.get(k) == v for k, v in expected.items()) and
+                env.get('KC_DB_URL_HOST') == cfg['compose_project'] + '-postgres' and
+                str(env.get('KC_DB_URL_PORT')) == '5432' and
+                not any(k in env for k in ('KEYCLOAK_ADMIN', 'KEYCLOAK_ADMIN_PASSWORD')),
+                'Unexpected runtime or database configuration')
+    bootstrap = ('KC_BOOTSTRAP_ADMIN_USERNAME', 'KC_BOOTSTRAP_ADMIN_PASSWORD')
+    present = [k for k in bootstrap if k in env and (not preparing or env[k] is not None)]
+    if preparing and present:
+        ops.require(len(present) == 2 and all(isinstance(env[k], str) and env[k] for k in bootstrap),
+                    'Fresh preparation requires both nonempty bootstrap values or neither')
+    else:
+        ops.require(not present, 'Bootstrap credentials must be absent for lifecycle')
+
+
+def install(cfg, env_file):
+    context(cfg)
+    args = ['compose', '-p', cfg['compose_project'], '--env-file', str(env_file)]
+    for f in FILES:
+        args.extend(('-f', f))
+    # Resolved configuration contains secrets: keep in memory, never print.
+    env = command_env()
+    result = subprocess.run(['docker', '--context', cfg['docker_context'], *args, 'config', '--format', 'json'],
+                            cwd=ops.ROOT, env=env, shell=False, capture_output=True,
+                            text=True, encoding='utf-8', errors='replace', timeout=30)
+    ops.require(result.returncode == 0 and len(result.stdout) <= 200000, 'Compose configuration invalid')
+    model = json.loads(result.stdout)
+    ops.require(model.get('name') == cfg['compose_project'], 'Compose project mismatch')
+    services = model['services']
+    kc = services['keycloak']
+    pg = services['postgres-ready']
+    e = kc['environment']
+    ops.require(set(services) == {'keycloak', 'postgres-ready'} and kc['image'] == ops.IMAGE
+                and pg['image'] == 'postgres:15' and kc['command'] == ['start'], 'Unexpected Compose model')
+    pe = pg['environment']
+    ops.require(pe['PGHOST'] == e['KC_DB_URL_HOST'] and str(pe['PGPORT']) == str(e['KC_DB_URL_PORT'])
+                and pe['PGDATABASE'] == e['KC_DB_URL_DATABASE'] and pe['PGUSER'] == e['KC_DB_USERNAME']
+                and isinstance(e['KC_DB_PASSWORD'], str) and bool(e['KC_DB_PASSWORD'])
+                and pe['PGPASSWORD'] == e['KC_DB_PASSWORD'], 'Inconsistent PostgreSQL probe configuration')
+    runtime_guard(cfg, e, preparing=True)
+    ports = kc['ports']
+    ops.require(len(ports) == 1 and ports[0].get('host_ip') == '127.0.0.1'
+                and str(ports[0]['target']) == '8443' and str(ports[0]['published']) ==
+                str(urlsplit(cfg['direct_origin']).port), 'Unexpected Compose publication')
+    for name, suffix in (('shared-postgres', '-pg-net'), ('private-iam', '-iam-net')):
+        net = model['networks'][name]
+        ops.require(net.get('external') is True and net['name'] == cfg['compose_project'] + suffix,
+                    'Dedicated KCI07 external networks required')
+        ops.docker(cfg, 'network', 'inspect', '--format', '{{.Id}}', net['name'])
+    certs = {}
+    for mount in kc['volumes']:
+        ops.require(mount.get('read_only') is True and mount.get('type') == 'bind', 'Unexpected certificate mount')
+        certs[mount['target']] = ops.external_file(mount['source'])
+    ops.require(len(kc['volumes']) == 2 and set(certs) == {'/opt/keycloak/conf/kci-server.crt',
+                '/opt/keycloak/conf/kci-server.key'}, 'Unexpected certificate mount targets')
+    ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(
+        str(certs['/opt/keycloak/conf/kci-server.crt']), str(certs['/opt/keycloak/conf/kci-server.key']),
+        password=lambda: '')
+    ops.http_reader(cfg, cfg['direct_origin'])
+    ops.http_reader(cfg, cfg['issuer_origin'])
+    for image in (ops.IMAGE, 'postgres:15'):
+        # Never refresh a tag already present; other labs may depend on it.
+        images = ops.docker(cfg, 'image', 'ls', '--filter', 'reference=' + image, '--format', '{{.ID}}')
+        if not images:
+            run(cfg, 'install', ['pull', image], timeout=600)
+    print('PREPARED: Compose and local prerequisites checked, images available; no container created')
+    print('NOT_RUN: actual database readiness, service installation, TLS runtime and identity continuity')
+
+
+def wait(cfg, expected, stopped=False):
+    deadline = time.monotonic() + 420
+    while True:
+        state, health = target(cfg, expected)
+        if stopped and state == 'exited':
+            return
+        if not stopped and state == 'running' and health == 'healthy':
+            return
+        if time.monotonic() >= deadline or state in ('dead', 'removing') or (not stopped and state == 'exited'):
+            raise Uncertain('Desired state not reached; inspect target before retry')
+        time.sleep(5)
+
+
+def execute(cfg, args):
+    guard(cfg)
+    ops.require(isinstance(args.postgres_container_id, str) and
+                re.fullmatch(r'[a-f0-9]{64}', args.postgres_container_id), 'Full dedicated PostgreSQL container ID required')
+    if args.operation == 'install':
+        ops.require(args.env_file and not args.container_id, 'Install requires external env file only')
+        env_file = ops.external_file(args.env_file)
+    else:
+        ops.require(not args.env_file and isinstance(args.container_id, str) and
+                    re.fullmatch(r'[a-f0-9]{64}', args.container_id), 'Full container ID required')
+    if args.dry_run:
+        print('PLAN_ONLY: offline target and input validation; no Docker or network request')
+        return 0
+    ops.require(args.confirm == cfg['compose_project'], 'Explicit project confirmation required')
+    pg_guard(cfg, args.postgres_container_id, running=args.operation != 'stop',
+             keycloak_id=args.container_id)
+    if args.operation == 'install':
+        install(cfg, env_file)
+        return 0
+    expected = args.container_id
+    state, health = target(cfg, expected)
+    if args.operation != 'stop':
+        ops.http_reader(cfg, cfg['direct_origin'])
+        ops.http_reader(cfg, cfg['issuer_origin'])
+    op = args.operation
+    ops.require(state in ('running', 'exited'), 'Only previously started containers are supported')
+    if op == 'restart':
+        ops.require(state == 'running' and health == 'healthy', 'Restart requires a healthy running target')
+    changed = False
+    try:
+        if op == 'stop':
+            if state == 'running':
+                changed = True
+                run(cfg, op, ['stop', '--time', '60', expected], timeout=90)
+                wait(cfg, expected, stopped=True)
+            print('STOPPED: selected container only; no removal' if changed else 'ALREADY_STOPPED: no action')
+            return 0
+        if op == 'start' and state != 'running':
+            changed = True
+            run(cfg, op, ['start', expected], timeout=90)
+        elif op == 'restart':
+            changed = True
+            run(cfg, op, ['restart', '--time', '60', expected], timeout=120)
+        wait(cfg, expected)
+        ops.verify_docker(cfg)
+        ops.verify_http(cfg)
+        ops.check(target(cfg, expected) == ('running', 'healthy'), 'Target changed after verification')
+    except (Exception, KeyboardInterrupt):
+        if changed:
+            raise Uncertain('Mutation attempted; final verification incomplete; inspect target before retry') from None
+        raise
+    print('NOT_RUN: fresh database readiness probe, administrator/credential continuity, backup and remote isolation')
+    print('VERIFIED: lifecycle and initial read-only verification scope; identity continuity not tested')
+    return 0

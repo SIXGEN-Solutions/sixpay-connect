@@ -1,4 +1,4 @@
-"""KCI-07 operational entry point. Initial release: read-only verification."""
+"""KCI-07 operational entry point. LOCAL verification and guarded lifecycle."""
 import argparse
 import ipaddress
 import json
@@ -191,17 +191,21 @@ def verify_oidc(cfg, get):
     status, body = get(realm + '/protocol/openid-connect/certs')
     check(status == 200, 'JWKS unavailable')
     keys = json.loads(body).get('keys')
-    check(isinstance(keys, list) and any(isinstance(k, dict) and k.get('kty') == 'RSA' and
-          k.get('alg') == 'RS256' and k.get('use') == 'sig' and all(isinstance(k.get(x), str) and k[x]
-          for x in ('kid', 'n', 'e')) for k in keys), 'No advertised RS256 signing key')
+    check(isinstance(keys, list), 'Invalid JWKS representation')
+    signing_keys = {tuple(k[x] for x in ('kid', 'n', 'e')) for k in keys
+                    if isinstance(k, dict) and k.get('kty') == 'RSA' and
+                    k.get('alg') == 'RS256' and k.get('use') == 'sig' and
+                    all(isinstance(k.get(x), str) and k[x] for x in ('kid', 'n', 'e'))}
+    check(bool(signing_keys), 'No advertised RS256 signing key')
+    return signing_keys
 
 
 def verify_http(cfg):
     direct = http_reader(cfg, cfg['direct_origin'])
-    verify_oidc(cfg, direct)
+    direct_keys = verify_oidc(cfg, direct)
     print('PASS: Direct Keycloak HTTPS, discovery and JWKS')
     public = http_reader(cfg, cfg['issuer_origin'])
-    verify_oidc(cfg, public)
+    check(verify_oidc(cfg, public) == direct_keys, 'Direct and canonical signing keys differ')
     for path in ('/admin/', '/admin/realms', '/health/ready', '/metrics'):
         status, _ = public(path)
         check(status == 403, 'Canonical ingress did not deny a protected path with HTTP 403')
@@ -214,11 +218,23 @@ def main(argv=None):
     parser.add_argument('--environment', choices=ENVIRONMENTS, required=True)
     parser.add_argument('--config', required=True, help='Absolute path to external nonsecret JSON')
     parser.add_argument('--dry-run', action='store_true', help='Offline configuration validation only')
+    parser.add_argument('--env-file', help='External Compose dotenv for install preparation')
+    parser.add_argument('--container-id', help='Full existing container ID for lifecycle')
+    parser.add_argument('--postgres-container-id', help='Full dedicated LOCAL PostgreSQL container ID')
+    parser.add_argument('--confirm', help='Explicit dedicated project confirmation')
     args = parser.parse_args(argv)
     try:
         require(args.operation != 'reset' or args.environment == 'local', 'Reset forbidden outside LOCAL')
-        require(args.operation == 'verify', 'Operation not implemented in this release; no action performed')
+        from keycloak_lifecycle import LIFECYCLE, execute, Uncertain
+        require(args.operation == 'verify' or args.operation in LIFECYCLE, 'Operation not implemented in this release; no action performed')
         cfg = load_config(args.config, args.environment)
+        if args.operation in LIFECYCLE:
+            try:
+                return execute(cfg, args)
+            except Uncertain as exc:
+                print('UNCERTAIN: ' + str(exc), file=sys.stderr)
+                return 4
+        require(not any((args.env_file, args.container_id, args.postgres_container_id, args.confirm)), 'Lifecycle options not applicable to verify')
         if args.dry_run:
             print('PLAN_ONLY: configuration and CA load validated; no Docker or network request performed')
             print('PLAN: check Docker target and health, direct and canonical TLS/OIDC/JWKS, canonical path denial')
@@ -247,4 +263,5 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
+    sys.modules['keycloak_ops'] = sys.modules[__name__]
     sys.exit(main())

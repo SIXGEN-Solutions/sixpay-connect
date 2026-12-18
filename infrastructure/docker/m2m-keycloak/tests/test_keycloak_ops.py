@@ -104,7 +104,7 @@ class OpsTests(unittest.TestCase):
     def test_mutators_blocked_before_config(self):
         with patch.object(ops, 'load_config') as load:
             for op in ops.OPERATIONS:
-                if op != 'verify':
+                if op in ('initialize', 'backup', 'restore', 'upgrade', 'reset'):
                     self.assertEqual(self.invoke(op), 2)
             self.assertEqual(self.invoke('reset', 'production'), 2)
             load.assert_not_called()
