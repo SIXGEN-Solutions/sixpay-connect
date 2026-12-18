@@ -1,19 +1,5 @@
-$SpoofedDiscovery = curl.exe --noproxy "*" `
-    --ssl-revoke-best-effort `
-    --cacert "$CaCert" `
-    --fail --silent --show-error `
-    -H "X-Forwarded-Host: untrusted.invalid" `
-    -H "X-Forwarded-Proto: http" `
-    -H "X-Forwarded-Port: 9999" `
-    -H "Forwarded: host=untrusted.invalid;proto=http" `
-    "$PublicIamUrl/realms/sixpay-m2m/.well-known/openid-configuration"
+Set-Location "$Repo\infrastructure\docker\m2m-keycloak"
 
-$SpoofedExitCode = $LASTEXITCODE
+py keycloak_ops.py verify --environment local --config $OpsConfig --dry-run
 
-Write-Host "KCI06 PROXY HEADER TEST EXIT CODE: $SpoofedExitCode"
-
-if ($SpoofedExitCode -eq 0) {
-    $SpoofedDiscovery | ConvertFrom-Json |
-        Select-Object issuer, token_endpoint, jwks_uri |
-        Format-List
-}
+Write-Host "KCI07 VERIFY DRY-RUN EXIT CODE: $LASTEXITCODE"
