@@ -676,3 +676,51 @@ retention/deletion, encryption, offsite replication, monitoring integrations,
 functional recovery, RPO/RTO acceptance and production admission remain
 external gates. Run `test_kci08_linux_kit.py` and the full Python suite,
 then repository hygiene and Git diff checks.
+
+## KCI08-F05 — Cross-layer policy qualification
+
+Run from `infrastructure/docker/m2m-keycloak`:
+
+```sh
+python3 -m unittest discover -s tests -p 'test_kci08_qualification.py' -v
+python3 -m unittest discover -s tests -p 'test_*.py'
+```
+
+This matrix supplements F01–F04 rather than replacing their unit tests. The CLI
+entry points, JSON parsers, CA loading, file checks, admission guards and
+archive provenance checks are real; all external process and socket access is
+forbidden by the tests. Inputs are synthetic and are created outside Git.
+
+| Qualification gate | LOCAL | STAGING | PRODUCTION |
+| --- | --- | --- | --- |
+| Install, initialize, finalize, start, stop, restart and verify plans | offline | offline | offline |
+| Docker PostgreSQL and native PostgreSQL strategy selection | offline | offline | offline |
+| Backup, restore, upgrade preparation and rollback plans | offline | offline | offline |
+| Missing live review, wrong project confirmation and cross-profile configuration | existing LOCAL rules | reject | reject |
+| Incorrect archive provenance, phase, digest or PG version | existing LOCAL rules | reject | reject |
+| Reset | disposable Docker plan only | reject | reject |
+| Actual candidate upgrade | blocked | blocked | blocked |
+| Linux scheduled backup plan and restricted file checks | F04 suite | offline | offline |
+
+On Linux the F05 scheduled-backup test uses real file ownership and modes and
+the real backup CLI in dry-run mode. It rejects unreviewed and changed plans.
+On Windows this test is explicitly skipped; execute the targeted suite on a
+native Linux filesystem (for WSL, use Linux-native temporary files). The
+Windows suite is not sufficient evidence of Linux permissions.
+
+Record the executed revision, commands, exit codes, skipped tests and
+environment; keep operational evidence outside Git. A synthetic archive is
+not a PostgreSQL backup, and a synthetic CA is not operational trust material.
+The tests assert CLI admission and no external process or network activity;
+they do not establish any live environment's readiness.
+
+**Separate deployment admission (NOT_RUN by F05):** on the actual Linux host,
+use independently approved environment configuration, pinned addresses and
+change references; audit file/ACL permissions and actual service access, then
+validate Caddy/Keycloak TLS, discovery, JWKS, denied administrative paths,
+database readiness and network isolation. Demonstrate permanent administrator
+and technical/partner credential continuity, actual backup and isolated
+functional recovery with revocation reconciliation, operational monitoring,
+encrypted offsite copies, retention and agreed RPO/RTO. Do not activate a
+duplicate signing identity. Independently approve STAGING before PRODUCTION;
+no real environment is admitted by offline tests or this matrix.
