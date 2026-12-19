@@ -657,3 +657,22 @@ by this implementation. No archive or secret belongs in Git.
 
 Gate: `python3 -m unittest discover -s tests -p 'test_kci08_recovery_profiles.py' -v`.
 Then run all Keycloak Python tests and project repository hygiene/diff checks.
+
+## KCI08-F04 — Linux operating kit
+
+Use [config/linux/README.md](config/linux/README.md) for the external
+LOCAL/STAGING/PRODUCTION examples, Docker/native PostgreSQL dotenv templates,
+Caddy site fragment, Linux permission audit and systemd backup service/timer.
+The examples contain no credentials or approved live endpoints. Provision
+and validate site-specific values independently; never use LOCAL to bypass
+non-LOCAL checks.
+
+The scheduled adapter `keycloak_backup_job.py` delegates only to the existing
+operational backup CLI; it requires a protected reviewed plan, rejects drift
+and uses a nonblocking directory lock. Scheduling is provided as opt-in
+systemd templates, not activated by this implementation. The timer cannot
+replace an approved maintenance window or cross-host coordination. Archive
+retention/deletion, encryption, offsite replication, monitoring integrations,
+functional recovery, RPO/RTO acceptance and production admission remain
+external gates. Run `test_kci08_linux_kit.py` and the full Python suite,
+then repository hygiene and Git diff checks.
