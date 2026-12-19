@@ -426,3 +426,50 @@ administrator has been retired.
 
 Any uncertain mutation requires independent inspection.
 This hotfix does not authorize remote environments.
+
+## KCI08-F01 — Common target and endpoint policy (offline admission only)
+
+The operational configuration retains its existing eight fields. For STAGING
+and PRODUCTION, run the future operational workflow on the Keycloak Docker
+host; do not disguise the deployment as LOCAL. The direct Keycloak HTTPS
+origin must use a loopback address or a DNS name resolving only to loopback.
+The canonical ingress must use a distinct hostname resolving only to the
+approved exact RFC1918/ULA addresses from the operator host. Distinct names
+are necessary because the two endpoint policies require disjoint DNS results.
+The external CA file must contain the approved trust anchors for both
+endpoints. Certificate hostname verification, connection-time DNS checks,
+numeric socket pinning and proxy/redirect denial apply to each endpoint.
+
+Illustrative configuration (replace every site-specific value before use):
+
+```json
+{
+  "environment": "staging",
+  "compose_project": "sixpay-keycloak-staging",
+  "docker_context": "default",
+  "direct_origin": "https://iam-direct.staging.example.invalid:8443",
+  "issuer_origin": "https://iam.staging.example.invalid",
+  "ca_file": "/secure/iam/approved-ca-bundle.pem",
+  "allowed_addresses": ["10.20.30.40"],
+  "approval_ref": "CHANGE-REFERENCE"
+}
+```
+
+`allowed_addresses` describes canonical ingress from the operating host, not
+the direct loopback transport. A public-facing ingress requires independent
+external reachability and isolation qualification; the operator-side policy
+still requires approved private DNS results. An approval reference is an
+operator attestation, not an independently authenticated change record.
+
+F01 introduces the internal on-host-direct policy without exposing a new
+administrative CLI switch. Existing explicit remote IAM script policies remain
+unchanged. The internal policy preserves the real deployment environment,
+remote approval, expected master UUID and reviewed dry-run requirements for
+writes. Its canonical DNS preflight does not prove remote access isolation or
+authorize a write. The current operational CLI still blocks live STAGING and
+PRODUCTION operations, including verification. Only `verify --dry-run`
+accepts their validated configuration at this stage. It does not resolve DNS
+or access Docker. Subsequent integration must propagate the policy through
+initialization, lifecycle, finalization and recovery before any live
+environment admission. LOCAL configuration and disposable reset restrictions
+remain unchanged.

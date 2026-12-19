@@ -65,6 +65,40 @@ def numeric_address(value):
         raise Blocked('Exact IP address required (no CIDR)') from None
 
 
+def profile_addresses(environment, values, approval_ref):
+    """Common offline environment admission; does not authorize operations."""
+    require(environment in ('local', 'staging', 'production'), 'Explicit environment required')
+    require(isinstance(values, (list, tuple)) and all(isinstance(x, str) for x in values),
+            'Invalid address list')
+    addresses = frozenset(numeric_address(x) for x in values)
+    if environment == 'local':
+        require(not addresses and not approval_ref, 'Remote approval/address options not applicable to local mode')
+    else:
+        require(addresses and all(private_address(a) for a in addresses),
+                'Remote mode requires exact approved RFC1918/ULA addresses')
+        require(isinstance(approval_ref, str) and re.fullmatch(r'[A-Za-z0-9_.:/-]{1,120}', approval_ref),
+                'Recorded external approval reference required')
+    return addresses
+
+
+def distinct_on_host_origins(base, issuer):
+    """Direct loopback and private canonical ingress cannot share a DNS name."""
+    _, direct_host, _ = parsed_origin(base)
+    _, issuer_host, _ = parsed_origin(issuer, explicit_port=False)
+    require(direct_host != issuer_host, 'On-host direct and canonical ingress require distinct hostnames')
+    try:
+        direct_ip = ipaddress.ip_address(direct_host)
+    except ValueError:
+        direct_ip = None
+    require(direct_ip is None or direct_ip.is_loopback, 'Direct endpoint must be loopback')
+
+
+def explicit_https_port(value):
+    canonical, _, port = parsed_origin(value, explicit_port=False)
+    require(canonical.startswith('https://'), 'HTTPS required')
+    return canonical if urlsplit(canonical).port is not None else canonical + ':' + str(port)
+
+
 @dataclass(frozen=True)
 class Policy:
     environment: str
@@ -73,6 +107,7 @@ class Policy:
     ca_file: str
     addresses: frozenset
     master_id: str = ''
+    on_host_direct: bool = False
 
     def resolve(self):
         _, host, port = parsed_origin(self.base)
@@ -89,7 +124,7 @@ class Policy:
                     and sockaddr[1] == port and proto == socket.IPPROTO_TCP, 'Unexpected DNS address')
             addr = numeric_address(sockaddr[0])
             require((addr.version == 4) == (family == socket.AF_INET), 'DNS family mismatch')
-            if self.environment in ('legacy', 'local'):
+            if self.on_host_direct or self.environment in ('legacy', 'local'):
                 require(addr.is_loopback, 'Local target resolved outside loopback')
             else:
                 require(private_address(addr) and addr in self.addresses,
@@ -165,14 +200,14 @@ def add_arguments(parser, *, verifier=False):
                             help='Operator attests prior successful dry-run on this exact target')
 
 
-def configure(args, mode, *, verifier=False):
+def configure(args, mode, *, verifier=False, on_host_direct=False):
     global _active
     _active = None
     env = args.environment
     master = getattr(args, 'target_master_id', None)
     confirmed = getattr(args, 'dry_run_confirmed', False)
     if env is None:
-        require(not any((args.issuer_origin, args.allowed_address, args.approval_ref, master, confirmed)),
+        require(not any((args.issuer_origin, args.allowed_address, args.approval_ref, master, confirmed, on_host_direct)),
                 'Explicit environment required for target policy options')
         return
     master = master or getattr(args, 'master_id', None)
@@ -181,16 +216,13 @@ def configure(args, mode, *, verifier=False):
             Path(args.ca_file).is_file(), 'Explicit profile requires HTTPS, issuer origin and CA file')
     issuer, _, _ = parsed_origin(args.issuer_origin, explicit_port=False)
     require(issuer.startswith('https://'), 'Expected issuer must use HTTPS')
-    addresses = frozenset(numeric_address(x) for x in args.allowed_address)
+    addresses = profile_addresses(env, args.allowed_address, args.approval_ref)
     require(mode in ('dry-run', 'apply', 'verify'), 'Invalid execution mode')
+    require(not on_host_direct or env in ('staging', 'production'),
+            'On-host direct mode is only for explicit non-LOCAL environments')
     if env == 'local':
-        require(not addresses and not args.approval_ref and not confirmed,
-                'Remote approval/address options not applicable to local mode')
+        require(not confirmed, 'Remote approval/address options not applicable to local mode')
     else:
-        require(addresses and all(private_address(a) for a in addresses),
-                'Remote mode requires exact approved RFC1918/ULA addresses')
-        require(args.approval_ref and re.fullmatch(r'[A-Za-z0-9_.:/-]{1,120}', args.approval_ref),
-                'Recorded external approval reference required')
         if not verifier:
             require(master, 'Independently confirmed master UUID required')
         if mode == 'apply':
@@ -205,7 +237,12 @@ def configure(args, mode, *, verifier=False):
             raise Blocked('Canonical master UUID required') from None
         existing_master = getattr(args, 'master_id', None)
         require(not existing_master or existing_master == master, 'Master UUID arguments disagree')
-    policy = Policy(env, base, issuer, args.ca_file, addresses, master or '')
+    if on_host_direct:
+        distinct_on_host_origins(base, issuer)
+        # The direct transport is loopback, but the deployment environment and
+        # all non-LOCAL approval/identity requirements remain unchanged.
+        Policy(env, explicit_https_port(issuer), issuer, args.ca_file, addresses).resolve()
+    policy = Policy(env, base, issuer, args.ca_file, addresses, master or '', on_host_direct)
     policy.resolve()  # Preflight before secrets; repeat validation at each actual connection.
     if env != 'local' and verifier:
         require(args.realm == 'sixpay-m2m' and args.client_id == 'sixpay-m2m-admin',
@@ -249,7 +286,7 @@ def make_opener(base, ca=None):
         p = urlsplit(req.full_url)
         # Validate the origin without the request path/query; credentials never go
         # to a different authority even if an upstream supplies a malicious URL.
-        require(not p.fragment and origin(p.scheme + '://' + p.netloc) == policy.base,
+        require(not p.fragment and parsed_origin(p.scheme + '://' + p.netloc)[0] == policy.base,
                 'Unexpected request origin')
 
     class PinnedHTTP(HTTPHandler):

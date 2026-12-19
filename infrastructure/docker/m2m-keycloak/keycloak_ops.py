@@ -99,18 +99,15 @@ def load_config(path, environment, repo=REPO):
     require(cfg['direct_origin'] != cfg['issuer_origin'], 'Direct and issuer origins must be distinct')
     cfg['ca_file'] = str(external_file(cfg['ca_file'], repo))
     ssl.create_default_context(cafile=cfg['ca_file'])
-    addresses = cfg['allowed_addresses']
-    require(isinstance(addresses, list) and all(isinstance(x, str) for x in addresses), 'Invalid address list')
+    import iam_target
+    try:
+        iam_target.profile_addresses(environment, cfg['allowed_addresses'], cfg['approval_ref'])
+        if environment != 'local':
+            iam_target.distinct_on_host_origins(cfg['direct_origin'], cfg['issuer_origin'])
+    except iam_target.Blocked as exc:
+        raise Blocked(str(exc)) from None
     if environment == 'local':
-        require(not addresses and cfg['approval_ref'] is None, 'Remote approval fields forbidden in LOCAL')
-    else:
-        networks = tuple(ipaddress.ip_network(x) for x in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7'))
-        require(addresses and isinstance(cfg['approval_ref'], str) and
-                re.fullmatch(r'[A-Za-z0-9_.:/-]{1,120}', cfg['approval_ref']), 'Remote approval and exact addresses required')
-        for value in addresses:
-            addr = ipaddress.ip_address(value)
-            require('%' not in value and not getattr(addr, 'ipv4_mapped', None) and
-                    any(addr.version == n.version and addr in n for n in networks), 'Remote address must be private')
+        require(cfg['approval_ref'] is None, 'Remote approval fields forbidden in LOCAL')
     return cfg
 
 
@@ -160,11 +157,19 @@ def explicit_port(value):
 def http_reader(cfg, value):
     # Reuse the existing approved target policy for DNS pinning, TLS, no proxy/redirect.
     import iam_target
+    require(value in (cfg['direct_origin'], cfg['issuer_origin']), 'Unconfigured HTTP endpoint')
     base = explicit_port(value)
-    args = argparse.Namespace(environment='local', base_url=base, issuer_origin=cfg['issuer_origin'],
-                              ca_file=cfg['ca_file'], allowed_address=[], approval_ref=None,
-                              realm=REALM, client_id='sixpay-m2m-admin')
-    iam_target.configure(args, 'verify', verifier=True)
+    env = cfg['environment']
+    args = argparse.Namespace(environment=env, base_url=base, issuer_origin=cfg['issuer_origin'],
+                              ca_file=cfg['ca_file'], allowed_address=cfg['allowed_addresses'],
+                              approval_ref=cfg['approval_ref'], realm=REALM, client_id='sixpay-m2m-admin')
+    try:
+        if env != 'local' and value == cfg['direct_origin']:
+            iam_target.configure(args, 'verify', verifier=True, on_host_direct=True)
+        else:
+            iam_target.configure(args, 'verify', verifier=True)
+    except iam_target.Blocked as exc:
+        raise Blocked(str(exc)) from None
     opener = iam_target.make_opener(base, cfg['ca_file'])
 
     def get(path):

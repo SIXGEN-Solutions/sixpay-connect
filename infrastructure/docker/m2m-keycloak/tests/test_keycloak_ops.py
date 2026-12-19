@@ -75,7 +75,8 @@ class OpsTests(unittest.TestCase):
             self.load(allowed_addresses=['10.1.2.3'], approval_ref='CHG-1')
 
     def test_remote_requires_private_address_and_approval(self):
-        self.cfg.update(environment='staging', approval_ref='CHG-1', allowed_addresses=['10.1.2.3'])
+        self.cfg.update(environment='staging', approval_ref='CHG-1', allowed_addresses=['10.1.2.3'],
+                        direct_origin='https://direct.iam.test:8643')
         self.assertEqual(self.load()['environment'], 'staging')
         for changes in ({'approval_ref': None}, {'allowed_addresses': []}, {'allowed_addresses': ['8.8.8.8']},
                         {'allowed_addresses': ['10.0.0.0/8']}):
