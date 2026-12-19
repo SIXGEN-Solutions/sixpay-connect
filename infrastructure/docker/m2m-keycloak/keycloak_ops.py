@@ -229,6 +229,10 @@ def main(argv=None):
     parser.add_argument('--master-id', help='Independently confirmed master UUID for initialize')
     parser.add_argument('--bootstrap-id', help='Independently confirmed temporary user UUID')
     parser.add_argument('--bootstrap-user', help='Exact temporary master administrator username')
+    parser.add_argument(
+        '--resume-permanent-admin-id',
+        help='Explicit existing permanent administrator UUID for controlled initialization resume'
+    )
     parser.add_argument('--archive', help='External custom-format archive for isolated restore')
     parser.add_argument('--archive-sha256', help='Independently recorded lowercase SHA256')
     parser.add_argument('--isolated-restore', action='store_true', help='Attest dedicated offline restore target and exclusive window')
@@ -243,6 +247,11 @@ def main(argv=None):
     parser.add_argument('--disposable-reset', action='store_true', help='Attest target is a disposable LOCAL laboratory')
     args = parser.parse_args(argv)
     try:
+        require(
+            not args.resume_permanent_admin_id
+            or args.operation == 'initialize',
+            'Resume identity is only applicable to initialize'
+        )
         require(args.operation != 'reset' or args.environment == 'local', 'Reset forbidden outside LOCAL')
         from keycloak_lifecycle import LIFECYCLE, execute, Uncertain
         if args.operation in ('upgrade', 'rollback', 'reset'):

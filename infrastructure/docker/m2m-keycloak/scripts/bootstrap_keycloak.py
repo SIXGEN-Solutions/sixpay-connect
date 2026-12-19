@@ -229,8 +229,11 @@ def main():
         require(a.iam_user not in ('admin','sixpay-m2m-admin'),'Choose distinct permanent IAM username')
         require(not a.retire_bootstrap or (a.apply and a.operator==a.iam_user and a.bootstrap_id and not a.technical and a.retire_bootstrap!=a.iam_user), 'Retirement requires separate apply as permanent operator and expected bootstrap UUID')
         if a.apply:
-            require(input('Type the exact target origin to authorize IAM changes: ')==a.base_url, 'Target confirmation failed')
-        op=getpass.getpass('Existing administrator password: ')
+            require(input('Type the exact target origin to authorize IAM changes: ').strip()==a.base_url, 'Target confirmation failed')
+        op=getpass.getpass(
+            'Existing administrator password for '
+            + a.operator + ': '
+        )
         require(bool(op),'Password required')
         api=API(a.base_url,a.ca_file,readonly=not a.apply).login(a.operator,op)
         existing=exact(api,'/admin/realms/master/users','username',a.iam_user)

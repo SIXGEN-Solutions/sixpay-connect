@@ -372,3 +372,37 @@ py keycloak_ops.py reset @Reset --maintenance-reviewed --confirm $DisposableProj
 All maintenance is LOCAL only. Actual candidate migration, functional rollback,
 reset/rebuild, offsite encryption/retention and target admission are not qualified
 by the unit tests. Run the Python suite and applicable repository gates.
+
+
+## KCI08-HOTFIX-01 — Controlled initialization resume
+
+After an interrupted initialization, never replay blindly.
+Inspect the target runtime, IAM identities and existing backups.
+
+The explicit `--resume-permanent-admin-id` option supports
+only the master-only state where the original temporary
+bootstrap administrator still exists and the permanent
+administrator has already been created.
+
+Supply the independently recorded permanent administrator UUID.
+The CLI authenticates and verifies the existing administrator
+before continuing. It does not recreate that administrator,
+reset its password or repair role mappings.
+
+The original master/bootstrap UUID checks, exclusive operator
+confirmation, backups, catalogue initialization, retirement,
+runtime recreation and continuity checks remain mandatory.
+
+Use the existing initialize arguments with:
+
+```powershell
+py keycloak_ops.py initialize @Init --resume-permanent-admin-id $PermanentAdminId --dry-run
+py keycloak_ops.py initialize @Init --resume-permanent-admin-id $PermanentAdminId --confirm $Project
+```
+
+A dry-run remains offline. Do not use this recovery option
+when the dedicated IAM realm already exists or the bootstrap
+administrator has been retired.
+
+Any uncertain mutation requires independent inspection.
+This hotfix does not authorize remote environments.

@@ -391,6 +391,49 @@ def login(cfg, args, name, password):
     return k, k.API(cfg['direct_origin'], cfg['ca_file'], readonly=True).login(name, password)
 
 
+def validate_resume_identity(permanent, expected, bootstrap_id):
+    if not expected:
+        ops.require(
+            permanent is None,
+            'Permanent administrator already exists; '
+            'explicit controlled resume required'
+        )
+        return
+
+    ops.require(
+        uuid(expected) and expected != bootstrap_id,
+        'Invalid permanent administrator resume identity'
+    )
+    ops.require(
+        permanent is not None
+        and permanent.get('id') == expected
+        and permanent.get('username') == PERMANENT,
+        'Existing permanent administrator identity mismatch'
+    )
+
+
+def verify_resume_admin(cfg, args):
+    password = getpass.getpass(
+        'Existing password for ' + PERMANENT + ': '
+    )
+    try:
+        k, api = login(cfg, args, PERMANENT, password)
+        permanent = k.exact(
+            api, '/admin/realms/master/users',
+            'username', PERMANENT
+        )
+        validate_resume_identity(
+            permanent,
+            args.resume_permanent_admin_id,
+            args.bootstrap_id
+        )
+        k.verify_human(api, permanent)
+    finally:
+        password = None
+
+    print('PASS: existing permanent administrator verified for resume')
+
+
 def check_fresh_identity(cfg, args):
     password = getpass.getpass('Bootstrap password for read-only target identity check: ')
     try:
@@ -398,8 +441,20 @@ def check_fresh_identity(cfg, args):
         old = k.exact(api, '/admin/realms/master/users', 'username', args.bootstrap_user)
         ops.require(old is not None and old['id'] == args.bootstrap_id and k.temporary(api.get(k.user_path(old))),
                     'Bootstrap identity or temporary marker mismatch')
-        ops.require(k.exact(api, '/admin/realms/master/users', 'username', PERMANENT) is None,
-                    'Permanent administrator already exists; do not replay initialization')
+        permanent = k.exact(
+            api, '/admin/realms/master/users',
+            'username', PERMANENT
+        )
+        expected = getattr(
+            args, 'resume_permanent_admin_id', None
+        )
+
+        validate_resume_identity(
+            permanent, expected, args.bootstrap_id
+        )
+
+        if expected:
+            k.verify_human(api, permanent)
         realms = api.get('/admin/realms')
         ops.require(isinstance(realms, list) and len(realms) == 1 and realms[0].get('realm') == 'master' and
                     realms[0].get('id') == args.master_id, 'Initialization requires fresh master-only installation')
@@ -484,6 +539,11 @@ def initialize(cfg, args, env_file, final_env, directory, native):
     tls_preflight(cfg, final_compose, native, final_model)
     readiness(cfg, compose, native)
     check_fresh_identity(cfg, args)
+    resuming = bool(
+        getattr(args, 'resume_permanent_admin_id', None)
+    )
+    if resuming:
+        verify_resume_admin(cfg, args)
     ops.require(input('Confirm restricted backup directory and exclusive operator window; type INITIALIZE ' + cfg['compose_project'] + ': ') ==
                 'INITIALIZE ' + cfg['compose_project'], 'Initialization confirmation failed')
     backup(cfg, compose, directory, 'pre-iam')
@@ -491,7 +551,15 @@ def initialize(cfg, args, env_file, final_env, directory, native):
                 'Dotenv changed before IAM mutation')
     password = None
     try:
-        child(cfg, 'bootstrap_keycloak.py', human_args(cfg, args, args.bootstrap_user) + ['--apply'])
+        if resuming:
+            print(
+                'RESUME: permanent administrator creation skipped; '
+                'existing identity preserved'
+            )
+        else:
+            child(cfg, 'bootstrap_keycloak.py',
+                  human_args(cfg, args, args.bootstrap_user)
+                  + ['--apply'])
         child(cfg, 'bootstrap_keycloak.py', human_args(cfg, args, PERMANENT) + ['--verify'])
         child(cfg, 'bootstrap_iam.py', iam_args(cfg, args) + ['--expect-absent', '--apply'])
         password = getpass.getpass('Permanent administrator password for continuity checks: ')
@@ -542,6 +610,19 @@ def execute(cfg, args):
     op = args.operation
     ops.require(op in ('install', 'initialize', 'start', 'stop', 'restart'), 'Industrial operation not supported')
     ops.require(not args.deploy or op == 'install', '--deploy only applies to install')
+    resume_id = getattr(
+        args, 'resume_permanent_admin_id', None
+    )
+    ops.require(
+        not resume_id or (
+            op == 'initialize'
+            and uuid(resume_id)
+            and resume_id not in (
+                args.master_id, args.bootstrap_id
+            )
+        ),
+        'Invalid initialization resume identity'
+    )
     init_options = (args.final_env_file, args.backup_dir, args.master_id, args.bootstrap_id, args.bootstrap_user)
     ops.require(op == 'initialize' or not any(init_options), 'Initialization options not applicable')
     env_file = ops.external_file(args.env_file) if args.env_file else None
