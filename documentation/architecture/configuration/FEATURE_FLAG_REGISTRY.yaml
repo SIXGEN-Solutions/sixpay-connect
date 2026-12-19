@@ -4,6 +4,45 @@ canonical: true
 purpose: feature-flag-classification-and-ownership
 runtimeConsumed: false
 flags:
+  - id: SIXPAY_ADMINISTRATION_M2M_ROTATION_ENABLED
+    key: "sixpay.administration.m2m-rotation.enabled"
+    owner: ADMINISTRATION
+    category: AUTHENTICATION_OR_SECURITY
+    lifecycleStatus: ACTIVE
+    changePolicy: REVIEW_REQUIRED
+    runtimeSourceOfTruth: IMPLEMENTATION_CONFIGURATION
+    sources:
+      - "backend/bootstrap/src/main/java/com/sixpay/bootstrap/integration/partner/PartnerM2mActivationWiringConfiguration.java"
+      - "backend/administration/src/main/java/com/sixpay/administration/api/PartnerM2mSecretRotationController.java"
+      - "backend/administration/src/main/java/com/sixpay/administration/infrastructure/keycloak/KeycloakM2mAdminConfiguration.java"
+    observedProfiles: []
+    observedValues: ["false"]
+    environmentVariables: []
+    detection: ["CONDITIONAL_ON_PROPERTY"]
+  # Approved target: activation recovery and emergency revocation reconciliation.
+  # Reconciliation implementation pending; runtime sources below remain observed only.
+  # False by default; isolated secured maintenance, not a global mutation lock.
+  - id: SIXPAY_ADMINISTRATION_M2M_RECOVERY_MAINTENANCE_ENABLED
+    key: "sixpay.administration.m2m-recovery.maintenance-enabled"
+    owner: ADMINISTRATION
+    category: AUTHENTICATION_OR_SECURITY
+    lifecycleStatus: ACTIVE
+    changePolicy: REVIEW_REQUIRED
+    runtimeSourceOfTruth: IMPLEMENTATION_CONFIGURATION
+    sources:
+      - "backend/bootstrap/src/main/resources/application-m2m-recovery-maintenance.yml"
+      - "backend/bootstrap/src/main/java/com/sixpay/bootstrap/integration/partner/PartnerM2mActivationWiringConfiguration.java"
+      - "backend/administration/src/main/java/com/sixpay/administration/api/PartnerM2mRecoveryCompletionController.java"
+      - "backend/administration/src/main/java/com/sixpay/administration/api/PartnerM2mActivationController.java"
+    observedProfiles:
+      - "m2m-recovery-maintenance"
+    observedValues:
+      - "false"
+    environmentVariables:
+      - "SIXPAY_M2M_RECOVERY_MAINTENANCE_ENABLED"
+    detection:
+      - "CONDITIONAL_ON_PROPERTY"
+      - "YAML_TOGGLE"
   - id: AUTHENTICATION_LOCAL_ENABLED
     key: "authentication.local.enabled"
     owner: FRONTEND_AUTH_RUNTIME
@@ -662,6 +701,45 @@ flags:
       - "true"
     environmentVariables:
       - "SIXPAY_M2M_ENABLED"
+    detection:
+      - "YAML_TOGGLE"
+  - id: SIXPAY_ADMINISTRATION_M2M_ENTITLEMENTS_ENABLED
+    key: "sixpay.administration.m2m-entitlements.enabled"
+    owner: ADMINISTRATION
+    category: AUTHENTICATION_OR_SECURITY
+    lifecycleStatus: ACTIVE
+    changePolicy: REVIEW_REQUIRED
+    runtimeSourceOfTruth: IMPLEMENTATION_CONFIGURATION
+    sources:
+      - "backend/bootstrap/src/main/resources/application-m2m-local.yml"
+      - "backend/administration/src/main/java/com/sixpay/administration/api/PartnerM2mEntitlementsController.java"
+      - "backend/bootstrap/src/main/java/com/sixpay/bootstrap/integration/partner/PartnerM2mActivationWiringConfiguration.java"
+    observedProfiles:
+      - "m2m-local"
+    observedValues:
+      - "false"
+      - "true"
+    environmentVariables:
+      - "SIXPAY_M2M_ENTITLEMENTS_ENABLED"
+    detection:
+      - "YAML_TOGGLE"
+  - id: SIXPAY_SECURITY_M2M_STRICT_ENTITLEMENTS_ENABLED
+    key: "sixpay.security.m2m.strict-entitlements-enabled"
+    owner: SECURITY
+    category: AUTHENTICATION_OR_SECURITY
+    lifecycleStatus: ACTIVE
+    changePolicy: REVIEW_REQUIRED
+    runtimeSourceOfTruth: IMPLEMENTATION_CONFIGURATION
+    sources:
+      - "backend/bootstrap/src/main/resources/application-m2m-local.yml"
+      - "backend/security/src/main/java/com/sixpay/security/configuration/SixpaySecurityAutoConfiguration.java"
+    observedProfiles:
+      - "m2m-local"
+    observedValues:
+      - "false"
+      - "true"
+    environmentVariables:
+      - "SIXPAY_M2M_STRICT_ENTITLEMENTS_ENABLED"
     detection:
       - "YAML_TOGGLE"
   - id: SIXPAY_SECURITY_AUTHENTICATION_MODE

@@ -1,0 +1,10 @@
+{
+  "environment": "staging",
+  "compose_project": "sixpay-keycloak-staging",
+  "docker_context": "default",
+  "direct_origin": "https://iam-direct-staging.example.invalid:8443",
+  "issuer_origin": "https://iam-staging.example.invalid",
+  "ca_file": "/etc/sixpay-iam/staging/pki/approved-ca-bundle.pem",
+  "allowed_addresses": [],
+  "approval_ref": null
+}

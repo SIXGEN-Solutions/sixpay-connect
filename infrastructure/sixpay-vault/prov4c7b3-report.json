@@ -1,0 +1,55 @@
+{
+  "reference": "e7ae633ca524241a2c9bf36d58a9485e78e14331",
+  "timestamp_utc": "2026-12-06T02:24:30.734608+00:00",
+  "client_id": "sixpay-m2m-prov4c7b3-lab-01",
+  "partner": "TRESOR-INS-2026",
+  "tests": {
+    "B3-01": {
+      "status": "FAIL",
+      "test": "Provisionnement",
+      "note": "Commande SIXPAY HTTP 409; ne pas rejouer automatiquement; correlation=prov4c7b3-1b1269e114df4ef5bbf086da4fe10601"
+    },
+    "B3-02": {
+      "status": "NOT_RUN",
+      "test": "Mapper et configuration"
+    },
+    "B3-03": {
+      "status": "NOT_RUN",
+      "test": "Roles effectifs"
+    },
+    "B3-04": {
+      "status": "NOT_RUN",
+      "test": "Token avant activation"
+    },
+    "B3-05": {
+      "status": "NOT_RUN",
+      "test": "Activation"
+    },
+    "B3-06": {
+      "status": "NOT_RUN",
+      "test": "Token apres activation"
+    },
+    "B3-07": {
+      "status": "NOT_RUN",
+      "test": "Claims JWT"
+    },
+    "B3-08": {
+      "status": "NOT_RUN",
+      "test": "Payment sans scope"
+    },
+    "B3-09": {
+      "status": "NOT_RUN",
+      "test": "Audience incorrecte"
+    },
+    "B3-10": {
+      "status": "NOT_RUN",
+      "test": "Demandes de scopes non accordes"
+    },
+    "B3-11": {
+      "status": "PASS",
+      "test": "Client historique inchange",
+      "note": "Empreinte configuration historique identique; secret/Vault non lus"
+    }
+  },
+  "result": "INCOMPLETE_OR_FAILED"
+}

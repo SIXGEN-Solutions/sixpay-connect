@@ -4,7 +4,7 @@ kind: "SIXPAY_ACTIVE_MASTER_PROMPT_INPUT"
 metadata:
   project: "SIXPAY CONNECT"
   repository: "SIXGEN-Solutions/sixpay-connect"
-  baselineCommit: "e0c7599ab3e5e5b51d1247de732d187c39aab4a9"
+  baselineCommit: "95e353597a22b0bd48125b7f196747ba667c27a8"
   generatedOn: "2026-11-07"
   status: "ACTIVE"
   purpose: >-
@@ -212,6 +212,23 @@ activeContractCapabilities:
       path: "documentation/contracts/internal/customer-subscription-management-api-v1.yaml"
     - id: "payment-consultation-api-v1"
       path: "documentation/contracts/external/payment-consultation-api-v1.yaml"
+    - id: "general-parameter-management-api-v1"
+      path: "documentation/contracts/internal/general-parameter-management-api-v1.yaml"
+    - id: "partner-m2m-lifecycle-administration-api-v1"
+      path: "documentation/contracts/internal/partner-m2m-lifecycle-administration-api-v1.yaml"
+    - id: "partner-m2m-provisioning-administration-api-v1"
+      path: "documentation/contracts/internal/partner-m2m-provisioning-administration-api-v1.yaml"
+    - id: "keycloak-m2m-client-administration-integration-v1"
+      path: "documentation/contracts/external/keycloak-m2m-client-administration-integration-v1.md"
+    - id: "partner-m2m-revocation-reconciliation-administration-api-v1"
+      path: "documentation/contracts/internal/partner-m2m-revocation-reconciliation-administration-api-v1.yaml"
+    - id: "partner-m2m-emergency-revocation-administration-api-v1"
+      path: "documentation/contracts/internal/partner-m2m-emergency-revocation-administration-api-v1.yaml"
+    - id: "partner-m2m-entitlements-administration-api-v1"
+      path: "documentation/contracts/internal/partner-m2m-entitlements-administration-api-v1.yaml"
+    - id: "partner-m2m-secret-rotation-administration-api-v1"
+      path: "documentation/contracts/internal/partner-m2m-secret-rotation-administration-api-v1.yaml"
+
 
 excludedContracts:
   reason: "DEFERRED_FUTURE contracts are retained for traceability and excluded from active MVP generation context."

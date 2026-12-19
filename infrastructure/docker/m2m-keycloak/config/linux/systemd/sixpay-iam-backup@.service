@@ -1,0 +1,22 @@
+[Unit]
+Description=SIXPAY IAM operational backup (%i)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=sixpay-iam
+Group=sixpay-iam
+SupplementaryGroups=docker
+WorkingDirectory=/opt/sixpay-connect/infrastructure/docker/m2m-keycloak
+Environment=HOME=/var/lib/sixpay-iam
+Environment=PYTHONDONTWRITEBYTECODE=1
+UMask=0077
+ExecStart=/usr/bin/python3 /opt/sixpay-connect/infrastructure/docker/m2m-keycloak/keycloak_backup_job.py --job /etc/sixpay-iam/%i/backup-job.json --run
+TimeoutStartSec=1800
+Restart=no
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/sixpay-iam/%i/backups

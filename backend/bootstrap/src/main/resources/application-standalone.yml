@@ -118,3 +118,9 @@ sixpay:
       retrieval-base-uri: https://audit-artifacts.test.local/
       retention: PT1H
       recovery-delay-ms: 60000
+
+  administration:
+    keycloak:
+      enabled: true
+    m2m-rotation:
+      enabled: false

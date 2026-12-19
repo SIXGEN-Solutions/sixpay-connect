@@ -1,6 +1,10 @@
 import { validateAuthenticationEnvironment } from './authentication-environment';
 import type { AppEnvironment } from './environment.model';
-import { getRuntimeEnvironment, hasRuntimeEnvironment, setRuntimeEnvironment } from './runtime-environment-state';
+import {
+  getRuntimeEnvironment,
+  hasRuntimeEnvironment,
+  setRuntimeEnvironment,
+} from './runtime-environment-state';
 
 function object(value: unknown): Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
@@ -33,7 +37,11 @@ export function validateRuntimeEnvironment(raw: unknown): AppEnvironment {
   if (mode !== 'api' && mode !== 'mock') {
     throw new Error('Invalid runtime configuration: backend.mode');
   }
-  if (apiBaseUrl && !/^https:\/\/[^\s]+$/.test(apiBaseUrl) && !/^\/(?!\/)[^\s]*$/.test(apiBaseUrl)) {
+  if (
+    apiBaseUrl &&
+    !/^https:\/\/[^\s]+$/.test(apiBaseUrl) &&
+    !/^\/(?!\/)[^\s]*$/.test(apiBaseUrl)
+  ) {
     throw new Error('Invalid runtime configuration: apiBaseUrl');
   }
 
@@ -42,23 +50,44 @@ export function validateRuntimeEnvironment(raw: unknown): AppEnvironment {
     local: { enabled: booleanField(local['enabled'], 'authentication.local.enabled') },
     oidc: {
       enabled: booleanField(oidc['enabled'], 'authentication.oidc.enabled'),
-      ...(oidc['authority'] === undefined ? {} : { authority: stringField(oidc['authority'], 'authentication.oidc.authority') }),
-      ...(oidc['clientId'] === undefined ? {} : { clientId: stringField(oidc['clientId'], 'authentication.oidc.clientId') }),
-      ...(oidc['scope'] === undefined ? {} : { scope: stringField(oidc['scope'], 'authentication.oidc.scope') }),
+      ...(oidc['authority'] === undefined
+        ? {}
+        : { authority: stringField(oidc['authority'], 'authentication.oidc.authority') }),
+      ...(oidc['clientId'] === undefined
+        ? {}
+        : { clientId: stringField(oidc['clientId'], 'authentication.oidc.clientId') }),
+      ...(oidc['scope'] === undefined
+        ? {}
+        : { scope: stringField(oidc['scope'], 'authentication.oidc.scope') }),
     },
     ldap: { enabled: booleanField(ldap['enabled'], 'authentication.ldap.enabled') },
-    ...(authentication['standaloneUser'] === undefined ? {} : {
-      standaloneUser: (() => {
-        const user = object(authentication['standaloneUser']);
-        if (!Array.isArray(user['roles']) || !user['roles'].every((role: unknown) => typeof role === 'string')) {
-          throw new Error('Invalid runtime configuration: standaloneUser.roles');
-        }
-        return { subject: stringField(user['subject'], 'standaloneUser.subject'), roles: user['roles'] as string[] };
-      })(),
-    }),
-    ...(authentication['standalonePartner'] === undefined ? {} : {
-      standalonePartner: { subject: stringField(object(authentication['standalonePartner'])['subject'], 'standalonePartner.subject') },
-    }),
+    ...(authentication['standaloneUser'] === undefined
+      ? {}
+      : {
+          standaloneUser: (() => {
+            const user = object(authentication['standaloneUser']);
+            if (
+              !Array.isArray(user['roles']) ||
+              !user['roles'].every((role: unknown) => typeof role === 'string')
+            ) {
+              throw new Error('Invalid runtime configuration: standaloneUser.roles');
+            }
+            return {
+              subject: stringField(user['subject'], 'standaloneUser.subject'),
+              roles: user['roles'] as string[],
+            };
+          })(),
+        }),
+    ...(authentication['standalonePartner'] === undefined
+      ? {}
+      : {
+          standalonePartner: {
+            subject: stringField(
+              object(authentication['standalonePartner'])['subject'],
+              'standalonePartner.subject',
+            ),
+          },
+        }),
   };
   const result: AppEnvironment = {
     production,

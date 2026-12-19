@@ -1,0 +1,29 @@
+# Production-mode candidate, direct TLS, loopback qualification only.
+# Must be combined with common + postgres; never with local/H2.
+services:
+  keycloak:
+    command: ["start"]
+    environment:
+      KC_DB: postgres
+      KC_HOSTNAME: ${KEYCLOAK_HTTPS_HOSTNAME:?Set full HTTPS URL including external port if nonstandard}
+      KC_HOSTNAME_STRICT: 'true'
+      KC_HTTP_ENABLED: 'false'
+      KC_HTTPS_CERTIFICATE_FILE: /opt/keycloak/conf/kci-server.crt
+      KC_HTTPS_CERTIFICATE_KEY_FILE: /opt/keycloak/conf/kci-server.key
+      KC_BOOTSTRAP_ADMIN_USERNAME:
+      KC_BOOTSTRAP_ADMIN_PASSWORD:
+    ports:
+      - "127.0.0.1:${KEYCLOAK_HTTPS_PORT:-8543}:8443"
+    volumes:
+      - type: bind
+        source: ${KEYCLOAK_TLS_CERT_FILE:?Set path to PEM certificate chain outside Git}
+        target: /opt/keycloak/conf/kci-server.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${KEYCLOAK_TLS_KEY_FILE:?Set path to PEM private key outside Git}
+        target: /opt/keycloak/conf/kci-server.key
+        read_only: true
+        bind:
+          create_host_path: false

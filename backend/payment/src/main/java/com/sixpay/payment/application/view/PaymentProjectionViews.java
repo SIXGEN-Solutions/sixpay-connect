@@ -36,7 +36,12 @@ public final class PaymentProjectionViews {
             paymentId = Objects.requireNonNull(paymentId, "Payment ID");
             paymentReference = requireText(paymentReference, "Payment reference");
             tresorPayRequestId = requireText(tresorPayRequestId, "TRESOR PAY request ID");
-            financialInstitutionCode = requireText(financialInstitutionCode, "Financial institution code");
+            if (financialInstitutionCode != null) {
+                financialInstitutionCode = requireText(
+                        financialInstitutionCode,
+                        "Financial institution code"
+                );
+            }
             amount = Objects.requireNonNull(amount, "Payment amount");
             status = requireText(status, "Payment status");
             createdAt = Objects.requireNonNull(createdAt, "Created instant");

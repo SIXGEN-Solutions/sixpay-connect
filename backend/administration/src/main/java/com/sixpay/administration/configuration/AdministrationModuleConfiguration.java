@@ -6,6 +6,8 @@ import com.sixpay.administration.infrastructure.persistence.DynamicSettingHistor
 import com.sixpay.administration.infrastructure.persistence.DynamicSettingJpaEntity;
 import com.sixpay.administration.infrastructure.persistence.DynamicSettingSpringDataRepository;
 import com.sixpay.administration.infrastructure.persistence.GeneralParameterJpaEntity;
+import com.sixpay.administration.infrastructure.persistence.GeneralParameterHistoryJpaEntity;
+import com.sixpay.administration.infrastructure.persistence.GeneralParameterHistorySpringDataRepository;
 import com.sixpay.administration.infrastructure.persistence.GeneralParameterSpringDataRepository;
 import com.sixpay.administration.infrastructure.persistence.IncidentTimelineJpaEntity;
 import com.sixpay.administration.infrastructure.persistence.OperationalIncidentJpaEntity;
@@ -51,6 +53,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
                 OperationalIncidentJpaEntity.class,
                 IncidentTimelineJpaEntity.class,
                 GeneralParameterJpaEntity.class,
+                GeneralParameterHistoryJpaEntity.class,
                 DynamicSettingJpaEntity.class,
                 DynamicSettingHistoryJpaEntity.class
         }
@@ -59,6 +62,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
         basePackageClasses = {
                 OperationalIncidentSpringDataRepository.class,
                 GeneralParameterSpringDataRepository.class,
+                GeneralParameterHistorySpringDataRepository.class,
                 DynamicSettingSpringDataRepository.class,
                 DynamicSettingHistorySpringDataRepository.class
         }
