@@ -220,6 +220,26 @@ already initialized lab. Archives include IAM secrets and are not encrypted by
 this LOCAL candidate; protect with filesystem permissions, and use the approved
 encrypted offsite procedure before production. Archive listing is not a restore.
 
+### KCI08 post-retirement qualification after an interrupted initialize
+
+Docker inspect may retain a bare environment name as an unset marker. The
+shared parser treats this as absence, but rejects duplicates and preserves
+explicit empty values; actual bootstrap assignments remain forbidden.
+
+If the temporary user was retired and the final container already recreated,
+do not replay initialize. Use the current full container ID, final dotenv,
+exact prior bootstrap username and an external nonsecret JSON inventory of
+independently recorded UUIDs (keys: master, human, realm, client, service and
+all five Payment scope names). Run `keycloak_finalize.py --help`; use
+`--dry-run` first, then `--confirm <project>` only in the exclusive operator
+window. An optional `--backup-dir` writes a verified post-initialization
+archive after the checks succeed. No IAM administrative writes or recreation
+are performed. The existing LOCAL guard remains; historical pre-retirement
+secret continuity is NOT_RUN when the original in-memory digest is lost.
+Current credential usability and stability within the check do not constitute
+historical continuity proof. Do not qualify production or restore from this
+result alone.
+
 ### Native PostgreSQL adapter (candidate, LOCAL only)
 
 Create a separate nonsecret JSON file outside Git using these fields (examples

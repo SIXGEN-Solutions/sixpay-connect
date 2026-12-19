@@ -284,10 +284,7 @@ def verify_model_pair(initial, final):
 
 def runtime_env(cfg, cid):
     items = json.loads(ops.docker(cfg, 'inspect', '--format', '{{json .Config.Env}}', cid))
-    entries = [x.split('=', 1) for x in items if '=' in x]
-    env = dict(entries)
-    ops.require(len(entries) == len(items) == len(env), 'Invalid runtime environment representation')
-    return env
+    return life.parse_runtime_env(items)
 
 
 def match_runtime(cfg, cid, model, bootstrap):

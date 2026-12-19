@@ -89,6 +89,22 @@ def pg_guard(cfg, expected, running=True, keycloak_id=None):
                 'Unexpected active peer on dedicated PostgreSQL network')
 
 
+def parse_runtime_env(items):
+    """Decode Docker Env; a bare name is an explicit unset, not an empty value."""
+    ops.require(isinstance(items, list), 'Invalid runtime environment representation')
+    seen = set()
+    env = {}
+    for item in items:
+        ops.require(isinstance(item, str) and '\x00' not in item,
+                    'Invalid runtime environment representation')
+        name, separator, value = item.partition('=')
+        ops.require(bool(name) and name not in seen, 'Invalid or duplicate runtime environment key')
+        seen.add(name)
+        if separator:
+            env[name] = value
+    return env
+
+
 def target(cfg, expected, preparing=False, native=None):
     context(cfg)
     ids = ops.docker(cfg, 'ps', '-a', '--no-trunc', '--filter',
@@ -105,9 +121,7 @@ def target(cfg, expected, preparing=False, native=None):
     cid, state, health, image, labels, ports, cmd, network, privileged, mounts, networks, env = lines
     labels, ports, mounts = json.loads(labels), json.loads(ports), json.loads(mounts)
     # Read internally for configuration comparison only; never log environment or values.
-    entries = [x.split('=', 1) for x in json.loads(env) if '=' in x]
-    env = dict(entries)
-    ops.require(len(env) == len(entries), 'Duplicate container environment key')
+    env = parse_runtime_env(json.loads(env))
     ops.require(cid == expected and labels.get('com.docker.compose.project') == cfg['compose_project']
                 and labels.get('com.docker.compose.service') == 'keycloak', 'Container identity mismatch')
     ops.require(image == ops.IMAGE and json.loads(cmd) == ['start'] and network != 'host'
