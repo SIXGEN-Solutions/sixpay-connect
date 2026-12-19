@@ -127,6 +127,7 @@ def restore(cfg, args, compose, path, native):
 
 
 def execute(cfg, args):
+    ops.require(cfg['environment'] == 'local', 'Recovery only supported in LOCAL')
     life.guard(cfg)
     native = install.load_native(args.native_db_config) if args.native_db_config else None
     ops.require(bool(native) != bool(args.postgres_container_id) and

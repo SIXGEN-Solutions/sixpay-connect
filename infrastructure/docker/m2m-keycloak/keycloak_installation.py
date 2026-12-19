@@ -1,4 +1,4 @@
-"""KCI07-03 common LOCAL orchestration; remote admission remains blocked.
+"""Common guarded orchestration across deployment environments.
 
 Docker and native PostgreSQL are external, never created/stopped/deleted here.
 Secrets are supplied by protected dotenv and interactive scripts, not CLI args.
@@ -235,8 +235,11 @@ def ingress_before(cfg):
     print('PASS: canonical Caddy TLS and protected routes; direct port available')
 
 
-def master_verify(cfg):
-    ops.verify_docker(cfg)
+def master_verify(cfg, expected=None):
+    if cfg['environment'] == 'local':
+        ops.verify_docker(cfg)
+    else:
+        ops.verify_docker(cfg, expected)
     expected = cfg['issuer_origin'] + '/realms/master'
     path = '/realms/master/.well-known/openid-configuration'
     keypath = '/realms/master/protocol/openid-connect/certs'
@@ -365,16 +368,33 @@ def child(cfg, name, arguments):
     ops.require(result.returncode == 0, 'IAM script failed; inspect state before resuming')
 
 
+def target_cli_args(cfg):
+    if cfg['environment'] == 'local':
+        return []
+    result = ['--on-host-direct', '--approval-ref', cfg['approval_ref']]
+    for address in cfg['allowed_addresses']:
+        result += ['--allowed-address', address]
+    return result
+
+
+def apply_flags(cfg, args):
+    flags = ['--apply']
+    if cfg['environment'] != 'local':
+        ops.require(getattr(args, 'dry_run_confirmed', False), 'Prior successful dry-run attestation required')
+        flags.append('--dry-run-confirmed')
+    return flags
+
+
 def human_args(cfg, args, operator):
     return ['--environment', cfg['environment'], '--base-url', cfg['direct_origin'], '--issuer-origin',
             cfg['issuer_origin'], '--ca-file', cfg['ca_file'], '--target-master-id', args.master_id,
-            '--operator', operator, '--iam-user', PERMANENT]
+            '--operator', operator, '--iam-user', PERMANENT] + target_cli_args(cfg)
 
 
 def iam_args(cfg, args):
     return ['--environment', cfg['environment'], '--base-url', cfg['direct_origin'], '--issuer-origin',
             cfg['issuer_origin'], '--ca-file', cfg['ca_file'], '--operator', PERMANENT,
-            '--realm', ops.REALM, '--master-id', args.master_id, '--client-id', CLIENT]
+            '--realm', ops.REALM, '--master-id', args.master_id, '--client-id', CLIENT] + target_cli_args(cfg)
 
 
 def login(cfg, args, name, password):
@@ -383,8 +403,10 @@ def login(cfg, args, name, password):
     import bootstrap_keycloak as k
     import iam_target
     iam_target.configure(argparse.Namespace(environment=cfg['environment'], base_url=cfg['direct_origin'],
-                            issuer_origin=cfg['issuer_origin'], ca_file=cfg['ca_file'], allowed_address=[],
-                            approval_ref=None, target_master_id=args.master_id), 'verify')
+                            issuer_origin=cfg['issuer_origin'], ca_file=cfg['ca_file'],
+                            allowed_address=cfg.get('allowed_addresses', []),
+                            approval_ref=cfg.get('approval_ref'), target_master_id=args.master_id,
+                            on_host_direct=cfg['environment'] != 'local'), 'verify')
     return k, k.API(cfg['direct_origin'], cfg['ca_file'], readonly=True).login(name, password)
 
 
@@ -496,7 +518,7 @@ def install(cfg, args, env_file, native):
     source_hash = fingerprint(env_file)
     compose, model = life.prepare(cfg, env_file, native)
     if not args.deploy:
-        print('PREPARED: native configuration checked; no container created')
+        print('PREPARED: target configuration checked; no container created')
         return 0
     require_bootstrap(model)
     ingress_before(cfg)
@@ -515,7 +537,10 @@ def install(cfg, args, env_file, native):
         storage_guard(cfg, args, native, cid)
         ops.check(life.target(cfg, cid, preparing=True, native=native) == ('running', 'healthy'), 'Installed target not healthy')
         match_runtime(cfg, cid, model, True)
-        master_verify(cfg)
+        if cfg['environment'] == 'local':
+            master_verify(cfg)
+        else:
+            master_verify(cfg, cid)
     except (Exception, KeyboardInterrupt):
         raise life.Uncertain('Installation attempted; inspect target and database before retry') from None
     print('INSTALLED: fresh Keycloak healthy; master realm verified; container ID=' + cid)
@@ -556,9 +581,9 @@ def initialize(cfg, args, env_file, final_env, directory, native):
         else:
             child(cfg, 'bootstrap_keycloak.py',
                   human_args(cfg, args, args.bootstrap_user)
-                  + ['--apply'])
+                  + apply_flags(cfg, args))
         child(cfg, 'bootstrap_keycloak.py', human_args(cfg, args, PERMANENT) + ['--verify'])
-        child(cfg, 'bootstrap_iam.py', iam_args(cfg, args) + ['--expect-absent', '--apply'])
+        child(cfg, 'bootstrap_iam.py', iam_args(cfg, args) + ['--expect-absent'] + apply_flags(cfg, args))
         password = getpass.getpass('Permanent administrator password for continuity checks: ')
         before, secret_before = inventory(cfg, args, password, retired=False)
         child(cfg, 'bootstrap_iam.py', iam_args(cfg, args) + ['--realm-id', before['realm'], '--verify'])
@@ -571,7 +596,7 @@ def initialize(cfg, args, env_file, final_env, directory, native):
         storage_guard(cfg, args, native, cid)
         match_runtime(cfg, cid, model, True)
         child(cfg, 'bootstrap_keycloak.py', human_args(cfg, args, PERMANENT) +
-              ['--retire-bootstrap', args.bootstrap_user, '--bootstrap-id', args.bootstrap_id, '--apply'])
+              ['--retire-bootstrap', args.bootstrap_user, '--bootstrap-id', args.bootstrap_id] + apply_flags(cfg, args))
         ops.require(fingerprint(final_env) == final_hash and project_ids(cfg, 'keycloak') == [cid],
                     'Final target or dotenv changed after retirement')
         life.run(cfg, 'initialize', final_compose + ['up', '-d', '--no-deps', '--force-recreate', '--pull', 'never',
@@ -582,7 +607,10 @@ def initialize(cfg, args, env_file, final_env, directory, native):
         storage_guard(cfg, args, native, new)
         ops.check(life.target(cfg, new, native=native) == ('running', 'healthy'), 'Final runtime not healthy')
         match_runtime(cfg, new, final_model, False)
-        ops.verify_docker(cfg)
+        if cfg['environment'] == 'local':
+            ops.verify_docker(cfg)
+        else:
+            ops.verify_docker(cfg, new)
         ops.verify_http(cfg)
         after, secret_after = inventory(cfg, args, password, retired=True)
         ops.check(before == after and hmac.compare_digest(secret_before, secret_after), 'IAM identity or secret continuity mismatch')
@@ -599,8 +627,8 @@ def initialize(cfg, args, env_file, final_env, directory, native):
 
 
 def execute(cfg, args):
-    # No new authorization for production/staging, even if native config supplied.
     life.guard(cfg)
+    ops.validate_review(cfg, args)
     native = load_native(args.native_db_config) if args.native_db_config else None
     ops.require((native and not args.postgres_container_id) or (not native and full_id(args.postgres_container_id)),
                 'Choose exactly one database strategy: full Docker DB ID or native configuration')
@@ -634,20 +662,20 @@ def execute(cfg, args):
         final_env = ops.external_file(args.final_env_file)
         ops.require(final_env != env_file, 'Separate final bootstrap-free dotenv required')
         directory = protected_dir(args.backup_dir)
-    elif op in ('start', 'restart') and native:
-        ops.require(env_file is not None, 'Native start/restart requires external dotenv for TLS database readiness')
+    elif op in ('start', 'restart') and (native or cfg['environment'] != 'local'):
+        ops.require(env_file is not None, 'Start/restart requires external final dotenv for database readiness')
     elif op != 'install':
         ops.require(env_file is None, 'Dotenv not applicable to this lifecycle operation')
     if args.dry_run:
         print('PLAN_ONLY: offline input validation; no Docker or network request; no files written')
         return 0
-    ops.require(args.confirm == cfg['compose_project'], 'Explicit project confirmation required')
+    ops.confirm_operation(cfg, args)
     storage_guard(cfg, args, native, args.container_id, running=op != 'stop')
     if op == 'install':
         return install(cfg, args, env_file, native)
     if op == 'initialize':
         return initialize(cfg, args, env_file, final_env, directory, native)
-    ops.require(native is not None, 'Use existing Docker lifecycle commands')
+    ops.require(native is not None or cfg['environment'] != 'local', 'Use existing LOCAL Docker lifecycle commands')
     if op in ('start', 'restart'):
         compose, model = life.prepare(cfg, env_file, native)
         life.target(cfg, args.container_id, native=native)

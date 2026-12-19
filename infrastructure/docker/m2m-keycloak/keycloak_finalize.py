@@ -1,4 +1,4 @@
-"""Controlled LOCAL post-retirement qualification; never replay initialization."""
+"""Controlled post-retirement qualification; never replay initialization."""
 import argparse
 import getpass
 import hmac
@@ -38,7 +38,10 @@ def qualify(cfg, args, env, directory, native, expected):
                 'Bootstrap-free final Compose model required')
     check_runtime(cfg, args, native, model)
     ind.readiness(cfg, compose, native)
-    ops.verify_docker(cfg)
+    if cfg.get("environment", "local") == "local":
+        ops.verify_docker(cfg)
+    else:
+        ops.verify_docker(cfg, args.container_id)
     ops.verify_http(cfg)
     # Independently recorded permanent admin, realm, client, service account and scope IDs.
     password = getpass.getpass('Permanent IAM administrator password (current state): ')
@@ -80,10 +83,12 @@ def main(argv=None):
     p.add_argument('--backup-dir', help='Optional protected external backup directory')
     p.add_argument('--confirm', help='Exact project and attestation of exclusive operator window')
     p.add_argument('--dry-run', action='store_true')
+    p.add_argument('--dry-run-confirmed', action='store_true', help='Attest prior reviewed dry-run for non-LOCAL finalization')
     args = p.parse_args(argv)
     try:
         cfg = ops.load_config(args.config, args.environment)
         life.guard(cfg)
+        ops.validate_review(cfg, args)
         ops.require(ind.full_id(args.container_id) and
                     (args.native_db_config or ind.full_id(args.postgres_container_id)),
                     'Exact full container IDs required')
@@ -97,7 +102,7 @@ def main(argv=None):
         if args.dry_run:
             print('PLAN_ONLY: offline finalization inputs validated; no Docker, network or writes')
             return 0
-        ops.require(args.confirm == cfg['compose_project'], 'Explicit project and exclusive window confirmation required')
+        ops.confirm_operation(cfg, args)
         return qualify(cfg, args, env, directory, native, expected)
     except ops.Failed as exc:
         print('FAILED: ' + str(exc), file=sys.stderr)

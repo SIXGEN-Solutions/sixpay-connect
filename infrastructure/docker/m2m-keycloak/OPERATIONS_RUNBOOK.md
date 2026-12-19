@@ -1,10 +1,11 @@
 # Keycloak operations
 
-Operational interface: `verify`, LOCAL installation preparation (`install`),
-and guarded `start`, `stop`, `restart` of previously initialized LOCAL containers.
-First deployment and remaining operations fail closed in this CLI, including all resets. No production
-admission or external operation is authorized. Preserve all existing labs,
-volumes, databases, credentials and recovery copies.
+Operational interface: `install`, `initialize`, `verify`, `start`, `stop`,
+`restart` and the separate `keycloak_finalize.py` on explicit LOCAL, STAGING
+or PRODUCTION profiles (see F02 below). Recovery and maintenance remain LOCAL
+only; reset is disposable LOCAL only. No production admission or external
+operation is authorized by this document. Preserve existing labs, volumes,
+databases, credentials and recovery copies.
 
 ## Prerequisites and configuration
 
@@ -56,10 +57,11 @@ JWKS presence are not cryptographic JWT verification. Denial from the current
 LOCAL source is not remote source isolation proof. No raw responses or
 subprocess output are logged.
 
-STAGING and PRODUCTION accept offline configuration validation only, with
-exact private addresses and a recorded approval reference; live execution is
-blocked even if these fields are populated. No remote authorization is inferred
-from the reference. Remote policy and topology remain to be qualified.
+STAGING and PRODUCTION use F02 guarded verification and lifecycle admission.
+Exact private canonical addresses, an approval reference and the Linux
+deployment host are required for live operations. The reference is an
+attestation, not an independently authenticated authorization. Runtime policy
+and topology still require site-specific qualification.
 
 | Exit | Meaning |
 |---|---|
@@ -132,7 +134,7 @@ signing keys between direct and canonical paths. It does not validate JWTs or
 prove UUID/secret continuity across restart. The PostgreSQL readiness probe
 is not rerun by these wrappers; actual SQL readiness and identity continuity
 are required before final qualification. No automatic retry after uncertainty.
-STAGING and PRODUCTION lifecycle commands (including dry-run) are blocked.
+This LOCAL wrapper remains unchanged; STAGING and PRODUCTION use the F02 industrial path below.
 
 PowerShell, from this directory, after selecting independent lab variables:
 
@@ -167,8 +169,8 @@ provided. New `install --deploy` and `initialize` are fresh-install commands,
 never adopt or repair an existing database automatically. Preserve the qualified
 KCI07-02 lifecycle command syntax. The new PostgreSQL-native adapter is separate
 from the IAM target environment: native database qualification is possible in a
-new isolated LOCAL IAM project, not an admission to STAGING or PRODUCTION.
-The remote lifecycle guard is unchanged. Native endpoint, private route, approved
+new isolated LOCAL IAM project; F02 generalizes the same adapter for approved
+non-LOCAL targets. Native endpoint, private route, approved
 PKI, firewall and exact address/host/port must be supplied by the DBA/security
 team; do not reuse a live bank database. No database service administration.
 
@@ -234,13 +236,13 @@ all five Payment scope names). Run `keycloak_finalize.py --help`; use
 `--dry-run` first, then `--confirm <project>` only in the exclusive operator
 window. An optional `--backup-dir` writes a verified post-initialization
 archive after the checks succeed. No IAM administrative writes or recreation
-are performed. The existing LOCAL guard remains; historical pre-retirement
+are performed. F02 applies the same qualification to explicit non-LOCAL targets; historical pre-retirement
 secret continuity is NOT_RUN when the original in-memory digest is lost.
 Current credential usability and stability within the check do not constitute
 historical continuity proof. Do not qualify production or restore from this
 result alone.
 
-### Native PostgreSQL adapter (candidate, LOCAL only)
+### Native PostgreSQL adapter (candidate, see F02 for non-LOCAL guard)
 
 Create a separate nonsecret JSON file outside Git using these fields (examples
 are placeholders, not approved addresses):
@@ -425,12 +427,12 @@ when the dedicated IAM realm already exists or the bootstrap
 administrator has been retired.
 
 Any uncertain mutation requires independent inspection.
-This hotfix does not authorize remote environments.
+This hotfix does not itself authorize remote environments; see F02 for guarded admission.
 
 ## KCI08-F01 — Common target and endpoint policy (offline admission only)
 
 The operational configuration retains its existing eight fields. For STAGING
-and PRODUCTION, run the future operational workflow on the Keycloak Docker
+and PRODUCTION, run the operational workflow on the Keycloak Docker
 host; do not disguise the deployment as LOCAL. The direct Keycloak HTTPS
 origin must use a loopback address or a DNS name resolving only to loopback.
 The canonical ingress must use a distinct hostname resolving only to the
@@ -461,15 +463,87 @@ external reachability and isolation qualification; the operator-side policy
 still requires approved private DNS results. An approval reference is an
 operator attestation, not an independently authenticated change record.
 
-F01 introduces the internal on-host-direct policy without exposing a new
-administrative CLI switch. Existing explicit remote IAM script policies remain
+F01 introduced the internal on-host-direct policy, exposed explicitly in F02. Existing explicit remote IAM script policies remain
 unchanged. The internal policy preserves the real deployment environment,
 remote approval, expected master UUID and reviewed dry-run requirements for
 writes. Its canonical DNS preflight does not prove remote access isolation or
-authorize a write. The current operational CLI still blocks live STAGING and
-PRODUCTION operations, including verification. Only `verify --dry-run`
-accepts their validated configuration at this stage. It does not resolve DNS
-or access Docker. Subsequent integration must propagate the policy through
-initialization, lifecycle, finalization and recovery before any live
-environment admission. LOCAL configuration and disposable reset restrictions
-remain unchanged.
+authorize a write. F02 supersedes the F01 execution block for installation, initialization,
+finalization and lifecycle only. Recovery/maintenance remain LOCAL. LOCAL
+configuration and disposable reset restrictions remain unchanged.
+
+## KCI08-F02 — Environment-independent installation, initialization and lifecycle
+
+The same Python entry points and IAM policies are used for all three profiles.
+Non-LOCAL is an explicit deployment profile, not a remote Docker connection.
+F02 does not provision Caddy, PKI, PostgreSQL, networks, application truststores
+or external approvals. These are reviewed deployment inputs. Run live
+non-LOCAL commands on the Linux Docker host with its local Unix socket.
+
+- Dedicated project: `sixpay-keycloak-staging` or `sixpay-keycloak-production`
+  (an optional dedicated suffix is supported); no cross-profile project reuse.
+- Use the external JSON fields from F01 and a distinct loopback direct DNS
+  name. The canonical origin may use standard HTTPS 443; the direct listener
+  must use a separate explicit non-443 port. Set `KEYCLOAK_PRIVATE_IAM_ALIAS`
+  to the direct DNS hostname for the container network; the existing LOCAL
+  default is unchanged. Configure backend private DNS/port independently.
+- The private administration HTTPS origin must differ from direct and
+  canonical authorities. Set Caddy's actual trusted source(s) as exact
+  private/loopback addresses (or /32, /128), not network-wide CIDRs.
+- Protect dotenv files outside Git: operator-owned, mode 0600 or stricter.
+  Preload reviewed Keycloak and PostgreSQL images: non-LOCAL does not pull
+  missing tags automatically. The existing image/version checks do not
+  independently attest registry provenance.
+- Choose either the full dedicated Docker PostgreSQL container ID (internal
+  local bridge, dedicated volume, no published PostgreSQL port) or approved
+  native PostgreSQL JSON (pinned RFC1918 address and verify-full TLS).
+- Mutating or preparation commands and finalization require the operator to
+  review a successful dry-run for the same target, pass `--dry-run-confirmed`
+  and explicitly confirm the exact project. The flag is a human attestation,
+  not a signed plan or automatic change approval. Standalone read-only
+  `verify` needs the exact full Keycloak container ID for non-LOCAL live use.
+- IAM subprocesses retain the true environment, approval, exact canonical
+  addresses, expected master UUID and explicit on-host-direct transport.
+  Apply stages additionally retain reviewed dry-run and interactive target
+  confirmation; verify stages never receive apply-only options.
+- Non-LOCAL start/restart use the final dotenv (without bootstrap credentials),
+  compare the selected runtime and repeat actual database readiness before
+  changing state. Stop selects only the exact pre-existing container and
+  dedicated database target; no recreation. Initialization alone recreates
+  Keycloak after retiring bootstrap to remove its credentials.
+- Finalization rechecks exact recorded IAM UUIDs, current credentials and
+  bootstrap absence, with optional protected archive. It is not an admission
+  to production or a reconstruction of lost historical secret continuity.
+
+Linux command pattern (variables must come from approved external inputs,
+not defaults or another lab; choose just one database strategy):
+
+```bash
+common=(--environment "$IAM_ENV" --config "$OPS_CONFIG")
+db=(--postgres-container-id "$PG_ID")
+# Alternative: db=(--native-db-config "$NATIVE_DB_CONFIG")
+python3 keycloak_ops.py install "${common[@]}" "${db[@]}" --env-file "$INITIAL_ENV" --deploy --dry-run
+# After reviewing this exact plan and obtaining external approval:
+python3 keycloak_ops.py install "${common[@]}" "${db[@]}" --env-file "$INITIAL_ENV" --deploy --dry-run-confirmed --confirm "$PROJECT"
+# Record installed full KC_ID, master UUID and bootstrap user UUID independently.
+init=(--container-id "$KC_ID" --env-file "$INITIAL_ENV" --final-env-file "$FINAL_ENV" --backup-dir "$BACKUP_DIR" --master-id "$MASTER_ID" --bootstrap-id "$BOOTSTRAP_ID" --bootstrap-user "$BOOTSTRAP_USER")
+python3 keycloak_ops.py initialize "${common[@]}" "${db[@]}" "${init[@]}" --dry-run
+python3 keycloak_ops.py initialize "${common[@]}" "${db[@]}" "${init[@]}" --dry-run-confirmed --confirm "$PROJECT"
+# Record NEW_CONTAINER_ID after successful initialization; do not reuse old KC_ID.
+python3 keycloak_ops.py verify "${common[@]}" --container-id "$KC_ID"
+python3 keycloak_ops.py restart "${common[@]}" "${db[@]}" --container-id "$KC_ID" --env-file "$FINAL_ENV" --dry-run
+python3 keycloak_ops.py restart "${common[@]}" "${db[@]}" --container-id "$KC_ID" --env-file "$FINAL_ENV" --dry-run-confirmed --confirm "$PROJECT"
+# start uses the same final dotenv; stop omits --env-file; each requires its own reviewed dry-run.
+finish=(--container-id "$KC_ID" --env-file "$FINAL_ENV" --expected-ids "$IAM_IDS" --bootstrap-user "$BOOTSTRAP_USER")
+python3 keycloak_finalize.py "${common[@]}" "${db[@]}" "${finish[@]}" --dry-run
+python3 keycloak_finalize.py "${common[@]}" "${db[@]}" "${finish[@]}" --dry-run-confirmed --confirm "$PROJECT"
+```
+
+Example commands do not substitute for an independently approved exclusive
+operator window, protected backups, verification of the actual target and
+recorded evidence. Never deliberately bypass TLS or restart/reinitialize an
+uncertain target. Backup/restore/upgrade/rollback entry points are still
+LOCAL-only pending F03. Production runtime, partner proof, external isolation,
+offsite encryption and recovery acceptance remain outside F02 unit evidence.
+
+Targeted gate: `python3 -m unittest discover -s tests -p 'test_kci08_multi_environment.py' -v`.
+Then execute the full Python suite, repository hygiene and git diff checks.

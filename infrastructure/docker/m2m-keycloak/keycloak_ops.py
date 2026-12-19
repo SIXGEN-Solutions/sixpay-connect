@@ -1,4 +1,4 @@
-"""KCI-07 operational entry point. LOCAL verification and guarded lifecycle."""
+"""Guarded operational entry point for explicit deployment environments."""
 import argparse
 import ipaddress
 import json
@@ -123,14 +123,42 @@ def docker(cfg, *args):
     return result.stdout.strip()
 
 
-def verify_docker(cfg):
+def validate_review(cfg, args):
+    reviewed = getattr(args, 'dry_run_confirmed', False)
+    remote = cfg['environment'] != 'local'
+    require(not reviewed or (remote and not args.dry_run),
+            'Dry-run attestation only applies to live non-LOCAL operations')
+    if remote and not args.dry_run:
+        require(reviewed, 'Prior successful dry-run attestation required')
+
+
+def require_host_platform(cfg):
+    if cfg['environment'] != 'local':
+        require(sys.platform.startswith('linux'), 'Non-LOCAL operations require the Linux deployment host')
+
+
+def confirm_operation(cfg, args):
+    validate_review(cfg, args)
+    require(args.confirm == cfg['compose_project'], 'Explicit project confirmation required')
+    require_host_platform(cfg)
+
+
+def docker_context_guard(cfg):
     endpoint = docker(cfg, 'context', 'inspect', cfg['docker_context'], '--format', '{{json .Endpoints.docker}}')
     host = json.loads(endpoint).get('Host')
-    require(host in ('unix:///var/run/docker.sock', 'npipe:////./pipe/docker_engine',
-                     'npipe:////./pipe/dockerDesktopLinuxEngine'), 'Docker context is not an approved local endpoint')
-    ids = docker(cfg, 'ps', '-a', '--filter', 'label=com.docker.compose.project=' + cfg['compose_project'],
+    allowed = ('unix:///var/run/docker.sock',)
+    if cfg.get('environment', 'local') == 'local':
+        allowed += ('npipe:////./pipe/docker_engine', 'npipe:////./pipe/dockerDesktopLinuxEngine')
+    require(host in allowed, 'Docker context is not an approved local endpoint')
+
+
+def verify_docker(cfg, expected=None):
+    docker_context_guard(cfg)
+    flags = ['--no-trunc'] if expected is not None else []
+    ids = docker(cfg, 'ps', '-a', *flags, '--filter', 'label=com.docker.compose.project=' + cfg['compose_project'],
                  '--filter', 'label=com.docker.compose.service=keycloak', '--format', '{{.ID}}').splitlines()
     check(len(ids) == 1 and re.fullmatch(r'[a-f0-9]{12,64}', ids[0]), 'Expected exactly one Keycloak container')
+    check(expected is None or ids == [expected], 'Exact Keycloak container ID mismatch')
     # Only selected fields; never inspect full container configuration or environment.
     fmt = '{{.State.Status}}\n{{.State.Health.Status}}\n{{.Config.Image}}\n{{json .NetworkSettings.Ports}}\n{{json .Config.Labels}}'
     values = docker(cfg, 'inspect', '--type', 'container', '--format', fmt, ids[0]).splitlines()
@@ -223,6 +251,7 @@ def main(argv=None):
     parser.add_argument('--environment', choices=ENVIRONMENTS, required=True)
     parser.add_argument('--config', required=True, help='Absolute path to external nonsecret JSON')
     parser.add_argument('--dry-run', action='store_true', help='Offline configuration validation only')
+    parser.add_argument('--dry-run-confirmed', action='store_true', help='Attest prior reviewed dry-run for live non-LOCAL operation')
     parser.add_argument('--env-file', help='External Compose dotenv for install preparation')
     parser.add_argument('--container-id', help='Full existing container ID for lifecycle')
     parser.add_argument('--postgres-container-id', help='Full dedicated LOCAL PostgreSQL container ID')
@@ -257,6 +286,10 @@ def main(argv=None):
             or args.operation == 'initialize',
             'Resume identity is only applicable to initialize'
         )
+        require(not args.dry_run_confirmed or (
+            args.environment != 'local' and not args.dry_run and
+            args.operation in ('install', 'initialize', 'start', 'stop', 'restart')),
+            'Dry-run attestation not applicable')
         require(args.operation != 'reset' or args.environment == 'local', 'Reset forbidden outside LOCAL')
         from keycloak_lifecycle import LIFECYCLE, execute, Uncertain
         if args.operation in ('upgrade', 'rollback', 'reset'):
@@ -301,7 +334,8 @@ def main(argv=None):
                 return 4
         require(not any((args.archive, args.archive_sha256, args.isolated_restore, args.source_pg15_confirmed))
                 and args.backup_phase == 'operational', 'Recovery options require backup or restore')
-        if args.deploy or args.native_db_config or args.operation == 'initialize' and args.final_env_file:
+        if (args.deploy or args.native_db_config or args.operation == 'initialize' and args.final_env_file
+                or args.environment != 'local' and args.operation in (*LIFECYCLE, 'initialize')):
             from keycloak_installation import execute as industrial_execute
             cfg = load_config(args.config, args.environment)
             try:
@@ -319,15 +353,23 @@ def main(argv=None):
             except Uncertain as exc:
                 print('UNCERTAIN: ' + str(exc), file=sys.stderr)
                 return 4
-        require(not any((args.env_file, args.container_id, args.postgres_container_id, args.confirm)), 'Lifecycle options not applicable to verify')
+        require(not any((args.env_file, args.postgres_container_id, args.confirm)), 'Lifecycle options not applicable to verify')
+        require(not args.container_id or (args.environment != 'local' and
+                re.fullmatch(r'[a-f0-9]{64}', args.container_id)), 'Invalid verification container ID')
         if args.dry_run:
             print('PLAN_ONLY: configuration and CA load validated; no Docker or network request performed')
             print('PLAN: check Docker target and health, direct and canonical TLS/OIDC/JWKS, canonical path denial')
             if args.environment != 'local':
-                print('BLOCKED for live execution: remote qualification not implemented')
+                print('LIVE requires exact container ID and Linux deployment host')
             return 0
-        require(args.environment == 'local', 'Live remote verification not implemented or authorized')
-        verify_docker(cfg)
+        if args.environment != 'local':
+            require(args.container_id, 'Full Keycloak container ID required for non-LOCAL verification')
+            from keycloak_lifecycle import guard
+            guard(cfg)
+            require_host_platform(cfg)
+            verify_docker(cfg, args.container_id)
+        else:
+            verify_docker(cfg)
         verify_http(cfg)
         print('NOT_RUN: PostgreSQL identity/TLS, Caddy service state, admin login/privileges, token signature, backup, backend and remote isolation')
         print('VERIFIED: initial read-only verification scope only')

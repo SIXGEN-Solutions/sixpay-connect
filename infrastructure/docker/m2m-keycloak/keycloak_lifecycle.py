@@ -1,4 +1,5 @@
-"""KCI07-02 LOCAL lifecycle wrappers; no create/recreate or database administration."""
+"""Guarded lifecycle wrappers; no create/recreate or database administration."""
+import ipaddress
 import json
 import re
 import subprocess
@@ -39,7 +40,22 @@ class Uncertain(Exception):
 
 
 def guard(cfg):
-    ops.require(cfg['environment'] == 'local', 'Lifecycle only supported in LOCAL')
+    if cfg['environment'] != 'local':
+        import iam_target
+        env = cfg['environment']
+        ops.require(env in ('staging', 'production') and re.fullmatch(
+            r'sixpay-keycloak-' + env + r'(?:-[a-z0-9][a-z0-9-]{0,39})?', cfg['compose_project']),
+            'Dedicated environment-specific Compose project required')
+        try:
+            iam_target.profile_addresses(env, cfg['allowed_addresses'], cfg['approval_ref'])
+            iam_target.distinct_on_host_origins(cfg['direct_origin'], cfg['issuer_origin'])
+        except iam_target.Blocked as exc:
+            raise ops.Blocked(str(exc)) from None
+        direct = urlsplit(cfg['direct_origin']).port
+        issuer = urlsplit(cfg['issuer_origin']).port or 443
+        ops.require(direct is not None and direct not in (443, issuer),
+                    'Dedicated direct HTTPS port required')
+        return
     ops.require(re.fullmatch(r'sixpay-keycloak-kci07-[a-z0-9][a-z0-9-]{0,39}', cfg['compose_project']),
                 'Lifecycle requires a dedicated KCI07 project; existing labs protected')
     direct = urlsplit(cfg['direct_origin']).port
@@ -50,14 +66,11 @@ def guard(cfg):
 
 
 def context(cfg):
-    host = json.loads(ops.docker(cfg, 'context', 'inspect', cfg['docker_context'],
-                                '--format', '{{json .Endpoints.docker}}')).get('Host')
-    ops.require(host in ('unix:///var/run/docker.sock', 'npipe:////./pipe/docker_engine',
-                         'npipe:////./pipe/dockerDesktopLinuxEngine'), 'Nonlocal Docker endpoint')
+    ops.docker_context_guard(cfg)
 
 
 def pg_guard(cfg, expected, running=True, keycloak_id=None):
-    """Require a dedicated, independently identified LOCAL database container."""
+    """Require a dedicated, independently identified database container."""
     project = cfg['compose_project']
     context(cfg)
     fmt = ('{{.Id}}\n{{.Name}}\n{{.Config.Image}}\n{{.State.Status}}\n'
@@ -76,6 +89,10 @@ def pg_guard(cfg, expected, running=True, keycloak_id=None):
                 '/var/lib/postgresql/data' and mounts[0].get('RW') is True, 'Unexpected PostgreSQL storage')
     ops.require(set(json.loads(networks)) == {project + '-pg-net'}, 'Unexpected PostgreSQL network')
     ops.require(not any((json.loads(ports) or {}).values()), 'PostgreSQL must not publish ports')
+    if cfg['environment'] != 'local':
+        info = json.loads(ops.docker(cfg, 'network', 'inspect', '--format', '{{json .}}', project + '-pg-net'))
+        ops.require(info.get('Driver') == 'bridge' and info.get('Scope') == 'local' and
+                    info.get('Internal') is True, 'Dedicated internal PostgreSQL bridge required')
     volume_info = ops.docker(cfg, 'volume', 'inspect', '--format', '{{json .Driver}}\n{{json .Options}}', volume).splitlines()
     ops.require(len(volume_info) == 2 and json.loads(volume_info[0]) == 'local' and
                 not json.loads(volume_info[1]), 'Dedicated plain local volume required')
@@ -137,6 +154,10 @@ def target(cfg, expected, preparing=False, native=None):
     project = cfg['compose_project']
     ops.require(names == {project + '_default', project + '-pg-net', project + '-iam-net'},
                 'Unexpected or shared network names')
+    if cfg['environment'] != 'local':
+        aliases = json.loads(networks)[project + '-iam-net'].get('Aliases') or []
+        ops.require(urlsplit(cfg['direct_origin']).hostname in aliases and
+                    urlsplit(cfg['issuer_origin']).hostname not in aliases, 'Private IAM runtime alias mismatch')
     bindings = ports.get('8443/tcp') or []
     ops.require(bool(bindings) and all(b.get('HostIp') in ('127.0.0.1', '::1') and
                 b.get('HostPort') == str(urlsplit(cfg['direct_origin']).port) for b in bindings)
@@ -147,6 +168,28 @@ def target(cfg, expected, preparing=False, native=None):
     ops.require(len(mounts) == len(destinations) and {m.get('Destination') for m in mounts} == destinations and
                 all(m.get('Type') == 'bind' and m.get('RW') is False for m in mounts), 'Unexpected mounts')
     return state, health
+
+
+def remote_proxy_guard(cfg, env):
+    import iam_target
+    admin = ops.origin(env.get('KC_HOSTNAME_ADMIN'))
+    def authority(value):
+        p = urlsplit(value)
+        return p.hostname, p.port or 443
+    ops.require(authority(admin) not in (authority(cfg['direct_origin']), authority(cfg['issuer_origin'])),
+                'Separate private administration origin required')
+    ops.require(env.get('KC_PROXY_HEADERS') == 'xforwarded', 'Expected Caddy forwarded header mode')
+    values = env.get('KC_PROXY_TRUSTED_ADDRESSES')
+    ops.require(isinstance(values, str) and bool(values), 'Exact Caddy source addresses required')
+    for item in values.split(','):
+        try:
+            network = ipaddress.ip_network(item.strip(), strict=True)
+            address = network.network_address
+            ops.require(network.num_addresses == 1 and not getattr(address, 'ipv4_mapped', None)
+                        and (address.is_loopback or iam_target.private_address(address)),
+                        'Only exact private or loopback Caddy source addresses supported')
+        except ValueError:
+            raise ops.Blocked('Invalid Caddy source address') from None
 
 
 def runtime_guard(cfg, env, preparing=False, native=False):
@@ -162,6 +205,8 @@ def runtime_guard(cfg, env, preparing=False, native=False):
                 'Full JDBC URL override forbidden')
     ops.require(native or not any(k in env for k in ('KC_DB_URL_PROPERTIES', 'KC_DB_TLS_MODE', 'KC_DB_TLS_TRUST_STORE_FILE')),
                 'Native TLS configuration requires explicit native strategy')
+    if cfg['environment'] != 'local':
+        remote_proxy_guard(cfg, env)
     bootstrap = ('KC_BOOTSTRAP_ADMIN_USERNAME', 'KC_BOOTSTRAP_ADMIN_PASSWORD')
     present = [k for k in bootstrap if k in env and (not preparing or env[k] is not None)]
     if preparing and present:
@@ -173,6 +218,10 @@ def runtime_guard(cfg, env, preparing=False, native=False):
 
 def prepare(cfg, env_file, native=None):
     context(cfg)
+    if cfg['environment'] != 'local':
+        stat = env_file.stat()
+        ops.require(stat.st_uid == os.geteuid() and stat.st_mode & 0o077 == 0,
+                    'Non-LOCAL dotenv must be operator-owned and mode 0600 or stricter')
     args = ['compose', '-p', cfg['compose_project'], '--env-file', str(env_file)]
     for f in FILES:
         args.extend(('-f', f))
@@ -205,6 +254,11 @@ def prepare(cfg, env_file, native=None):
                            'KC_DB_URL_PORT': '5432'}, preparing=True, native=True)
     else:
         runtime_guard(cfg, e, preparing=True)
+    if cfg['environment'] != 'local':
+        host = urlsplit(cfg['direct_origin']).hostname
+        ops.require(not re.fullmatch(r'[0-9.]+', host) and ':' not in host and
+                    kc['networks']['private-iam'].get('aliases') == [host],
+                    'Set private IAM alias to the direct DNS hostname')
     ports = kc['ports']
     ops.require(len(ports) == 1 and ports[0].get('host_ip') == '127.0.0.1'
                 and str(ports[0]['target']) == '8443' and str(ports[0]['published']) ==
@@ -212,7 +266,7 @@ def prepare(cfg, env_file, native=None):
     for name, suffix in (('shared-postgres', '-pg-net'), ('private-iam', '-iam-net')):
         net = model['networks'][name]
         ops.require(net.get('external') is True and net['name'] == cfg['compose_project'] + suffix,
-                    'Dedicated KCI07 external networks required')
+                    'Dedicated external networks required')
         ops.docker(cfg, 'network', 'inspect', '--format', '{{.Id}}', net['name'])
     certs = {}
     for mount in kc['volumes']:
@@ -232,6 +286,7 @@ def prepare(cfg, env_file, native=None):
         # Never refresh a tag already present; other labs may depend on it.
         images = ops.docker(cfg, 'image', 'ls', '--filter', 'reference=' + image, '--format', '{{.ID}}')
         if not images:
+            ops.require(cfg['environment'] == 'local', 'Preload the approved image on the deployment host')
             run(cfg, 'install', ['pull', image], timeout=600)
     return args, model
 
@@ -256,6 +311,9 @@ def wait(cfg, expected, stopped=False, native=None):
 
 
 def execute(cfg, args):
+    if cfg['environment'] != 'local':
+        from keycloak_installation import execute as industrial_execute
+        return industrial_execute(cfg, args)
     guard(cfg)
     ops.require(isinstance(args.postgres_container_id, str) and
                 re.fullmatch(r'[a-f0-9]{64}', args.postgres_container_id), 'Full dedicated PostgreSQL container ID required')
@@ -311,13 +369,19 @@ def change_state(cfg, args, native=None):
             wait(cfg, expected, native=native)
         else:
             wait(cfg, expected)
-        ops.verify_docker(cfg)
+        if cfg['environment'] == 'local':
+            ops.verify_docker(cfg)
+        else:
+            ops.verify_docker(cfg, expected)
         ops.verify_http(cfg)
         ops.check(inspect() == ('running', 'healthy'), 'Target changed after verification')
     except (Exception, KeyboardInterrupt):
         if changed:
             raise Uncertain('Mutation attempted; final verification incomplete; inspect target before retry') from None
         raise
-    print('NOT_RUN: fresh database readiness probe, administrator/credential continuity, backup and remote isolation')
+    if cfg['environment'] == 'local' and not native:
+        print('NOT_RUN: fresh database readiness probe, administrator/credential continuity, backup and remote isolation')
+    else:
+        print('NOT_RUN: administrator/credential continuity, backup and remote isolation')
     print('VERIFIED: lifecycle and initial read-only verification scope; identity continuity not tested')
     return 0

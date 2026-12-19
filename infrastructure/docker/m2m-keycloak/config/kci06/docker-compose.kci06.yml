@@ -9,7 +9,7 @@ services:
     networks:
       private-iam:
         aliases:
-          - iam-sandbox.laregionalebank.com
+          - ${KEYCLOAK_PRIVATE_IAM_ALIAS:-iam-sandbox.laregionalebank.com}
 networks:
   private-iam:
     external: true

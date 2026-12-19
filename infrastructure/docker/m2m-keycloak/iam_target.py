@@ -194,6 +194,8 @@ def add_arguments(parser, *, verifier=False):
     parser.add_argument('--allowed-address', action='append', default=[],
                         help='Exact approved private IP; repeat for each remote DNS address')
     parser.add_argument('--approval-ref', help='Recorded external IAM approval/change reference for remote use')
+    parser.add_argument('--on-host-direct', action='store_true',
+                        help='Explicit non-LOCAL direct loopback transport; retain remote policy')
     if not verifier:
         parser.add_argument('--target-master-id', help='Independently confirmed master realm UUID for remote use')
         parser.add_argument('--dry-run-confirmed', action='store_true',
@@ -203,6 +205,7 @@ def add_arguments(parser, *, verifier=False):
 def configure(args, mode, *, verifier=False, on_host_direct=False):
     global _active
     _active = None
+    on_host_direct = on_host_direct or getattr(args, 'on_host_direct', False)
     env = args.environment
     master = getattr(args, 'target_master_id', None)
     confirmed = getattr(args, 'dry_run_confirmed', False)
