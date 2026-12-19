@@ -1,4 +1,17 @@
-# SIXPAY M2M-1 — Keycloak local (Client Credentials)
+# SIXPAY M2M — Keycloak operations and local demonstration
+
+## Current operational entry point
+
+For LOCAL production-mode IAM, STAGING or PRODUCTION preparation, start with
+[Keycloak operations](OPERATIONS_RUNBOOK.md) and the [Linux kit](config/linux/README.md).
+They document the common guarded CLI, both PostgreSQL strategies, PKI/Caddy
+configuration, backup, recovery and maintenance. See
+[KCI08 qualification](KCI08_QUALIFICATION_REPORT.md) and
+[operational handover](KCI08_HANDOFF.md) for evidence and admission limits.
+Do not run the legacy demonstration commands below against an operational IAM
+target. No real STAGING/PRODUCTION deployment is admitted by KCI08.
+
+## Legacy M2M-1 — disposable local demonstration (Client Credentials)
 
 This folder is a **standalone local development stack**. It does not start or
 configure the SIXPAY backend, and it does not alter LOCAL, LDAP or OIDC **USER**

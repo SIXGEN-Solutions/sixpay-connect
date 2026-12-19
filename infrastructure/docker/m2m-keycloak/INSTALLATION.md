@@ -1,5 +1,13 @@
 # Persistent Keycloak installation
 
+> For the current environment-aware industrial installation, initialization
+> and finalization, use [OPERATIONS_RUNBOOK.md](OPERATIONS_RUNBOOK.md) and
+> the [Linux kit](config/linux/README.md). The foundational Compose
+> examples below are retained for their explicitly identified laboratory
+> topologies, not as production deployment commands. See
+> [KCI08 qualification](KCI08_QUALIFICATION_REPORT.md) for the scope
+> of actual evidence and the remaining site admission conditions.
+
 This is the infrastructure-only installation for SIXPAY M2M. Keycloak 26.8.1
 and PostgreSQL 15 follow the existing repository baseline. The historical
 `docker-compose.yml`, realm, runbooks and validation tools remain unchanged.
@@ -203,7 +211,10 @@ outside SIXPAY, no migration of the historical realm, no contract change.
 
 The persistent local and production overlays declare both bootstrap variables
 as mapping keys without values. Compose resolves them from the selected
-private environment or shell; unresolved keys are omitted from the container.
+private environment or shell; unresolved keys may be omitted from the
+container or represented as bare unset names by Docker inspect (observed with Compose v5.7.0). The current
+shared runtime parser recognizes bare names as unset and rejects duplicates;
+explicit empty values remain assignments and are forbidden.
 Do not use empty-string defaults (`${VAR:-}`): Keycloak 26.8.1 rejected that
 configuration after bootstrap retirement. For a fresh instance supply both
 nonempty values; for an initialized instance after retirement remove both
@@ -211,8 +222,8 @@ keys entirely from the private dotenv file and shell, not merely their values.
 Never supply just one value. Keep all other settings and storage unchanged.
 `config --quiet` alone is not runtime proof. Before recreation, inspect only
 presence of the two keys in the resolved service environment (never print
-values or full configuration). After recreation verify that neither key is
-present in the actual container environment, readiness is healthy, the
+values or full configuration). After recreation verify with the shared parser that neither key has an
+assignment in the actual container environment, readiness is healthy, the
 permanent identity and technical client UUIDs persist, and the retired user
 is absent. Qualify both initial bootstrap and post-retirement startup in
 separate disposable environments; never reset existing storage for this test.

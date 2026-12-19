@@ -1,5 +1,10 @@
 # Keycloak operations
 
+For the final KCI08 evidence and limits, see
+[KCI08 qualification](KCI08_QUALIFICATION_REPORT.md) and
+[operational handover](KCI08_HANDOFF.md). For Linux deployment inputs,
+permissions and scheduled backups, use the [Linux kit](config/linux/README.md).
+
 Operational interface: `install`, `initialize`, `verify`, `start`, `stop`,
 `restart` and the separate `keycloak_finalize.py` on explicit LOCAL, STAGING
 or PRODUCTION profiles (see F02 below). F03 extends backup, isolated SQL
@@ -74,8 +79,9 @@ and topology still require site-specific qualification.
 `NOT_RUN` explicitly lists checks outside this release: PostgreSQL identity
 and TLS, Caddy service state, administrator privileges/login, token signature,
 backup, backend and remote isolation. No GO production can follow from this
-verification. See `KCI06_OPERATING_POLICY.md` for approved policy and
-`KCI07_HANDOFF.md` for the remaining operations and admission evidence.
+verification. See `KCI06_OPERATING_POLICY.md` for approved policy and the
+[KCI08 qualification synthesis](KCI08_QUALIFICATION_REPORT.md) for current
+qualification limits and remaining admission evidence.
 
 If a check fails, independently inspect the selected target using the existing
 installation/runbook procedures. Do not change TLS validation, reset, recreate,
