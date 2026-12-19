@@ -189,7 +189,7 @@ class MultiEnvironmentTests(unittest.TestCase):
             self.assertEqual(final.main(args + ['--confirm', self.cfg['compose_project'], '--dry-run-confirmed']), 0)
             self.assertEqual(qualify.call_args.args[1].master_id, expected['master'])
 
-    def test_remote_recovery_still_blocked(self):
+    def test_incomplete_remote_recovery_and_reset_blocked(self):
         for op in ('backup', 'restore', 'upgrade', 'rollback', 'reset'):
             self.assertEqual(ops.main([op, '--environment', 'staging', '--config', 'external', '--dry-run']), 2)
         with self.assertRaises(ops.Blocked):

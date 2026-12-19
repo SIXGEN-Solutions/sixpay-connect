@@ -1,4 +1,4 @@
-"""LOCAL backup and isolated SQL restore; no service start or data deletion."""
+"""Environment-aware backup and isolated SQL restore; no service start or data deletion."""
 import datetime
 import json
 import os
@@ -15,7 +15,7 @@ import keycloak_installation as install
 PHASES = {'operational', 'pre-upgrade', 'post-initialization'}
 
 
-def check_manifest(path, cfg, expected):
+def check_manifest(path, cfg, expected, source_project=None, required_phase=None):
     manifest = path.with_suffix('.dump.json')
     ops.require(path.suffix == '.dump' and path.is_file() and not path.is_symlink(), 'Regular dump required')
     ops.require(manifest.is_file() and not manifest.is_symlink() and manifest.stat().st_size <= 65536,
@@ -29,14 +29,36 @@ def check_manifest(path, cfg, expected):
     ops.require(isinstance(data, dict) and data.get('environment') == cfg['environment'] and
                 data.get('image') == ops.IMAGE and data.get('database') == 'keycloakdb' and
                 data.get('phase') in PHASES and data.get('archive_catalog') == 'verified' and
-                isinstance(data.get('project'), str) and
-                re.fullmatch(r'sixpay-keycloak-kci07-[a-z0-9][a-z0-9-]{0,39}', data['project']) and
+                life.project_matches_environment(cfg['environment'], data.get('project')) and
                 data['project'] != cfg['compose_project'], 'Archive provenance or compatibility mismatch')
+    ops.require(cfg['environment'] == 'local' or source_project is not None,
+                'Independent source project required for non-LOCAL restore')
+    ops.require(source_project is None or source_project == data['project'], 'Archive source project mismatch')
+    ops.require(required_phase is None or data['phase'] == required_phase, 'Archive phase mismatch')
     ops.require(type(data.get('size')) is int and data['size'] == path.stat().st_size > 0 and
                 isinstance(expected, str) and re.fullmatch(r'[a-f0-9]{64}', expected) and
                 data.get('sha256') == expected and install.fingerprint(path) == expected,
                 'Archive checksum or size mismatch')
     return data
+
+
+def source_version(path, expected, confirmed):
+    evidence = path.with_suffix('.dump.evidence.json')
+    if evidence.exists() or evidence.is_symlink():
+        ops.require(evidence.is_file() and not evidence.is_symlink() and evidence.stat().st_size <= 65536,
+                    'Invalid version evidence')
+        if os.name != 'nt':
+            st = evidence.stat()
+            ops.require(st.st_uid == os.geteuid() and st.st_mode & 0o077 == 0,
+                        'Restricted version evidence required')
+        with evidence.open(encoding='utf-8') as stream:
+            ev = json.load(stream, object_pairs_hook=ops.unique_object)
+        ops.require(isinstance(ev, dict) and ev.get('sha256') == expected and
+                    type(ev.get('postgres_version_num')) is int and
+                    150000 <= ev['postgres_version_num'] < 160000, 'PostgreSQL version evidence mismatch')
+        return ev['postgres_version_num']
+    ops.require(confirmed, 'Confirm source PostgreSQL 15 compatibility from independent evidence')
+    return None
 
 
 def pg_version(cfg, compose):
@@ -83,18 +105,11 @@ def backup(cfg, args, compose, directory, native, model):
 
 def restore(cfg, args, compose, path, native):
     ops.require(not install.project_ids(cfg, 'keycloak'), 'Restore target must have no Keycloak container')
-    data = check_manifest(path, cfg, args.archive_sha256)
+    data = check_manifest(path, cfg, args.archive_sha256, getattr(args, 'source_project', None),
+                          getattr(args, 'required_archive_phase', None))
     version = pg_version(cfg, compose)
-    evidence = path.with_suffix('.dump.evidence.json')
-    if evidence.exists():
-        ops.require(not evidence.is_symlink() and evidence.stat().st_size <= 65536, 'Invalid version evidence')
-        with evidence.open(encoding='utf-8') as stream:
-            ev = json.load(stream, object_pairs_hook=ops.unique_object)
-        ops.require(ev.get('sha256') == args.archive_sha256 and type(ev.get('postgres_version_num')) is int
-                    and 150000 <= ev['postgres_version_num'] <= version, 'PostgreSQL version evidence mismatch')
-    else:
-        # KCI07-03 post-initialization archives did not record server version.
-        ops.require(args.source_pg15_confirmed, 'Confirm source PostgreSQL 15 compatibility from independent evidence')
+    source = source_version(path, args.archive_sha256, args.source_pg15_confirmed)
+    ops.require(source is None or source <= version, 'PostgreSQL version evidence mismatch')
     install.require_empty_db(cfg, compose)
     no_sessions(cfg, compose)
     with path.open('rb') as archive:
@@ -126,32 +141,53 @@ def restore(cfg, args, compose, path, native):
     return 0
 
 
-def execute(cfg, args):
-    ops.require(cfg['environment'] == 'local', 'Recovery only supported in LOCAL')
-    life.guard(cfg)
-    native = install.load_native(args.native_db_config) if args.native_db_config else None
-    ops.require(bool(native) != bool(args.postgres_container_id) and
-                (native or install.full_id(args.postgres_container_id)), 'Choose exactly one database strategy')
-    ops.require(not any((args.deploy, args.final_env_file, args.master_id, args.bootstrap_id, args.bootstrap_user)),
-                'Initialization options not applicable')
-    ops.require(args.env_file and args.backup_dir, 'External final dotenv and restricted backup directory required')
-    env = ops.external_file(args.env_file)
-    directory = install.protected_dir(args.backup_dir)
+def validate_args(args):
+    ops.require(getattr(args, 'operation', None) in ('backup', 'restore'), 'Recovery operation required')
+    ops.require(args.environment in ops.ENVIRONMENTS, 'Explicit environment required')
+    ops.validate_review({'environment': args.environment}, args)
+    ops.require(args.env_file and args.backup_dir, 'External dotenv and restricted backup directory required')
+    ops.require(bool(args.native_db_config) != bool(args.postgres_container_id) and
+                (args.native_db_config or install.full_id(args.postgres_container_id)),
+                'Choose exactly one database strategy')
+    ops.require(not any((args.deploy, args.final_env_file, args.master_id, args.bootstrap_id, args.bootstrap_user,
+                         getattr(args, 'resume_permanent_admin_id', None))), 'Initialization options not applicable')
+    ops.require(args.dry_run or args.confirm, 'Explicit project confirmation required')
+    source = getattr(args, 'source_project', None)
     if args.operation == 'backup':
         ops.require(install.full_id(args.container_id) and not any((args.archive, args.archive_sha256,
-                    args.source_pg15_confirmed, args.isolated_restore)), 'Backup requires exact Keycloak ID; restore options forbidden')
+                    args.source_pg15_confirmed, args.isolated_restore, source)) and
+                    args.backup_phase in ('operational', 'pre-upgrade'),
+                    'Backup requires exact Keycloak ID; restore options forbidden')
     else:
-        ops.require(not args.container_id and args.archive and args.archive_sha256 and args.isolated_restore and
-                    args.backup_phase == 'operational', 'Restore requires archive, SHA256 and explicit isolated restore attestation')
+        ops.require(not args.container_id and args.archive and re.fullmatch(r'[a-f0-9]{64}', args.archive_sha256 or '')
+                    and args.isolated_restore and args.backup_phase == 'operational',
+                    'Restore requires archive, SHA256 and explicit isolated restore attestation')
+        ops.require((source is None and args.environment == 'local') or
+                    life.project_matches_environment(args.environment, source),
+                    'Valid independent source project required for this environment')
+
+
+def execute(cfg, args):
+    validate_args(args)
+    ops.require(cfg['environment'] == args.environment, 'Environment mismatch')
+    life.guard(cfg)
+    ops.validate_review(cfg, args)
+    native = install.load_native(args.native_db_config) if args.native_db_config else None
+    env = ops.external_file(args.env_file)
+    directory = install.protected_dir(args.backup_dir)
+    if args.operation == 'restore':
         raw = Path(args.archive)
         ops.require(raw.is_absolute() and not raw.is_symlink() and raw.resolve().parent == directory,
                     'Archive must be directly inside selected protected directory')
         path = raw.resolve(strict=True)
-        check_manifest(path, cfg, args.archive_sha256)
+        check_manifest(path, cfg, args.archive_sha256, getattr(args, 'source_project', None),
+                       getattr(args, 'required_archive_phase', None))
+        if cfg['environment'] != 'local':
+            source_version(path, args.archive_sha256, args.source_pg15_confirmed)
     if args.dry_run:
         print('PLAN_ONLY: offline inputs validated; no database or Docker operation')
         return 0
-    ops.require(args.confirm == cfg['compose_project'], 'Explicit project confirmation required')
+    ops.confirm_operation(cfg, args)
     install.storage_guard(cfg, args, native, args.container_id)
     compose, model = life.prepare(cfg, env, native)
     ops.require(all(model['services']['keycloak']['environment'].get(k) is None for k in install.BOOTSTRAP),

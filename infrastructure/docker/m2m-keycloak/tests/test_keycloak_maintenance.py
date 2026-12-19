@@ -35,7 +35,8 @@ class MaintenanceTests(unittest.TestCase):
         m.validate_args(args(dry_run=False, confirm='project', maintenance_reviewed=True, prepare_upgrade=True))
 
     def test_remote_and_missing_review_blocked(self):
-        for a in (args(environment='production'), args(dry_run=False, confirm='project', prepare_upgrade=True),
+        for a in (args(environment='production', dry_run=False, confirm='project', prepare_upgrade=True, maintenance_reviewed=True),
+                  args(environment='production', operation='reset'), args(dry_run=False, confirm='project', prepare_upgrade=True),
                   args(native_db_config='native')):
             with self.assertRaises(ops.Blocked):
                 m.validate_args(a)

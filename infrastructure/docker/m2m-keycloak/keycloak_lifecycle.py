@@ -39,12 +39,23 @@ class Uncertain(Exception):
     pass
 
 
+def project_matches_environment(environment, project):
+    if not isinstance(project, str):
+        return False
+    if environment == 'local':
+        pattern = r'sixpay-keycloak-kci07-[a-z0-9][a-z0-9-]{0,39}'
+    elif environment in ('staging', 'production'):
+        pattern = r'sixpay-keycloak-' + environment + r'(?:-[a-z0-9][a-z0-9-]{0,39})?'
+    else:
+        return False
+    return re.fullmatch(pattern, project) is not None
+
+
 def guard(cfg):
     if cfg['environment'] != 'local':
         import iam_target
         env = cfg['environment']
-        ops.require(env in ('staging', 'production') and re.fullmatch(
-            r'sixpay-keycloak-' + env + r'(?:-[a-z0-9][a-z0-9-]{0,39})?', cfg['compose_project']),
+        ops.require(project_matches_environment(env, cfg['compose_project']),
             'Dedicated environment-specific Compose project required')
         try:
             iam_target.profile_addresses(env, cfg['allowed_addresses'], cfg['approval_ref'])
@@ -56,7 +67,7 @@ def guard(cfg):
         ops.require(direct is not None and direct not in (443, issuer),
                     'Dedicated direct HTTPS port required')
         return
-    ops.require(re.fullmatch(r'sixpay-keycloak-kci07-[a-z0-9][a-z0-9-]{0,39}', cfg['compose_project']),
+    ops.require(project_matches_environment('local', cfg['compose_project']),
                 'Lifecycle requires a dedicated KCI07 project; existing labs protected')
     direct = urlsplit(cfg['direct_origin']).port
     issuer = urlsplit(cfg['issuer_origin']).port

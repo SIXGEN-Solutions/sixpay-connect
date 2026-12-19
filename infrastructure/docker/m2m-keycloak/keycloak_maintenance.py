@@ -1,4 +1,4 @@
-"""Guarded LOCAL maintenance. No new Keycloak version is admitted by this release."""
+"""Guarded maintenance across environments. Reset stays LOCAL; no new version admitted."""
 import copy
 import json
 from pathlib import Path
@@ -28,7 +28,16 @@ def ref(value):
 
 def validate_args(args):
     """Pure guard; run before even loading target configuration."""
-    ops.require(args.environment == 'local', 'Maintenance only supported in LOCAL')
+    ops.require(args.environment in ops.ENVIRONMENTS and args.operation in OPERATIONS,
+                'Explicit maintenance operation and environment required')
+    ops.require(args.operation != 'reset' or args.environment == 'local', 'Reset forbidden outside LOCAL')
+    ops.validate_review({'environment': args.environment}, args)
+    source = getattr(args, 'source_project', None)
+    ops.require(not source or args.operation == 'rollback', 'Source project only applies to rollback')
+    if args.operation == 'rollback':
+        ops.require((source is None and args.environment == 'local') or
+                    life.project_matches_environment(args.environment, source),
+                    'Valid independent source project required for this environment')
     ops.require(args.env_file and args.backup_dir, 'External final dotenv and restricted backup directory required')
     ops.require(bool(args.native_db_config) != bool(args.postgres_container_id) and
                 (not args.postgres_container_id or install.full_id(args.postgres_container_id)),
@@ -59,6 +68,7 @@ def validate_args(args):
 
 
 def reset_scope(cfg, args):
+    ops.require(cfg.get('environment', 'local') == 'local', 'Reset forbidden outside LOCAL')
     project = cfg['compose_project']
     ops.require(re.fullmatch(r'sixpay-keycloak-kci07-disposable-[a-z0-9][a-z0-9-]{0,28}', project),
                 'Reset restricted to new explicitly disposable KCI07 projects; existing labs protected')
@@ -70,8 +80,10 @@ def restore_path(cfg, args, directory):
     ops.require(raw.is_absolute() and not raw.is_symlink() and raw.resolve().parent == directory,
                 'Archive must be directly inside selected protected directory')
     path = raw.resolve(strict=True)
-    data = recovery.check_manifest(path, cfg, args.archive_sha256)
+    data = recovery.check_manifest(path, cfg, args.archive_sha256, getattr(args, 'source_project', None))
     ops.require(data['phase'] == 'pre-upgrade', 'Rollback requires verified pre-upgrade archive')
+    if cfg['environment'] != 'local':
+        recovery.source_version(path, args.archive_sha256, args.source_pg15_confirmed)
     return path
 
 
@@ -87,7 +99,10 @@ def checked_model(cfg, args, env, native):
 def prepare_upgrade(cfg, args, env, directory, native):
     compose, model = checked_model(cfg, args, env, native)
     # The existing backup path verifies the running container and its configuration.
-    ops.verify_docker(cfg)
+    if cfg.get('environment', 'local') == 'local':
+        ops.verify_docker(cfg)
+    else:
+        ops.verify_docker(cfg, args.container_id)
     ops.verify_http(cfg)
     # Neither pull nor start the candidate. A locally available approved current image
     # may be retrieved by the existing preparation helper if missing.
@@ -155,6 +170,7 @@ def reset(cfg, args, env, directory):
 
 def execute(cfg, args):
     validate_args(args)
+    ops.require(cfg['environment'] == args.environment, 'Environment mismatch')
     life.guard(cfg)
     native = install.load_native(args.native_db_config) if args.native_db_config else None
     env = ops.external_file(args.env_file)
@@ -169,7 +185,7 @@ def execute(cfg, args):
             print('Candidate version: ' + candidate(args.candidate_image))
             print('Actual upgrade blocked pending version-specific admission; preparation can create pre-upgrade backup')
         return 0
-    ops.require(args.confirm == cfg['compose_project'], 'Explicit project confirmation required')
+    ops.confirm_operation(cfg, args)
     if args.operation == 'upgrade':
         return prepare_upgrade(cfg, args, env, directory, native)
     if args.operation == 'reset':
@@ -178,6 +194,7 @@ def execute(cfg, args):
     # against migrated data or restore over the source project.
     restore_args = copy.copy(args)
     restore_args.operation = 'restore'
+    restore_args.required_archive_phase = 'pre-upgrade'
     result = recovery.execute(cfg, restore_args)
     if result == 0:
         print('ROLLBACK_SQL: keep restored target offline pending reconciliation and functional recovery approval')

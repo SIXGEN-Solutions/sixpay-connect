@@ -2,8 +2,9 @@
 
 Operational interface: `install`, `initialize`, `verify`, `start`, `stop`,
 `restart` and the separate `keycloak_finalize.py` on explicit LOCAL, STAGING
-or PRODUCTION profiles (see F02 below). Recovery and maintenance remain LOCAL
-only; reset is disposable LOCAL only. No production admission or external
+or PRODUCTION profiles (see F02 below). F03 extends backup, isolated SQL
+restore, upgrade preparation and isolated SQL rollback to all three profiles;
+reset remains disposable LOCAL only. No production admission or external
 operation is authorized by this document. Preserve existing labs, volumes,
 databases, credentials and recovery copies.
 
@@ -290,7 +291,7 @@ regression tests. Caddy provisioning, host capacity and SELinux validation,
 approved production target admission, backup/restore automation and encrypted
 offsite copies are not implemented by this patch. Do not deploy to production.
 
-## KCI07-04 — LOCAL backup and isolated SQL restore
+## Backup and isolated SQL restore (LOCAL examples; see F03 for non-LOCAL)
 
 Use the existing final bootstrap-free dotenv and protected external backup directory.
 Keep an exclusive operator window. Windows ACL and encryption remain operator
@@ -329,7 +330,8 @@ clean/create or owner/ACL replay; DBA must prepare ownership and ACL separately.
 SQL readback is not full recovery. Keep Keycloak offline until revoked identities,
 rotated credentials, bootstrap absence, UUIDs, token continuity and duplicate
 signing identity isolation have been reconciled and approved. Code 4 means inspect
-before any retry. Production remains blocked. Daily scheduling, 30-day retention,
+before any retry. F03 adds guarded non-LOCAL execution, not production admission.
+Daily scheduling, 30-day retention,
 encrypted offsite copy, alerting and recovery/RTO qualification remain open.
 
 ## KCI07-05/06 — Guarded maintenance candidate
@@ -391,7 +393,9 @@ py keycloak_ops.py reset @Reset --dry-run
 py keycloak_ops.py reset @Reset --maintenance-reviewed --confirm $DisposableProject
 ```
 
-All maintenance is LOCAL only. Actual candidate migration, functional rollback,
+The preceding commands are LOCAL examples. F03 extends preparation and isolated
+SQL rollback to non-LOCAL profiles; reset remains LOCAL only. Actual candidate
+migration, functional rollback,
 reset/rebuild, offsite encryption/retention and target admission are not qualified
 by the unit tests. Run the Python suite and applicable repository gates.
 
@@ -468,8 +472,9 @@ unchanged. The internal policy preserves the real deployment environment,
 remote approval, expected master UUID and reviewed dry-run requirements for
 writes. Its canonical DNS preflight does not prove remote access isolation or
 authorize a write. F02 supersedes the F01 execution block for installation, initialization,
-finalization and lifecycle only. Recovery/maintenance remain LOCAL. LOCAL
-configuration and disposable reset restrictions remain unchanged.
+finalization and lifecycle. F03 subsequently extends backup, isolated restore,
+upgrade preparation and isolated rollback. LOCAL configuration and disposable
+reset restrictions remain unchanged.
 
 ## KCI08-F02 — Environment-independent installation, initialization and lifecycle
 
@@ -541,9 +546,114 @@ python3 keycloak_finalize.py "${common[@]}" "${db[@]}" "${finish[@]}" --dry-run-
 Example commands do not substitute for an independently approved exclusive
 operator window, protected backups, verification of the actual target and
 recorded evidence. Never deliberately bypass TLS or restart/reinitialize an
-uncertain target. Backup/restore/upgrade/rollback entry points are still
-LOCAL-only pending F03. Production runtime, partner proof, external isolation,
+uncertain target. Backup/restore/upgrade/rollback use the F03 safeguards below. Production runtime, partner proof, external isolation,
 offsite encryption and recovery acceptance remain outside F02 unit evidence.
 
 Targeted gate: `python3 -m unittest discover -s tests -p 'test_kci08_multi_environment.py' -v`.
 Then execute the full Python suite, repository hygiene and git diff checks.
+
+## KCI08-F03 — Environment-aware recovery and maintenance
+
+The same commands and PostgreSQL adapters now apply to LOCAL, STAGING and
+PRODUCTION. For non-LOCAL use the F01/F02 project namespace, approved external
+target JSON, Linux deployment host with its local Docker Unix socket, final
+bootstrap-free dotenv, approved preloaded images and protected external archive
+directory. Choose the exact dedicated Docker PostgreSQL container ID or the
+approved native PostgreSQL configuration (pinned address, verify-full TLS).
+No database, network, volume or Keycloak deployment is provisioned by F03.
+
+### Admission and archive provenance
+
+- Non-LOCAL commands require a successful reviewed offline dry-run, the
+  `--dry-run-confirmed` attestation and `--confirm` with the exact target
+  project. Upgrade preparation and rollback additionally retain
+  `--maintenance-reviewed` and the existing maintenance change reference;
+  preparation also requires the candidate compatibility qualification reference.
+  These are operator attestations, not independently authenticated approvals.
+- Backup selects a healthy exact Keycloak container ID, compares its runtime
+  with the final Compose model and checks actual PostgreSQL readiness. Dumps
+  are custom-format archives with a verified catalog, SHA256, restricted
+  manifest and a separate PostgreSQL version/duration evidence file.
+- Restore and rollback require a DIFFERENT project in the SAME deployment
+  environment. Non-LOCAL requires `--source-project` with the independently
+  recorded archive source project; it must match the manifest and not the
+  selected target. LOCAL may supply this option but existing LOCAL syntax
+  remains valid. Cross-environment restores and unapproved archives are
+  rejected. Select only trusted archives: a manifest and hash do not
+  authenticate SQL contents, provenance or signing keys by themselves.
+- Preserve the original archive, manifest and version evidence sidecar in the
+  target's protected directory; obtain the expected SHA256 independently.
+  If source version evidence is missing (older initialization archives),
+  independently verify PostgreSQL 15 compatibility and use the existing
+  `--source-pg15-confirmed` attestation. Invalid evidence cannot be overridden.
+  Non-LOCAL planning validates source evidence offline; actual target
+  PostgreSQL version must be at least the recorded source version.
+- Restore targets must have no Keycloak container, an independently approved
+  dedicated empty IAM database, no other sessions and an exclusive operator
+  window. Recheck before SQL restore. Restore uses one transaction, no
+  clean/create, no owner or ACL replay. Never restore into the running source
+  database. Isolation of a native database is an independent DBA/host/network
+  approval, not established by its name or an attestation alone.
+- Rollback accepts only a verified pre-upgrade archive of the qualified
+  reference version. Recheck its phase immediately before the SQL restore
+  path. SQL restore does not start Keycloak, switch DNS, roll back an image
+  or establish functional recovery. Never start duplicate active signing
+  identities. Reconcile revoked identities, rotated credentials, UUIDs,
+  partner access and issuer/signing keys before independent recovery approval.
+- Upgrade is **preparation only**: candidate version and immutable digest are
+  validated, current runtime and exact identity checked and a pre-upgrade
+  archive generated. No candidate image pull, start, migration or version
+  change. A version-specific approved migration procedure and qualification
+  are still required.
+- Reset remains disposable LOCAL only, with unchanged exact-ID, backup,
+  interactive deletion and exclusive-volume guards. No remote reset option.
+
+### Linux command patterns (STAGING or PRODUCTION)
+
+Use actual reviewed values from the selected environment, not a laboratory
+default. For each command, review the plan and obtain external approval before
+the live invocation.
+
+```bash
+source_common=(--environment "$IAM_ENV" --config "$OPS_CONFIG" --env-file "$FINAL_ENV" --backup-dir "$BACKUP_DIR")
+source_db=(--postgres-container-id "$PG_ID")
+# Alternative: source_db=(--native-db-config "$NATIVE_DB_CONFIG")
+python3 keycloak_ops.py backup "${source_common[@]}" "${source_db[@]}" --container-id "$KC_ID" --dry-run
+python3 keycloak_ops.py backup "${source_common[@]}" "${source_db[@]}" --container-id "$KC_ID" --dry-run-confirmed --confirm "$PROJECT"
+
+upgrade=(--container-id "$KC_ID" --candidate-image "$CANDIDATE_IMAGE" --change-ref "$CHANGE_REF" --qualification-ref "$QUALIFICATION_REF" --prepare-upgrade)
+python3 keycloak_ops.py upgrade "${source_common[@]}" "${source_db[@]}" "${upgrade[@]}" --dry-run
+python3 keycloak_ops.py upgrade "${source_common[@]}" "${source_db[@]}" "${upgrade[@]}" --dry-run-confirmed --maintenance-reviewed --confirm "$PROJECT"
+```
+
+For isolated restore or rollback, **switch all target inputs**, not just the
+project name; never pass the source database ID or native DB configuration.
+Use the appropriate trusted archive for each operation (pre-upgrade for rollback).
+
+```bash
+target_common=(--environment "$IAM_ENV" --config "$RESTORE_OPS_CONFIG" --env-file "$RESTORE_FINAL_ENV" --backup-dir "$RESTORE_BACKUP_DIR")
+target_db=(--postgres-container-id "$RESTORE_PG_ID")
+# Alternative: target_db=(--native-db-config "$RESTORE_NATIVE_DB_CONFIG")
+restore=(--source-project "$PROJECT" --archive "$RESTORE_ARCHIVE" --archive-sha256 "$ARCHIVE_SHA256" --isolated-restore)
+python3 keycloak_ops.py restore "${target_common[@]}" "${target_db[@]}" "${restore[@]}" --dry-run
+python3 keycloak_ops.py restore "${target_common[@]}" "${target_db[@]}" "${restore[@]}" --dry-run-confirmed --confirm "$RESTORE_PROJECT"
+
+# Set PRE_UPGRADE_ARCHIVE and PRE_UPGRADE_SHA256 to the independently verified pre-upgrade archive.
+# Use a separate fresh empty rollback target; do not reuse the already restored database.
+rollback_common=(--environment "$IAM_ENV" --config "$ROLLBACK_OPS_CONFIG" --env-file "$ROLLBACK_FINAL_ENV" --backup-dir "$ROLLBACK_BACKUP_DIR")
+rollback_db=(--postgres-container-id "$ROLLBACK_PG_ID")
+# Alternative: rollback_db=(--native-db-config "$ROLLBACK_NATIVE_DB_CONFIG")
+rollback=(--source-project "$PROJECT" --archive "$PRE_UPGRADE_ARCHIVE" --archive-sha256 "$PRE_UPGRADE_SHA256" --isolated-restore --change-ref "$ROLLBACK_CHANGE_REF")
+python3 keycloak_ops.py rollback "${rollback_common[@]}" "${rollback_db[@]}" "${rollback[@]}" --dry-run
+python3 keycloak_ops.py rollback "${rollback_common[@]}" "${rollback_db[@]}" "${rollback[@]}" --dry-run-confirmed --maintenance-reviewed --confirm "$ROLLBACK_PROJECT"
+```
+
+Exit 4 indicates an attempted restore with unknown outcome or failed readback.
+Inspect and reconcile before doing anything else; do not automatically retry.
+The commands leave the restored database isolated with Keycloak offline.
+Encryption at rest, offsite copy, scheduling, retention, alerting, RTO/RPO,
+functional recovery and production admission remain external/not qualified
+by this implementation. No archive or secret belongs in Git.
+
+Gate: `python3 -m unittest discover -s tests -p 'test_kci08_recovery_profiles.py' -v`.
+Then run all Keycloak Python tests and project repository hygiene/diff checks.
