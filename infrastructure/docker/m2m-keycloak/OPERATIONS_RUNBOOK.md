@@ -832,3 +832,82 @@ For a conforming managed deployment, use the existing `install`, `initialize`,
 `finalize`, `start`, `stop`, `restart` and `backup` sequences in this runbook, with
 exact UUIDs and full container ID as required. These code changes do not attest a
 live Sandbox or production qualification.
+
+## Existing Sandbox site inventory (IAM-02)
+
+The inventory precedes any decision to adapt the existing installation. It works
+before the signed certificates and CA files are available and does not require
+an initialized IAM realm. It complements, not replaces, the profile-conformance
+audit in IAM-01. No service startup, Docker resource operation, credential change
+or database write is performed. No raw Compose model or environment is printed.
+
+On VM-01, run from the repository's Keycloak directory. Use the exact Compose
+file and dotenv from the installation; if explicit project naming was used,
+add `--project` with that independently observed value. If the original
+deployment did not use an explicit dotenv, omit `--env-file`. Do not invent
+a project name or change file ownership to make the audit pass.
+
+```bash
+sudo python3 keycloak_site_audit.py \
+  --compose-file /opt/sixpay/compose/compose-keycloak.yml \
+  --env-file /opt/sixpay/secrets/keycloak/keycloak.env \
+  --dry-run
+
+sudo python3 keycloak_site_audit.py \
+  --compose-file /opt/sixpay/compose/compose-keycloak.yml \
+  --env-file /opt/sixpay/secrets/keycloak/keycloak.env
+```
+
+Only the known local Docker socket is admitted. The report distinguishes the
+resolved Compose model from actual Compose-labelled Keycloak containers. If
+the model is missing or cannot resolve, inspect the reported incomplete status
+before retrying; do not start anything. `NO_MATCHING_CONTAINER` is not proof
+that the database is empty, nor does it detect a manually launched unlabelled
+container. Compare the inventory with the actual local running services.
+The report contains non-secret infrastructure identifiers and is intended for
+the approved project team only; inspect it before sharing.
+
+Check for an unlabelled instance using the documented local image, and check
+the native Caddy service without opening its configuration or keys:
+
+```bash
+sudo docker --context default ps -a --filter ancestor=quay.io/keycloak/keycloak:26.8.2-3 --format '{{.ID}} {{.Names}} {{.Status}}'
+sudo systemctl is-active caddy
+sudo ss -lnt '( sport = :443 or sport = :8643 or sport = :9444 )'
+```
+
+On VM-02, use the existing DBA identity and the native PostgreSQL instance
+already selected for SIXPAY (5432, not the Regional 5433 instance).
+From the repository's Keycloak directory, execute:
+
+```bash
+sudo -u postgres psql -X -p 5432 -d sixpay_keycloakdb \
+  -v ON_ERROR_STOP=1 -f - < scripts/audit_native_keycloak.sql
+```
+
+The SQL transaction is read-only; it rejects another database name, reports
+PostgreSQL major and SSL configuration, role/owner checks, table count and
+aggregate IAM identity presence only. It does not prove actual privileges,
+credentials, current bootstrap status or token issuance. A zero remote session
+count does not prove a TLS failure; Keycloak may simply not be running.
+
+Decision following the audit:
+
+- No matching container and no IAM tables: evaluate the managed installation
+  against the existing native database and existing site topology; preserve
+  database, role and credentials.
+- Existing master only: preserve master and its UUID. Inspect the administrator
+  state and use a controlled initialization/resume path where applicable.
+- Existing sixpay-m2m or permanent administrator: never replay initialization
+  blindly; reconcile the inventory with the existing verifier and required
+  identity evidence.
+- Shared network, different Compose project, full JDBC URL or different TLS
+  mount layout: record the precise differences and prepare only the changes
+  justified by the observed site. No automatic adoption, network migration,
+  change of database identity, container recreation or image replacement.
+
+Exit 0 from the inventory means the report was generated, not that runtime
+security or deployment admission was established. Exit 2 means the report was
+incomplete or blocked. Obtain and review the actual VM-01 and VM-02 results
+before writing an adaptation to the site Compose. Do not start duplicate
+Keycloak instances against the same IAM database.
