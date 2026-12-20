@@ -27,7 +27,7 @@ def check_manifest(path, cfg, expected, source_project=None, required_phase=None
     with manifest.open(encoding='utf-8') as stream:
         data = json.load(stream, object_pairs_hook=ops.unique_object)
     ops.require(isinstance(data, dict) and data.get('environment') == cfg['environment'] and
-                data.get('image') == ops.IMAGE and data.get('database') == 'keycloakdb' and
+                data.get('image') == ops.keycloak_image(cfg) and data.get('database') == ops.database(cfg) and
                 data.get('phase') in PHASES and data.get('archive_catalog') == 'verified' and
                 life.project_matches_environment(cfg['environment'], data.get('project')) and
                 data['project'] != cfg['compose_project'], 'Archive provenance or compatibility mismatch')
@@ -42,7 +42,7 @@ def check_manifest(path, cfg, expected, source_project=None, required_phase=None
     return data
 
 
-def source_version(path, expected, confirmed):
+def source_version(path, expected, confirmed, major=15):
     evidence = path.with_suffix('.dump.evidence.json')
     if evidence.exists() or evidence.is_symlink():
         ops.require(evidence.is_file() and not evidence.is_symlink() and evidence.stat().st_size <= 65536,
@@ -55,22 +55,22 @@ def source_version(path, expected, confirmed):
             ev = json.load(stream, object_pairs_hook=ops.unique_object)
         ops.require(isinstance(ev, dict) and ev.get('sha256') == expected and
                     type(ev.get('postgres_version_num')) is int and
-                    150000 <= ev['postgres_version_num'] < 160000, 'PostgreSQL version evidence mismatch')
+                    major * 10000 <= ev['postgres_version_num'] < (major + 1) * 10000, 'PostgreSQL version evidence mismatch')
         return ev['postgres_version_num']
-    ops.require(confirmed, 'Confirm source PostgreSQL 15 compatibility from independent evidence')
+    ops.require(major == 15 and confirmed, 'Independent PostgreSQL version evidence required; legacy attestation is PG15 only')
     return None
 
 
 def pg_version(cfg, compose):
     version = install.read(cfg, install.pg_command(compose, 'psql', '-X', '-w', '-Atq', '-v',
                                                   'ON_ERROR_STOP=1', '-c', 'SHOW server_version_num'))
-    ops.require(re.fullmatch(r'15[0-9]{4}', version), 'PostgreSQL 15 required')
+    ops.require(re.fullmatch(str(ops.postgres_major(cfg)) + r'[0-9]{4}', version), 'PostgreSQL major differs from explicit profile')
     return int(version)
 
 
 def catalog(cfg, archive):
     result = install.docker_call(cfg, ['run', '--rm', '-i', '--pull', 'never', '--network', 'none',
-                                      '--entrypoint', 'pg_restore', 'postgres:15', '--list'],
+                                      '--entrypoint', 'pg_restore', ops.pg_image(cfg), '--list'],
                                  timeout=120, stdin=archive, stdout=subprocess.DEVNULL)
     ops.require(result.returncode == 0, 'Archive catalog check failed')
     archive.seek(0)
@@ -108,7 +108,7 @@ def restore(cfg, args, compose, path, native):
     data = check_manifest(path, cfg, args.archive_sha256, getattr(args, 'source_project', None),
                           getattr(args, 'required_archive_phase', None))
     version = pg_version(cfg, compose)
-    source = source_version(path, args.archive_sha256, args.source_pg15_confirmed)
+    source = source_version(path, args.archive_sha256, args.source_pg15_confirmed, ops.postgres_major(cfg))
     ops.require(source is None or source <= version, 'PostgreSQL version evidence mismatch')
     install.require_empty_db(cfg, compose)
     no_sessions(cfg, compose)
@@ -127,7 +127,7 @@ def restore(cfg, args, compose, path, native):
         no_sessions(cfg, compose)
         try:
             result = install.docker_call(cfg, install.pg_command(compose, 'pg_restore', '--single-transaction',
-                                         '--exit-on-error', '--no-owner', '--no-privileges', '-w', '-d', 'keycloakdb'),
+                                         '--exit-on-error', '--no-owner', '--no-privileges', '-w', '-d', ops.database(cfg)),
                                          timeout=900, stdin=archive, stdout=subprocess.DEVNULL)
             ops.require(result.returncode == 0, 'Restore failed')
             sql = "SELECT count(*) FROM public.realm WHERE name IN ('master','sixpay-m2m')"
@@ -173,6 +173,7 @@ def execute(cfg, args):
     life.guard(cfg)
     ops.validate_review(cfg, args)
     native = install.load_native(args.native_db_config) if args.native_db_config else None
+    ops.require_native_strategy(cfg, native)
     env = ops.external_file(args.env_file)
     directory = install.protected_dir(args.backup_dir)
     if args.operation == 'restore':
@@ -183,7 +184,7 @@ def execute(cfg, args):
         check_manifest(path, cfg, args.archive_sha256, getattr(args, 'source_project', None),
                        getattr(args, 'required_archive_phase', None))
         if cfg['environment'] != 'local':
-            source_version(path, args.archive_sha256, args.source_pg15_confirmed)
+            source_version(path, args.archive_sha256, args.source_pg15_confirmed, ops.postgres_major(cfg))
     if args.dry_run:
         print('PLAN_ONLY: offline inputs validated; no database or Docker operation')
         return 0

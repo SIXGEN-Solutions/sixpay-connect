@@ -13,10 +13,10 @@ import keycloak_recovery as recovery
 OPERATIONS = ('upgrade', 'rollback', 'reset')
 
 
-def candidate(value):
+def candidate(value, cfg=None):
     match = re.fullmatch(r'quay\.io/keycloak/keycloak:(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64}', value or '')
     ops.require(match is not None, 'Explicit Keycloak version and image digest required')
-    current = tuple(map(int, ops.IMAGE.rsplit(':', 1)[1].split('.')))
+    current = tuple(map(int, re.search(r':(\d+)\.(\d+)\.(\d+)', ops.keycloak_image(cfg or {})).groups()))
     target = tuple(map(int, match.group(1).split('.')))
     ops.require(target > current, 'Candidate version must be newer than the qualified reference')
     return match.group(1)
@@ -83,7 +83,7 @@ def restore_path(cfg, args, directory):
     data = recovery.check_manifest(path, cfg, args.archive_sha256, getattr(args, 'source_project', None))
     ops.require(data['phase'] == 'pre-upgrade', 'Rollback requires verified pre-upgrade archive')
     if cfg['environment'] != 'local':
-        recovery.source_version(path, args.archive_sha256, args.source_pg15_confirmed)
+        recovery.source_version(path, args.archive_sha256, args.source_pg15_confirmed, ops.postgres_major(cfg))
     return path
 
 
@@ -173,6 +173,9 @@ def execute(cfg, args):
     ops.require(cfg['environment'] == args.environment, 'Environment mismatch')
     life.guard(cfg)
     native = install.load_native(args.native_db_config) if args.native_db_config else None
+    ops.require_native_strategy(cfg, native)
+    if args.operation == 'upgrade':
+        candidate(args.candidate_image, cfg)
     env = ops.external_file(args.env_file)
     directory = install.protected_dir(args.backup_dir)
     if args.operation == 'reset':
@@ -182,7 +185,7 @@ def execute(cfg, args):
     if args.dry_run:
         print('PLAN_ONLY: offline maintenance inputs validated; no Docker, SQL or file mutation')
         if args.operation == 'upgrade':
-            print('Candidate version: ' + candidate(args.candidate_image))
+            print('Candidate version: ' + candidate(args.candidate_image, cfg))
             print('Actual upgrade blocked pending version-specific admission; preparation can create pre-upgrade backup')
         return 0
     ops.confirm_operation(cfg, args)

@@ -59,7 +59,7 @@ def guard(cfg):
             'Dedicated environment-specific Compose project required')
         try:
             iam_target.profile_addresses(env, cfg['allowed_addresses'], cfg['approval_ref'])
-            iam_target.distinct_on_host_origins(cfg['direct_origin'], cfg['issuer_origin'])
+            iam_target.distinct_on_host_origins(cfg['direct_origin'], cfg['issuer_origin'], direct_loopback=ops.direct_loopback(cfg))
         except iam_target.Blocked as exc:
             raise ops.Blocked(str(exc)) from None
         direct = urlsplit(cfg['direct_origin']).port
@@ -152,7 +152,7 @@ def target(cfg, expected, preparing=False, native=None):
     env = parse_runtime_env(json.loads(env))
     ops.require(cid == expected and labels.get('com.docker.compose.project') == cfg['compose_project']
                 and labels.get('com.docker.compose.service') == 'keycloak', 'Container identity mismatch')
-    ops.require(image == ops.IMAGE and json.loads(cmd) == ['start'] and network != 'host'
+    ops.require(image == ops.keycloak_image(cfg) and json.loads(cmd) == ['start'] and network != 'host'
                 and privileged == 'false', 'Unexpected runtime profile')
     if native:
         from keycloak_installation import native_runtime
@@ -166,8 +166,13 @@ def target(cfg, expected, preparing=False, native=None):
     ops.require(names == {project + '_default', project + '-pg-net', project + '-iam-net'},
                 'Unexpected or shared network names')
     if cfg['environment'] != 'local':
-        aliases = json.loads(networks)[project + '-iam-net'].get('Aliases') or []
-        ops.require(urlsplit(cfg['direct_origin']).hostname in aliases and
+        runtime_networks = json.loads(networks)
+        aliases = runtime_networks[project + '-iam-net'].get('Aliases') or []
+        if ops.direct_loopback(cfg):
+            issuer_host = urlsplit(cfg['issuer_origin']).hostname
+            ops.require(all(issuer_host not in (n.get('Aliases') or []) for n in runtime_networks.values()),
+                        'Canonical IAM alias must not bypass Caddy')
+        ops.require((ops.direct_loopback(cfg) or urlsplit(cfg['direct_origin']).hostname in aliases) and
                     urlsplit(cfg['issuer_origin']).hostname not in aliases, 'Private IAM runtime alias mismatch')
     bindings = ports.get('8443/tcp') or []
     ops.require(bool(bindings) and all(b.get('HostIp') in ('127.0.0.1', '::1') and
@@ -204,9 +209,10 @@ def remote_proxy_guard(cfg, env):
 
 
 def runtime_guard(cfg, env, preparing=False, native=False):
+    ops.require_native_strategy(cfg, native if native else None)
     expected = {'KC_DB': 'postgres', 'KC_HTTP_ENABLED': 'false', 'KC_HOSTNAME_STRICT': 'true',
-                'KC_HOSTNAME': cfg['issuer_origin'], 'KC_DB_URL_DATABASE': 'keycloakdb',
-                'KC_DB_USERNAME': 'keycloak_user', 'KC_DB_SCHEMA': 'public'}
+                'KC_HOSTNAME': cfg['issuer_origin'], 'KC_DB_URL_DATABASE': ops.database(cfg),
+                'KC_DB_USERNAME': ops.db_user(cfg), 'KC_DB_SCHEMA': 'public'}
     ops.require(all(env.get(k) == v for k, v in expected.items()) and
                 env.get('KC_DB_URL_HOST') == cfg['compose_project'] + '-postgres' and
                 str(env.get('KC_DB_URL_PORT')) == '5432' and
@@ -228,6 +234,7 @@ def runtime_guard(cfg, env, preparing=False, native=False):
 
 
 def prepare(cfg, env_file, native=None):
+    ops.require_native_strategy(cfg, native)
     context(cfg)
     if cfg['environment'] != 'local':
         stat = env_file.stat()
@@ -238,6 +245,8 @@ def prepare(cfg, env_file, native=None):
         args.extend(('-f', f))
     if native:
         args.extend(('-f', 'docker-compose.native-postgres.yml'))
+    if ops.native_profile(cfg):
+        args.extend(('-f', 'docker-compose.native-profile.yml'))
     # Resolved configuration contains secrets: keep in memory, never print.
     env = command_env()
     result = subprocess.run(['docker', '--context', cfg['docker_context'], *args, 'config', '--format', 'json'],
@@ -250,8 +259,8 @@ def prepare(cfg, env_file, native=None):
     kc = services['keycloak']
     pg = services['postgres-ready']
     e = kc['environment']
-    ops.require(set(services) == {'keycloak', 'postgres-ready'} and kc['image'] == ops.IMAGE
-                and pg['image'] == 'postgres:15' and kc['command'] == ['start'], 'Unexpected Compose model')
+    ops.require(set(services) == {'keycloak', 'postgres-ready'} and kc['image'] == ops.keycloak_image(cfg)
+                and pg['image'] == ops.pg_image(cfg) and kc['command'] == ['start'], 'Unexpected Compose model')
     pe = pg['environment']
     ops.require(pe['PGHOST'] == e['KC_DB_URL_HOST'] and str(pe['PGPORT']) == str(e['KC_DB_URL_PORT'])
                 and pe['PGDATABASE'] == e['KC_DB_URL_DATABASE'] and pe['PGUSER'] == e['KC_DB_USERNAME']
@@ -268,7 +277,8 @@ def prepare(cfg, env_file, native=None):
     if cfg['environment'] != 'local':
         host = urlsplit(cfg['direct_origin']).hostname
         ops.require(not re.fullmatch(r'[0-9.]+', host) and ':' not in host and
-                    kc['networks']['private-iam'].get('aliases') == [host],
+                    (kc['networks']['private-iam'].get('aliases') == ['keycloak'] if ops.direct_loopback(cfg)
+                     else kc['networks']['private-iam'].get('aliases') == [host]),
                     'Set private IAM alias to the direct DNS hostname')
     ports = kc['ports']
     ops.require(len(ports) == 1 and ports[0].get('host_ip') == '127.0.0.1'
@@ -293,7 +303,11 @@ def prepare(cfg, env_file, native=None):
         password=lambda: '')
     ops.http_reader(cfg, cfg['direct_origin'])
     ops.http_reader(cfg, cfg['issuer_origin'])
-    for image in (ops.IMAGE, 'postgres:15'):
+    for image in (ops.keycloak_image(cfg), ops.pg_image(cfg)):
+        if ops.native_profile(cfg):
+            ident = ops.docker(cfg, 'image', 'inspect', '--format', '{{.Id}}', image)
+            ops.require(re.fullmatch(r'sha256:[0-9a-f]{64}', ident), 'Preload the approved image on the deployment host')
+            continue
         # Never refresh a tag already present; other labs may depend on it.
         images = ops.docker(cfg, 'image', 'ls', '--filter', 'reference=' + image, '--format', '{{.ID}}')
         if not images:

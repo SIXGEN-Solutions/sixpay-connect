@@ -98,6 +98,7 @@ def main(argv=None):
         args.master_id = expected['master']
         env = ops.external_file(args.env_file)
         native = ind.load_native(args.native_db_config) if args.native_db_config else None
+        ops.require_native_strategy(cfg, native)
         directory = ind.protected_dir(args.backup_dir) if args.backup_dir else None
         if args.dry_run:
             print('PLAN_ONLY: offline finalization inputs validated; no Docker, network or writes')

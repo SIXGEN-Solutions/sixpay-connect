@@ -83,13 +83,66 @@ def origin(value, explicit_port=False):
     return value
 
 
+def native_profile(cfg):
+    return cfg.get('native_profile') or {}
+
+
+def keycloak_image(cfg):
+    return native_profile(cfg).get('keycloak_image', IMAGE)
+
+
+def postgres_major(cfg):
+    return native_profile(cfg).get('postgres_major', 15)
+
+
+def pg_image(cfg):
+    return 'postgres:' + str(postgres_major(cfg))
+
+
+def database(cfg):
+    return native_profile(cfg).get('database', 'keycloakdb')
+
+
+def db_user(cfg):
+    return native_profile(cfg).get('username', 'keycloak_user')
+
+
+def direct_loopback(cfg):
+    return native_profile(cfg).get('direct_loopback', False)
+
+
+def require_native_strategy(cfg, native):
+    require(not native_profile(cfg) or native is not None,
+            'Explicit profile requires native PostgreSQL strategy')
+
+
+def validate_native_profile(cfg):
+    if 'native_profile' not in cfg:
+        return
+    p = cfg['native_profile']
+    require(cfg['environment'] in ('staging', 'production') and isinstance(p, dict) and
+            set(p) == {'keycloak_image', 'postgres_major', 'database', 'username', 'direct_loopback'},
+            'Exact non-LOCAL native profile fields required')
+    require(isinstance(p['keycloak_image'], str) and re.fullmatch(
+        r'quay\.io/keycloak/keycloak:26\.[0-9]+\.[0-9]+(?:-[0-9]+)?(?:@sha256:[0-9a-f]{64})?', p['keycloak_image']),
+        'Explicit approved Keycloak 26 image required')
+    require(type(p['postgres_major']) is int and p['postgres_major'] in (15, 16),
+            'Supported native PostgreSQL major: 15 or 16')
+    require(all(isinstance(p[k], str) and re.fullmatch(r'[a-z][a-z0-9_]{0,62}', p[k])
+                for k in ('database', 'username')) and
+            p['database'] not in ('postgres', 'template0', 'template1', 'sixpaydb', 'regional_core_banking') and
+            p['username'] not in ('postgres', 'sixpay_app', 'regional_app'), 'Dedicated IAM database and role required')
+    require(type(p['direct_loopback']) is bool, 'Explicit boolean loopback policy required')
+
+
 def load_config(path, environment, repo=REPO):
     file = external_file(path, repo)
     require(file.stat().st_size <= 65536, 'Configuration too large')
     with file.open(encoding='utf-8-sig') as stream:
         cfg = json.load(stream, object_pairs_hook=unique_object)
-    require(isinstance(cfg, dict) and set(cfg) == FIELDS, 'Invalid configuration fields')
+    require(isinstance(cfg, dict) and set(cfg) in (FIELDS, FIELDS | {'native_profile'}), 'Invalid configuration fields')
     require(cfg['environment'] == environment, 'Environment mismatch')
+    validate_native_profile(cfg)
     require(isinstance(cfg['compose_project'], str) and
             re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,79}', cfg['compose_project']), 'Invalid Compose project')
     require(isinstance(cfg['docker_context'], str) and
@@ -103,7 +156,7 @@ def load_config(path, environment, repo=REPO):
     try:
         iam_target.profile_addresses(environment, cfg['allowed_addresses'], cfg['approval_ref'])
         if environment != 'local':
-            iam_target.distinct_on_host_origins(cfg['direct_origin'], cfg['issuer_origin'])
+            iam_target.distinct_on_host_origins(cfg['direct_origin'], cfg['issuer_origin'], direct_loopback=direct_loopback(cfg))
     except iam_target.Blocked as exc:
         raise Blocked(str(exc)) from None
     if environment == 'local':
@@ -168,7 +221,7 @@ def verify_docker(cfg, expected=None):
     check(labels.get('com.docker.compose.project') == cfg['compose_project'] and
           labels.get('com.docker.compose.service') == 'keycloak', 'Container identity mismatch')
     check(state == 'running' and health == 'healthy', 'Keycloak is not running and healthy')
-    check(image == IMAGE, 'Keycloak image differs from qualified version')
+    check(image == keycloak_image(cfg), 'Keycloak image differs from qualified version')
     ports = json.loads(ports_json)
     expected_port = str(urlsplit(cfg['direct_origin']).port)
     bindings = ports.get('8443/tcp') or []
@@ -190,7 +243,8 @@ def http_reader(cfg, value):
     env = cfg['environment']
     args = argparse.Namespace(environment=env, base_url=base, issuer_origin=cfg['issuer_origin'],
                               ca_file=cfg['ca_file'], allowed_address=cfg['allowed_addresses'],
-                              approval_ref=cfg['approval_ref'], realm=REALM, client_id='sixpay-m2m-admin')
+                              approval_ref=cfg['approval_ref'], realm=REALM, client_id='sixpay-m2m-admin',
+                              direct_loopback=direct_loopback(cfg) and value == cfg['direct_origin'])
     try:
         if env != 'local' and value == cfg['direct_origin']:
             iam_target.configure(args, 'verify', verifier=True, on_host_direct=True)

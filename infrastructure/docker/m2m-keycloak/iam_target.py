@@ -81,11 +81,14 @@ def profile_addresses(environment, values, approval_ref):
     return addresses
 
 
-def distinct_on_host_origins(base, issuer):
+def distinct_on_host_origins(base, issuer, *, direct_loopback=False):
     """Direct loopback and private canonical ingress cannot share a DNS name."""
-    _, direct_host, _ = parsed_origin(base)
-    _, issuer_host, _ = parsed_origin(issuer, explicit_port=False)
-    require(direct_host != issuer_host, 'On-host direct and canonical ingress require distinct hostnames')
+    _, direct_host, direct_port = parsed_origin(base)
+    _, issuer_host, issuer_port = parsed_origin(issuer, explicit_port=False)
+    if direct_loopback:
+        require(direct_host == issuer_host and direct_port not in (443, issuer_port),
+                "Explicit same-name loopback requires separate direct HTTPS port")
+    require(direct_loopback or direct_host != issuer_host, 'On-host direct and canonical ingress require distinct hostnames')
     try:
         direct_ip = ipaddress.ip_address(direct_host)
     except ValueError:
@@ -108,9 +111,15 @@ class Policy:
     addresses: frozenset
     master_id: str = ''
     on_host_direct: bool = False
+    direct_loopback: bool = False
 
     def resolve(self):
         _, host, port = parsed_origin(self.base)
+        if self.direct_loopback:
+            require(self.on_host_direct and self.environment in ("staging", "production"),
+                    "Explicit non-LOCAL on-host policy required")
+            # Keep the URL, HTTP authority and TLS SNI unchanged; only the TCP address is pinned.
+            return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, ("127.0.0.1", port))]
         try:
             entries = socket.getaddrinfo(host, port, socket.AF_UNSPEC, socket.SOCK_STREAM,
                                          socket.IPPROTO_TCP)
@@ -196,6 +205,8 @@ def add_arguments(parser, *, verifier=False):
     parser.add_argument('--approval-ref', help='Recorded external IAM approval/change reference for remote use')
     parser.add_argument('--on-host-direct', action='store_true',
                         help='Explicit non-LOCAL direct loopback transport; retain remote policy')
+    parser.add_argument("--direct-loopback", action="store_true",
+                        help="Explicit same-FQDN direct TCP pin to 127.0.0.1; TLS hostname unchanged")
     if not verifier:
         parser.add_argument('--target-master-id', help='Independently confirmed master realm UUID for remote use')
         parser.add_argument('--dry-run-confirmed', action='store_true',
@@ -206,6 +217,8 @@ def configure(args, mode, *, verifier=False, on_host_direct=False):
     global _active
     _active = None
     on_host_direct = on_host_direct or getattr(args, 'on_host_direct', False)
+    direct_loopback = getattr(args, "direct_loopback", False)
+    require(not direct_loopback or on_host_direct, "Explicit on-host direct mode required")
     env = args.environment
     master = getattr(args, 'target_master_id', None)
     confirmed = getattr(args, 'dry_run_confirmed', False)
@@ -241,11 +254,11 @@ def configure(args, mode, *, verifier=False, on_host_direct=False):
         existing_master = getattr(args, 'master_id', None)
         require(not existing_master or existing_master == master, 'Master UUID arguments disagree')
     if on_host_direct:
-        distinct_on_host_origins(base, issuer)
+        distinct_on_host_origins(base, issuer, direct_loopback=direct_loopback)
         # The direct transport is loopback, but the deployment environment and
         # all non-LOCAL approval/identity requirements remain unchanged.
         Policy(env, explicit_https_port(issuer), issuer, args.ca_file, addresses).resolve()
-    policy = Policy(env, base, issuer, args.ca_file, addresses, master or '', on_host_direct)
+    policy = Policy(env, base, issuer, args.ca_file, addresses, master or '', on_host_direct, direct_loopback)
     policy.resolve()  # Preflight before secrets; repeat validation at each actual connection.
     if env != 'local' and verifier:
         require(args.realm == 'sixpay-m2m' and args.client_id == 'sixpay-m2m-admin',

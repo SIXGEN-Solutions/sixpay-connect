@@ -58,6 +58,7 @@ def plan(value):
     ops.require(job['environment'] == 'local' or job['approval_ref'] == cfg['approval_ref'],
                 'Schedule approval must match the non-LOCAL target approval')
     ca = trusted_ca(cfg['ca_file'])
+    ops.require_native_strategy(cfg, job['native_db_config'])
     # Bind the review to exact input bytes and selected target. Never print individual
     # file digests or configuration values; the plan digest is private evidence.
     inputs = {'config': ind.fingerprint(cfg_path), 'dotenv': ind.fingerprint(env_path),
@@ -74,6 +75,8 @@ def plan(value):
     files = set(life.FILES) | {'docker-compose.native-postgres.yml', 'keycloak_backup_job.py',
                                'keycloak_ops.py', 'keycloak_installation.py', 'keycloak_lifecycle.py',
                                'keycloak_recovery.py', 'iam_target.py', 'keycloak_linux_permissions.py'}
+    if ops.native_profile(cfg):
+        files.add('docker-compose.native-profile.yml')
     inputs['implementation'] = {name: ind.fingerprint(ops.ROOT / name) for name in sorted(files)}
     payload = {'job': {k: v for k, v in job.items() if k != 'reviewed_plan_sha256'},
                'inputs': inputs, 'project': cfg['compose_project']}

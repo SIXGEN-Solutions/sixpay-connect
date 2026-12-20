@@ -730,3 +730,105 @@ functional recovery with revocation reconciliation, operational monitoring,
 encrypted offsite copies, retention and agreed RPO/RTO. Do not activate a
 duplicate signing identity. Independently approve STAGING before PRODUCTION;
 no real environment is admitted by offline tests or this matrix.
+
+## Explicit native PostgreSQL profile (IAM-01)
+
+The existing eight-field operations JSON and default images (Keycloak 26.8.1,
+PostgreSQL 15) are unchanged. For an independently approved Linux STAGING or
+PRODUCTION native deployment, supply the optional `native_profile` object.
+It selects the extra `docker-compose.native-profile.yml` overlay only through
+`keycloak_ops.py` and `keycloak_finalize.py`; it never alters a PostgreSQL server.
+The native database JSON and DB isolation, backup, TLS, runtime and UUID guards
+still apply. No automatic image upgrade, database creation, credential rotation,
+network creation or foreign Compose adoption is performed.
+
+Sandbox values documented for VM-01/VM-02 (verify actual image, DNS and CA before
+execution; paths below are proposed protected file locations unless independently
+confirmed; approval reference must be replaced):
+
+```json
+{
+  "environment": "staging",
+  "compose_project": "sixpay-keycloak-staging",
+  "docker_context": "default",
+  "direct_origin": "https://iam-sandbox.laregionalebank.com:8643",
+  "issuer_origin": "https://iam-sandbox.laregionalebank.com",
+  "ca_file": "/opt/sixpay/certificates/keycloak/iam-trust-bundle.pem",
+  "allowed_addresses": ["192.168.0.78"],
+  "approval_ref": "REPLACE-WITH-APPROVED-CHANGE",
+  "native_profile": {
+    "keycloak_image": "quay.io/keycloak/keycloak:26.8.2-3",
+    "postgres_major": 16,
+    "database": "sixpay_keycloakdb",
+    "username": "keycloak_app",
+    "direct_loopback": true
+  }
+}
+```
+
+Use a bundle validating both the Caddy and Keycloak certificates. The direct
+transport pins TCP to 127.0.0.1:8643 while retaining the FQDN in TLS SNI, hostname
+verification and HTTP authority. Canonical HTTPS on port 443 still resolves only
+to independently approved private addresses. This mode is not enabled in the
+legacy profile. Do not put the public issuer hostname in a Docker network alias.
+
+Native PostgreSQL configuration:
+
+```json
+{
+  "host": "pg-sixpay-sandbox.laregionalesa.lan",
+  "address": "192.168.0.79",
+  "port": 5432,
+  "ca_file": "/opt/sixpay/certificates/keycloak/postgresql-ca.pem",
+  "approval_ref": "REPLACE-WITH-APPROVED-CHANGE"
+}
+```
+
+Additional values in the private managed dotenv (in addition to the existing
+native final/initial fields):
+
+```dotenv
+KEYCLOAK_IMAGE=quay.io/keycloak/keycloak:26.8.2-3
+KEYCLOAK_PG_CLIENT_IMAGE=postgres:16
+KEYCLOAK_DB_NAME=sixpay_keycloakdb
+KEYCLOAK_DB_USER=keycloak_app
+KEYCLOAK_PRIVATE_IAM_ALIAS=keycloak
+```
+
+Set the actual existing SQL password without exposing it; retain mode 0600 and
+all SQL privilege checks. The PostgreSQL helper must match the approved server
+major (15 or 16); the backup manifest records the selected database and Keycloak
+image. PG16 restore requires matching version evidence; the historical
+`--source-pg15-confirmed` attestation cannot substitute for this. PostgreSQL and
+Keycloak images must be preloaded and independently approved. No candidate is
+admitted merely by selecting a profile. Preserve the original database and roles.
+
+### Existing deployment — audit before choosing the orchestration method
+
+`/opt/sixpay/compose/compose-keycloak.yml` may predate the managed profile. Do not
+run managed `install --deploy` against a deployed identity database, or managed
+`initialize` against an already initialized realm. First use the read-only audit
+with independently observed Compose project, configuration, protected dotenv
+and native DB JSON. Do not paste rendered Compose output into logs.
+
+```bash
+python3 keycloak_existing_audit.py --environment staging \
+  --config /opt/sixpay/secrets/keycloak/ops.json \
+  --native-db-config /opt/sixpay/secrets/keycloak/native-db.json \
+  --compose-file /opt/sixpay/compose/compose-keycloak.yml \
+  --env-file /opt/sixpay/secrets/keycloak/keycloak.env \
+  --existing-project "$OBSERVED_PROJECT" --dry-run
+```
+
+Remove `--dry-run` for the read-only Docker Compose model audit on VM-01.
+Exit 0 means the listed **model** checks passed, not runtime admission. Exit 3
+means discrepancies must be reviewed; exit 2 means the audit could not finish.
+The existing shared `sixpay_access` bridge is not automatically accepted as a
+dedicated native DB egress network. If the prepared Compose does not conform,
+review its exact model and the current database/IAM state before proposing a
+separate controlled adaptation. Never recreate an existing container, start a
+second Keycloak against the same database, or weaken TLS to force alignment.
+For a conforming managed deployment, use the existing `install`, `initialize`,
+`finalize`, `start`, `stop`, `restart` and `backup` sequences in this runbook, with
+exact UUIDs and full container ID as required. These code changes do not attest a
+live Sandbox or production qualification.

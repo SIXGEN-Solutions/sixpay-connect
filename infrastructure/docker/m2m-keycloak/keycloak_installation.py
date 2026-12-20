@@ -98,6 +98,7 @@ def native_guard(cfg, native, keycloak_id=None):
 
 
 def storage_guard(cfg, args, native, keycloak_id=None, running=True):
+    ops.require_native_strategy(cfg, native)
     if native:
         native_guard(cfg, native, keycloak_id)
     else:
@@ -209,6 +210,9 @@ def readiness(cfg, compose, native):
         ops.require(read(cfg, pg_command(compose, 'psql', '-X', '-w', '-Atq', '-v', 'ON_ERROR_STOP=1', '-c', sql)) == 't',
                     'Native PostgreSQL TLS/endpoint proof failed')
         print('PASS: native PostgreSQL exact private address and verify-full probe')
+    if ops.native_profile(cfg):
+        from keycloak_recovery import pg_version
+        pg_version(cfg, compose)
     print('PASS: actual IAM database authentication and privilege readiness')
 
 
@@ -305,7 +309,7 @@ def match_runtime(cfg, cid, model, bootstrap):
                 m.get('RW') is False and m.get('Type') == 'bind' and
                 same_path(m['Source'], expected[m['Destination']]) for m in mounts), 'Runtime mount differs from Compose model')
     actual = ops.docker(cfg, 'inspect', '--format', '{{.Image}}', cid)
-    tag = ops.docker(cfg, 'image', 'inspect', '--format', '{{.Id}}', ops.IMAGE)
+    tag = ops.docker(cfg, 'image', 'inspect', '--format', '{{.Id}}', ops.keycloak_image(cfg))
     ops.require(actual == tag and actual.startswith('sha256:'), 'Runtime image differs from local qualified tag')
     return e
 
@@ -335,6 +339,10 @@ def exclusive_file(path):
 
 def backup(cfg, compose, directory, phase):
     # A binary stream, no PowerShell redirection and no credentials in command arguments.
+    version = None
+    if ops.native_profile(cfg) and phase not in ('operational', 'pre-upgrade'):
+        from keycloak_recovery import pg_version
+        version = pg_version(cfg, compose)
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     file = directory / (cfg['compose_project'] + '-' + phase + '-' + stamp + '-' + uuid4().hex[:8] + '.dump')
     partial = file.with_suffix('.dump.partial')
@@ -344,7 +352,7 @@ def backup(cfg, compose, directory, phase):
     ops.require(result.returncode == 0 and partial.stat().st_size > 0, 'Database dump failed; partial archive retained')
     with partial.open('rb') as archive:
         result = docker_call(cfg, ['run', '--rm', '-i', '--pull', 'never', '--network', 'none',
-                                   '--entrypoint', 'pg_restore', 'postgres:15', '--list'],
+                                   '--entrypoint', 'pg_restore', ops.pg_image(cfg), '--list'],
                              timeout=120, stdin=archive, stdout=subprocess.DEVNULL)
     ops.require(result.returncode == 0, 'Archive catalog check failed; partial archive retained')
     checksum = fingerprint(partial)
@@ -353,11 +361,16 @@ def backup(cfg, compose, directory, phase):
     ops.require(fingerprint(file) == checksum, 'Backup integrity check failed')
     with exclusive_file(file.with_suffix('.dump.json')) as stream:
         stream.write((json.dumps({'project': cfg['compose_project'], 'environment': cfg['environment'],
-                                  'phase': phase, 'utc': stamp, 'image': ops.IMAGE,
-                                  'database': 'keycloakdb', 'size': file.stat().st_size,
+                                  'phase': phase, 'utc': stamp, 'image': ops.keycloak_image(cfg),
+                                  'database': ops.database(cfg), 'size': file.stat().st_size,
                                   'sha256': checksum, 'archive_catalog': 'verified',
                                   'restore': 'NOT_RUN', 'encryption_offsite': 'NOT_RUN'}, indent=2) + '\n').encode())
         stream.flush(); os.fsync(stream.fileno())
+    if version is not None:
+        with exclusive_file(file.with_suffix('.dump.evidence.json')) as stream:
+            stream.write((json.dumps({'sha256': checksum, 'postgres_version_num': version,
+                                      'status': 'LOCAL_ARCHIVE_VERIFIED', 'offsite': 'NOT_RUN'}, indent=2) + '\n').encode())
+            stream.flush(); os.fsync(stream.fileno())
     print('PASS: local backup, archive catalog and SHA256 (' + phase + ')')
     return file
 
@@ -372,6 +385,8 @@ def target_cli_args(cfg):
     if cfg['environment'] == 'local':
         return []
     result = ['--on-host-direct', '--approval-ref', cfg['approval_ref']]
+    if ops.direct_loopback(cfg):
+        result.append('--direct-loopback')
     for address in cfg['allowed_addresses']:
         result += ['--allowed-address', address]
     return result
@@ -406,7 +421,7 @@ def login(cfg, args, name, password):
                             issuer_origin=cfg['issuer_origin'], ca_file=cfg['ca_file'],
                             allowed_address=cfg.get('allowed_addresses', []),
                             approval_ref=cfg.get('approval_ref'), target_master_id=args.master_id,
-                            on_host_direct=cfg['environment'] != 'local'), 'verify')
+                            on_host_direct=cfg['environment'] != 'local', direct_loopback=ops.direct_loopback(cfg)), 'verify')
     return k, k.API(cfg['direct_origin'], cfg['ca_file'], readonly=True).login(name, password)
 
 
@@ -632,6 +647,7 @@ def execute(cfg, args):
     native = load_native(args.native_db_config) if args.native_db_config else None
     ops.require((native and not args.postgres_container_id) or (not native and full_id(args.postgres_container_id)),
                 'Choose exactly one database strategy: full Docker DB ID or native configuration')
+    ops.require_native_strategy(cfg, native)
     op = args.operation
     ops.require(op in ('install', 'initialize', 'start', 'stop', 'restart'), 'Industrial operation not supported')
     ops.require(not args.deploy or op == 'install', '--deploy only applies to install')
