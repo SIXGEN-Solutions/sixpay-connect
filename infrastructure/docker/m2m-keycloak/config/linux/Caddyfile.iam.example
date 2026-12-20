@@ -1,0 +1,62 @@
+# Standalone IAM site fragment, not a complete Caddy systemd configuration.
+# Use approved external DNS, bind addresses and certificates. No insecure TLS fallback.
+(sixpay_iam_upstream) {
+    reverse_proxy https://127.0.0.1:{$SIXPAY_IAM_UPSTREAM_PORT} {
+        header_up Host {hostport}
+        header_up -X-Forwarded-Port
+        header_up -Forwarded
+        transport http {
+            tls_server_name {$SIXPAY_IAM_DIRECT_DNS}
+            tls_trust_pool file {$SIXPAY_IAM_UPSTREAM_CA}
+        }
+    }
+}
+
+{$SIXPAY_IAM_ISSUER_ORIGIN} {
+    bind {$SIXPAY_IAM_ISSUER_BIND}
+    tls {$SIXPAY_IAM_ISSUER_CERT} {$SIXPAY_IAM_ISSUER_KEY}
+    header {
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
+    @oidc_read {
+        method GET HEAD
+        path /realms/sixpay-m2m/.well-known/openid-configuration /realms/sixpay-m2m/protocol/openid-connect/certs
+    }
+    @oidc_token {
+        method POST
+        path /realms/sixpay-m2m/protocol/openid-connect/token
+    }
+    @private_admin_frontend {
+        remote_ip {$SIXPAY_IAM_ADMIN_ALLOWED_CIDRS}
+        path /realms/master /realms/master/* /resources /resources/*
+    }
+    handle @private_admin_frontend {
+        import sixpay_iam_upstream
+    }
+    handle @oidc_read {
+        import sixpay_iam_upstream
+    }
+    handle @oidc_token {
+        import sixpay_iam_upstream
+    }
+    handle {
+        respond "Forbidden" 403
+    }
+}
+
+{$SIXPAY_IAM_ADMIN_ORIGIN} {
+    bind {$SIXPAY_IAM_ADMIN_BIND}
+    tls {$SIXPAY_IAM_ADMIN_CERT} {$SIXPAY_IAM_ADMIN_KEY}
+    @outside_admin not remote_ip {$SIXPAY_IAM_ADMIN_ALLOWED_CIDRS}
+    @admin_paths path /admin /admin/* /resources /resources/* /realms/master /realms/master/*
+    route {
+        respond @outside_admin "Forbidden" 403
+        handle @admin_paths {
+            import sixpay_iam_upstream
+        }
+        handle {
+            respond "Forbidden" 403
+        }
+    }
+}

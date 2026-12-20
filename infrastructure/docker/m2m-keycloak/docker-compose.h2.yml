@@ -1,0 +1,8 @@
+services:
+  keycloak:
+    environment:
+      KC_DB: dev-file
+    volumes:
+      - keycloak-h2-data:/opt/keycloak/data
+volumes:
+  keycloak-h2-data: {}

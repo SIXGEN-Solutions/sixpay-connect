@@ -25,6 +25,9 @@ public class PartnerMachineIdentityJpaEntity {
     @Column(name = "enabled", nullable = false)
     private boolean enabled;
 
+    @Column(name = "emergency_revoked", nullable = false)
+    private boolean emergencyRevoked;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -48,5 +51,38 @@ public class PartnerMachineIdentityJpaEntity {
 
     public boolean enabled() {
         return enabled;
+    }
+    public boolean emergencyRevoked() { return emergencyRevoked; }
+
+    public Instant createdAt() { return createdAt; }
+    public Instant updatedAt() { return updatedAt; }
+
+    public static PartnerMachineIdentityJpaEntity newDisabled(UUID id, String subject,
+            String partner, Instant now) {
+        PartnerMachineIdentityJpaEntity result = new PartnerMachineIdentityJpaEntity();
+        result.id = id;
+        result.machineSubject = subject;
+        result.partnerIdentifier = partner;
+        result.enabled = false;
+        result.createdAt = now;
+        result.updatedAt = now;
+        return result;
+    }
+
+    public void enable(Instant now) {
+        if (emergencyRevoked) throw new IllegalStateException("Emergency-revoked machine cannot be reactivated");
+        if (!enabled) { enabled = true; updatedAt = now; }
+    }
+
+    public void emergencyRevoke(Instant now) {
+        if (!emergencyRevoked || enabled) {
+            emergencyRevoked = true;
+            enabled = false;
+            updatedAt = now;
+        }
+    }
+
+    public void disable(Instant now) {
+        if (enabled) { enabled = false; updatedAt = now; }
     }
 }

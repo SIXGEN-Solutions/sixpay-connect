@@ -9,6 +9,7 @@ import com.sixpay.payment.application.port.output.partner.AuthenticatedPartnerCa
 import com.sixpay.payment.application.port.output.partner.PartnerIdentityResolutionPort;
 import com.sixpay.payment.application.service.PartnerIdentityAlignmentService;
 import com.sixpay.security.application.port.input.PartnerMachineIdentityQueryUseCase;
+import com.sixpay.security.application.port.output.PartnerEligibilityPort;
 import com.sixpay.security.authentication.CurrentMachineIdentityProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,6 +41,12 @@ public class PaymentPartnerIdentityConfiguration {
                 machineIdentityQuery,
                 partnerIdentityQueryUseCase
         );
+    }
+
+    @Bean
+    PartnerEligibilityPort machineProvisioningPartnerEligibilityPort(PartnerIdentityQueryUseCase partners) {
+        return partnerIdentifier -> partners.findByPartnerIdentifier(partnerIdentifier)
+                .map(view -> view.acceptsNewTransactions()).orElse(false);
     }
 
     @Bean

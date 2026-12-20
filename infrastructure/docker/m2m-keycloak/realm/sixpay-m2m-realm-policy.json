@@ -1,0 +1,6 @@
+{
+  "realm": "sixpay-m2m",
+  "enabled": true,
+  "registrationAllowed": false,
+  "sslRequired": "all"
+}

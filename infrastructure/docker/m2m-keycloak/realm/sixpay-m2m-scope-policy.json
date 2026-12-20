@@ -1,0 +1,47 @@
+[
+  {
+    "name": "payment.initiate",
+    "description": "SIXPAY payment initiation - machine client only",
+    "protocol": "openid-connect",
+    "attributes": {
+      "include.in.token.scope": "true",
+      "display.on.consent.screen": "false"
+    }
+  },
+  {
+    "name": "payment.confirmation.read",
+    "description": "SIXPAY payment.confirmation.read - machine client only",
+    "protocol": "openid-connect",
+    "attributes": {
+      "include.in.token.scope": "true",
+      "display.on.consent.screen": "false"
+    }
+  },
+  {
+    "name": "payment.confirmation.verify",
+    "description": "SIXPAY payment.confirmation.verify - machine client only",
+    "protocol": "openid-connect",
+    "attributes": {
+      "include.in.token.scope": "true",
+      "display.on.consent.screen": "false"
+    }
+  },
+  {
+    "name": "payment.confirmation.resend",
+    "description": "SIXPAY payment.confirmation.resend - machine client only",
+    "protocol": "openid-connect",
+    "attributes": {
+      "include.in.token.scope": "true",
+      "display.on.consent.screen": "false"
+    }
+  },
+  {
+    "name": "payment.read",
+    "description": "SIXPAY Payment consultation - machine client only",
+    "protocol": "openid-connect",
+    "attributes": {
+      "include.in.token.scope": "true",
+      "display.on.consent.screen": "false"
+    }
+  }
+]

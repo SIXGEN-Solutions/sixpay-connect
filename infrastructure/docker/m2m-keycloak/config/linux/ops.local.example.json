@@ -1,0 +1,10 @@
+{
+  "environment": "local",
+  "compose_project": "sixpay-keycloak-kci07-linux",
+  "docker_context": "default",
+  "direct_origin": "https://iam-direct-local.example.invalid:18643",
+  "issuer_origin": "https://iam-local.example.invalid:18443",
+  "ca_file": "/etc/sixpay-iam/local/pki/approved-ca-bundle.pem",
+  "allowed_addresses": [],
+  "approval_ref": null
+}
