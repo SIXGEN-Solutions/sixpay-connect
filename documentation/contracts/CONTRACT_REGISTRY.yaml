@@ -668,7 +668,7 @@ contracts:
         - "Recover uncertain submission outcomes by batch id or original idempotency key"
       constraints:
         - "AccountingBatch is the canonical source; full bkmvti entities are not persisted in SIXPAY"
-        - "New T1.3 batch items submit exactly two immutable DEBIT/CREDIT frozen entries"
+        - "Legacy v1 snapshots submit exactly two immutable DEBIT/CREDIT entries; internal v2 snapshots submit two to ten ordered frozen entries without recomputation"
         - "DEBIT maps to D and CREDIT maps to C"
         - "Core Banking account references use age-ncp-clc"
         - "HTTP 200 may carry a conclusive result; HTTP 202 means accepted or processing"

@@ -56,6 +56,7 @@ public class AccountingCandidateJpaEntity {
     @Column(name="tresorpay_correlation_id", length=128) private String tresorPayCorrelationId;
 
     @OneToMany(mappedBy="candidate", cascade=CascadeType.ALL, orphanRemoval=true)
+    @OrderBy("sequence ASC")
     private List<AccountingCandidateEntryJpaEntity> entries = new ArrayList<>();
 
     protected AccountingCandidateJpaEntity() {}

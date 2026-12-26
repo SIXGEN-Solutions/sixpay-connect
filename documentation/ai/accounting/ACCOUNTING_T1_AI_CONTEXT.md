@@ -69,7 +69,7 @@ Each new batch item contains:
 - finalized `financialSnapshotId`;
 - T0 bank posting reference;
 - debtor and creditor account references;
-- exactly two immutable DEBIT/CREDIT accounting entries.
+- all immutable ordered DEBIT/CREDIT accounting entries (two for v1; two to ten for v2).
 
 Stable batch idempotency is rooted in sorted
 `paymentId:financialSnapshotId` identities.

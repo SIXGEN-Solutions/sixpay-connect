@@ -14,7 +14,7 @@ public record AccountingBatchItemEntry(
         BigDecimal amount,
         Currency currency,
         Instant createdAt
-) {
+) implements AccountingFrozenEntries.Entry {
     public AccountingBatchItemEntry {
         entrySnapshotId = Objects.requireNonNull(entrySnapshotId, "entrySnapshotId");
         if (sequence <= 0) throw new IllegalArgumentException("sequence must be positive");

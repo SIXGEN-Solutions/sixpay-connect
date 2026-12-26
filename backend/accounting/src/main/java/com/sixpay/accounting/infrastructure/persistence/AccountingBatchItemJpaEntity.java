@@ -43,6 +43,7 @@ public class AccountingBatchItemJpaEntity {
     @Column(name="creditor_account_reference", updatable=false, length=256) private String creditorAccountReference;
 
     @OneToMany(mappedBy="item", cascade=CascadeType.ALL, orphanRemoval=true)
+    @OrderBy("sequence ASC")
     private List<AccountingBatchItemEntryJpaEntity> entries = new ArrayList<>();
 
     protected AccountingBatchItemJpaEntity() {}

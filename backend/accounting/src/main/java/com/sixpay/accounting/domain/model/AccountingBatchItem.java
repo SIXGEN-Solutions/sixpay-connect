@@ -52,8 +52,9 @@ public record AccountingBatchItem(
                 && financialSnapshotFinalizedAt != null && debtorAccountReference != null
                 && creditorAccountReference != null && !entries.isEmpty();
         if (any && !all) throw new IllegalArgumentException("financial snapshot evidence must be complete");
-        if (all && entries.size() != 2) {
-            throw new IllegalArgumentException("T1 batch item must contain exactly two frozen entries");
+        if (all) {
+            AccountingFrozenEntries.validate(financialSnapshotVersion, debtorAccountReference,
+                    creditorAccountReference, amount, currency, financialSnapshotFinalizedAt, entries);
         }
     }
 

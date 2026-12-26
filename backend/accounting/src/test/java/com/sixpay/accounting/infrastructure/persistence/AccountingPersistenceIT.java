@@ -1,6 +1,11 @@
 package com.sixpay.accounting.infrastructure.persistence;
 
 import com.sixpay.accounting.configuration.AccountingModuleConfiguration;
+import com.sixpay.accounting.application.port.output.AccountingCandidateProjectionRepository;
+import com.sixpay.accounting.domain.model.AccountingCandidateProjection;
+import com.sixpay.accounting.domain.model.AccountingFrozenEntries;
+import com.sixpay.accounting.domain.model.TresorPayPaymentStatusEvidence;
+import com.sixpay.accounting.events.PaymentT0FinalizedForAccounting;
 import com.sixpay.accounting.domain.exception
         .AccountingBatchPersistenceConflictException;
 import com.sixpay.accounting.domain.model.AccountingBatch;
@@ -94,6 +99,9 @@ class AccountingPersistenceIT {
     private AccountingBatchRepository batchRepository;
 
     @Autowired
+    private AccountingCandidateProjectionRepository candidateRepository;
+
+    @Autowired
     private AccountingBatchTrackingRepository trackingRepository;
 
     @Autowired
@@ -110,7 +118,8 @@ class AccountingPersistenceIT {
             accounting_batch_item_tracking,
             accounting_batch_tracking,
             accounting_batch_items,
-            accounting_batches
+            accounting_batches,
+            accounting_payment_candidates
         RESTART IDENTITY CASCADE
         """);
     }
@@ -275,6 +284,45 @@ class AccountingPersistenceIT {
                         .getFirst()
                         .paymentId()
         );
+    }
+
+    @Test
+    void persistsAllTenV2EntriesThroughCandidateAndBatchInSequence() {
+        var currency = Currency.getInstance("XAF");
+        var lines = new java.util.ArrayList<PaymentT0FinalizedForAccounting.Entry>();
+        String[] accounts = {"00001-000111-01", "00001-000999-01", "00002-000999-01",
+                "00002-000220-01", "00001-000999-01", "00002-000999-01",
+                "00002-000221-01", "00001-000999-01", "00002-000999-01", "00002-000222-01"};
+        String[] directions = {"DEBIT", "CREDIT", "DEBIT", "CREDIT", "CREDIT",
+                "DEBIT", "CREDIT", "CREDIT", "DEBIT", "CREDIT"};
+        String[] amounts = {"101789", "100000", "100000", "100000", "1500",
+                "1500", "1500", "289", "289", "289"};
+        for (int i = 0; i < accounts.length; i++) {
+            lines.add(new PaymentT0FinalizedForAccounting.Entry(UUID.randomUUID(), i + 1, directions[i],
+                    accounts[i], new BigDecimal(amounts[i]), currency, CREATED_AT));
+        }
+        var event = new PaymentT0FinalizedForAccounting(UUID.randomUUID(), CREATED_AT, 1,
+                UUID.randomUUID(), "PAY-ACC-V2", "TRESORPAY", "LAREGIONALE",
+                "POSTED_PENDING_TFJ", "COMPLETED", "BANK-V2", CREATED_AT, BUSINESS_DATE,
+                UUID.randomUUID(), "v2", CREATED_AT, accounts[0], accounts[3],
+                new BigDecimal("100000"), currency, CREATED_AT, lines);
+        candidateRepository.save(AccountingCandidateProjection.from(event, CREATED_AT));
+        candidateRepository.recordTresorPayEvidence(event.paymentId(),
+                new TresorPayPaymentStatusEvidence("PAY-ACC-V2", "TX-V2", "COMPLETED", "BANK_TRANSFER",
+                        "BANK-V2", true, true, CREATED_AT, null, CREATED_AT, "PAY-ACC-V2", "corr"));
+        var candidate = candidateRepository.findByBusinessIdentity(event.paymentId(), event.financialSnapshotId())
+                .orElseThrow();
+        assertThat(candidate.entries()).hasSize(10);
+        assertThat(AccountingFrozenEntries.sameEntries(lines, candidate.entries())).isTrue();
+        var item = AccountingBatchItem.from(candidate);
+        var batch = new AccountingBatch(AccountingBatchId.newId(),
+                new AccountingBatchIdempotencyKey("a".repeat(64)), BUSINESS_DATE, "LAREGIONALE",
+                CREATED_AT, AccountingBatchStatus.NOT_COMPLETED, List.of(item));
+        batchRepository.save(batch);
+        var reloaded = batchRepository.findById(batch.batchId()).orElseThrow().items().getFirst();
+        assertThat(reloaded.entries()).hasSize(10);
+        assertThat(AccountingFrozenEntries.sameEntries(lines, reloaded.entries())).isTrue();
+        assertThat(reloaded.amount()).isEqualByComparingTo(new BigDecimal("100000"));
     }
 
     @Test

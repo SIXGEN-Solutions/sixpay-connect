@@ -52,6 +52,10 @@ public record AccountingCandidateProjection(
         paymentOccurredAt = Objects.requireNonNull(paymentOccurredAt, "paymentOccurredAt");
         candidateCreatedAt = Objects.requireNonNull(candidateCreatedAt, "candidateCreatedAt");
         entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
+        if (AccountingFrozenEntries.isV2(financialSnapshotVersion)) {
+            AccountingFrozenEntries.validateV2(debtorAccountReference, creditorAccountReference,
+                    amount, currency, financialSnapshotFinalizedAt, entries);
+        }
     }
 
     public static AccountingCandidateProjection from(PaymentT0FinalizedForAccounting event, Instant projectedAt) {
@@ -92,7 +96,7 @@ public record AccountingCandidateProjection(
             BigDecimal amount,
             Currency currency,
             Instant createdAt
-    ) {}
+    ) implements AccountingFrozenEntries.Entry {}
 
     private static String required(String value, String name) {
         if (value == null || value.isBlank()) throw new IllegalArgumentException(name + " is required");
