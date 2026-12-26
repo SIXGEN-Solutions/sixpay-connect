@@ -107,3 +107,77 @@ Current Flyway baseline:
 V300__payment_baseline.sql
 ```
 
+## Financial parameter resolution (FES-1)
+
+Payment resolves an immutable, in-memory financial context through its existing
+`PaymentConfigurationParameterPort`. The Administration-owned general parameter
+store, its history and its in-process Bootstrap bridge remain unchanged.
+
+The resolver is deliberately not wired into the live payment flow in FES-1.
+It neither authorizes nor posts payments, persists snapshots or alters OTP.
+FES-2 and subsequent lots must freeze the context and integrate it into the
+approved payment lifecycle before activation. Individual parameter reads are
+not a transactional/versioned catalog read; activation must address concurrent
+parameter changes and the binding of the TTC amount to customer authorization.
+
+### General parameter catalog
+
+Scope: `FIN.<institution>.<ISO currency>`. Operation code is the existing
+1–3 character code (uppercase alphanumeric for the financial catalog).
+The full key may not exceed 64 characters. No default institution, currency,
+fee, account or implicit fallback is provided. Example scope:
+`FIN.BANK_CM.XAF`; actual values must be approved and entered by Administration.
+
+| Key suffix (after scope) | Value |
+|---|---|
+| `.OP.<operation>.COMMISSION_MODE` | `NONE`, `FIXED`, `PERCENT` |
+| `.OP.<operation>.COMMISSION_VALUE` | Positive decimal; fixed amount or percent (max 100) |
+| `.OP.<operation>.TAX_RATE` | Decimal percent 0–100; applied to rounded commission |
+| `.COMMISSION_ACCOUNT` | Full `age-ncp-clc` credit account for a positive commission |
+| `.TAX_ACCOUNT` | Full `age-ncp-clc` credit account for a positive tax |
+| `.L.<flow>.<agency>.S` | Full source-agency liaison credit reference |
+| `.L.<flow>.<agency>.D` | Full destination-agency liaison debit reference |
+| `.BANK_DEV` | Explicit native bank currency code for the existing lookup adapter; XAF uses 001 in the current Regional deployment |
+
+Flows: `P` principal, `C` commission, `T` tax. For `NONE`, fee
+value/rate and fee accounts are not read. Otherwise value and tax rate are
+required, including explicit tax rate zero for no tax. Zero rounded allocations
+do not resolve a destination or liaison. For each positive allocation the
+source is the debtor; the destination is CUT, commission account or tax
+account respectively. Same-agency allocations have no liaison. Cross-agency
+allocations require both liaison references, each in its own agency. The NCP
+and key may be identical across agencies, but must be explicitly configured
+and confirmed; leading zeros are kept. Neither key nor full account is derived
+by guessing.
+
+Money is ISO 4217; percentage values use decimal arithmetic, and commission
+then tax are rounded HALF_UP at the currency minor-unit scale. Total equals
+principal + commission + tax. No exchange or cross-currency posting is
+provided. Non-XAF scopes can be resolved, but actual non-XAF execution is not
+supported by the existing T0 mapper (currently hardcodes DEV 001).
+
+### Bank verification boundary
+
+The Payment-owned adapter uses the existing `TreasuryAccountLookupClient`
+and native DTO for read-only `GET /api/v1/getaccountinfo/{branchid}/{accountnumber}`
+under the existing banking TLS/security configuration and correlation ID.
+It is bound at construction to its verified institution route; it rejects a
+different institution. It reads the explicit native currency code once for
+the complete account set and checks every distinct debtor, CUT, fee and
+liaison account for SUCCESS, exact age/ncp/clc and DEV. Missing, contradictory
+or mismatched responses and transport failures cannot yield a resolved result.
+It does not infer account eligibility from undocumented bank fields or replace
+existing authorization checks. No new endpoint, contract generation, schema,
+IAM rule, bank routing or configuration property is introduced. Construction
+and live invocation remain deferred until the lifecycle integration is approved.
+Do not log account references or the resolved context.
+
+### FES-1 focused qualification
+
+From `backend`:
+
+```bash
+mvn -pl payment -am -Dtest=PaymentFinancialParameterResolutionServiceTest,FinancialAccountVerificationAdapterTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+The tests use synthetic account references and no bank or database.

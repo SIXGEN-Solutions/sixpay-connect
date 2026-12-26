@@ -43,6 +43,7 @@ class PaymentFoundationArchitectureTest {
                 "PaymentEventLifecycleOrchestrationService.java",
                 "PaymentEventOutcomeMapper.java",
                 "PaymentFinalizationService.java",
+                "PaymentFinancialParameterResolutionService.java",
                 "PaymentFundsControlRequestFactory.java",
                 "PaymentFundsControlService.java",
                 "PaymentInitiationDeadline.java",
