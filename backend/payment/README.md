@@ -181,3 +181,58 @@ mvn -pl payment -am -Dtest=PaymentFinancialParameterResolutionServiceTest,Financ
 ```
 
 The tests use synthetic account references and no bank or database.
+
+## Financial snapshot generation (FES-2)
+
+The in-memory `PaymentFinancialSnapshotGenerationService` consumes the resolved
+FES-1 context and independently supplied Payment facts (identity, institution,
+operation, principal, verified debtor and resolved CUT). Mismatches fail closed.
+No tariff is reread or recalculated. The service freezes the existing
+`PaymentFinancialEventSnapshot` using internal version `v2`, and returns the
+immutable FES-1 context alongside it for in-memory provenance. It is deliberately
+not a Spring-managed live payment workflow component.
+
+### Ordered entries and totals
+
+- Entry 1: one customer debit for principal + commission + tax (TTC).
+- For each positive allocation, in order principal, commission, tax:
+  - same agency: credit its destination;
+  - different agencies: credit the source agency liaison, debit the
+    destination agency liaison, credit the actual destination, all for the
+    allocation amount.
+- Preserve leading zeroes, distinct entry identities and contiguous sequence.
+  Shared liaison accounts are permitted; different flows are not merged.
+- The snapshot requested amount remains the principal, not the TTC.
+  TTC is the first entry amount; ledger debit and credit totals may be larger
+  due to liaison entries. Each participating agency and the entire event balance.
+
+With one positive allocation, the count is 2 or 4. With two positive allocations
+it is 3, 5 or 7. With three positive allocations it is 4, 6, 8 or 10.
+The governing formula is 1 + positive allocations + 2 × inter-agency allocations.
+No bank-native currency, nature, event amount convention, number or date is
+invented: the provider mapping must establish those facts in FES-3.
+
+The existing aggregate validates the v2 layout when finalizing or reconstituting
+a finalized v2 event. It rejects inconsistent principal/CUT, incomplete liaison,
+duplicate/non-contiguous sequence, cross-currency or unbalanced entries.
+Existing v1 finalization and reconstitution behavior is unchanged. Snapshot
+generation itself does not implement durable idempotency: generating again
+allocates fresh identifiers. Never submit or persist a generated v2 snapshot
+through the existing v1 workflow.
+
+### Qualification and activation boundary
+
+The existing T0 mapper, T1 contracts, persistence adapters, Payment lifecycle,
+funds control and OTP remain unchanged. The current bank contracts still
+describe two entries; this internal representation does not authorize messages
+outside those contracts. FES-3/FES-4 must resolve provider compatibility; FES-5
+must preserve the exact financial context and snapshot through persistence,
+idempotent recovery and authorization binding. Parameter changes and TTC
+authorization must be handled before any live activation. No runtime posting
+or storage of v2 is enabled by this lot.
+
+From `backend`:
+
+```bash
+mvn -pl payment -am -Dtest=PaymentFinancialSnapshotGenerationServiceTest,PaymentFinancialEventSnapshotTest,PaymentFinancialEntrySnapshotTest,PaymentFoundationArchitectureTest -Dsurefire.failIfNoSpecifiedTests=false test
+```

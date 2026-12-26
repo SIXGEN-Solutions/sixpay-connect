@@ -23,6 +23,8 @@ import java.util.UUID;
  */
 public final class PaymentFinancialEventSnapshot {
 
+    public static final String MULTI_ENTRY_VERSION = "v2";
+
     private final UUID snapshotId;
     private final PaymentId paymentId;
     private final PublicPaymentReference publicPaymentReference;
@@ -259,6 +261,15 @@ public final class PaymentFinancialEventSnapshot {
             );
         }
 
+        if (MULTI_ENTRY_VERSION.equals(snapshotVersion)) {
+            try {
+                FinancialSnapshotV2Rules.validate(debtorAccountReference, creditorAccountReference,
+                        requestedAmount, entries, validated);
+            } catch (IllegalArgumentException exception) {
+                throw new IllegalStateException("Cannot finalize invalid v2 financial snapshot", exception);
+            }
+        }
+
         status = FinancialSnapshotStatus.FINALIZED;
         finalizedAt = validated;
     }
@@ -310,6 +321,10 @@ public final class PaymentFinancialEventSnapshot {
                     "Finalized financial snapshot requires "
                             + "a valid finalizedAt"
             );
+        }
+        if (MULTI_ENTRY_VERSION.equals(snapshotVersion)) {
+            FinancialSnapshotV2Rules.validate(debtorAccountReference, creditorAccountReference,
+                    requestedAmount, entries, finalizedAt);
         }
     }
 
