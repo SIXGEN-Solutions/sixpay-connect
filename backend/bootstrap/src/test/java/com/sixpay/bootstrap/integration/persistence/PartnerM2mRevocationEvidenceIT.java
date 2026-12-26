@@ -63,6 +63,7 @@ import static org.mockito.Mockito.when;
                 "spring.flyway.clean-disabled=true",
                 "spring.flyway.out-of-order=true",
                 "sixpay.payment.callback.enabled=false",
+                "sixpay.messaging.outbox.enabled=false",
                 "sixpay.customer.verification.banking.enabled=false",
                 "sixpay.notification.operational.email.enabled=false",
                 "sixpay.notification.operational.retry.enabled=false",
@@ -74,6 +75,7 @@ import static org.mockito.Mockito.when;
 )
 @ActiveProfiles("standalone")
 @Testcontainers(disabledWithoutDocker = true)
+@org.springframework.test.annotation.DirtiesContext(classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 class PartnerM2mRevocationEvidenceIT {
 
     @Container
@@ -139,7 +141,7 @@ class PartnerM2mRevocationEvidenceIT {
     }
     @Test void contradictoryLaterEnableAuditFailsClosed() {
         String client = revoked();
-        jdbc.update("insert into security_audit_events(id,event_type,actor_subject,provider,occurred_at,machine_subject,partner_identifier,correlation_id,outcome) values (?,'M2M_LINK_ENABLED',?,'SIXPAY',now()+interval '1 second',?,?,?,'ENABLED')", UUID.randomUUID(), ORIGINAL, client, PARTNER, "contradiction");
+        jdbc.update("insert into security_audit_events(id,event_type,actor_subject,provider,occurred_at,machine_subject,partner_identifier,correlation_id,outcome) values (?,'M2M_LINK_ENABLED',?,'SIXPAY',(select max(occurred_at)+interval '1 second' from security_audit_events where machine_subject=? and event_type='M2M_LINK_DISABLED' and outcome='REVOKED'),?,?,?,'ENABLED')", UUID.randomUUID(), ORIGINAL, client, client, PARTNER, "contradiction");
         assertThat(evidence.hasCommittedRevocation(client, PARTNER, "revoke", ORIGINAL)).isFalse();
     }
     @Test void duplicateHistoricalAuditFailsClosed() {

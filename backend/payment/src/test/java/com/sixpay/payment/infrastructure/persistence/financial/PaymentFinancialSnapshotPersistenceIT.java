@@ -25,6 +25,8 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -92,6 +94,9 @@ class PaymentFinancialSnapshotPersistenceIT {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @BeforeEach
     void preparePayment() {
@@ -181,6 +186,89 @@ class PaymentFinancialSnapshotPersistenceIT {
                 reloaded.orElseThrow()
                         .sameSnapshot(snapshot)
         );
+    }
+
+    @Test
+    void v2PersistsAndEnrichesEveryConfiguredAgencyCombinationWithoutReshapingEntries() {
+        var debtor = com.sixpay.payment.domain.model.financial.FinancialAccountReference.parse("00001-000111-01");
+        var institution = FinancialInstitutionCode.of("LRB");
+        var principal = Money.of(new BigDecimal("1000"), "XAF");
+        var generator = new com.sixpay.payment.application.service.PaymentFinancialSnapshotGenerationService(UUID::randomUUID);
+        // For each tariff mode, exercise all relevant intra/inter-agency combinations.
+        for (var mode : com.sixpay.payment.domain.model.financial.PaymentFinancialParameters.CommissionMode.values()) {
+            int combinations = mode.name().equals("NONE") ? 2 : 8;
+            for (int mask = 0; mask < combinations; mask++) {
+                preparePayment();
+                var allocations = new java.util.ArrayList<com.sixpay.payment.domain.model.financial.PaymentFinancialParameters.Allocation>();
+                allocations.add(allocation(com.sixpay.payment.domain.model.financial.PaymentFinancialParameters.Flow.PRINCIPAL, principal, 0, (mask & 1) != 0));
+                if (!mode.name().equals("NONE")) {
+                    allocations.add(allocation(com.sixpay.payment.domain.model.financial.PaymentFinancialParameters.Flow.COMMISSION,
+                            Money.of(new BigDecimal("100"), "XAF"), 1, (mask & 2) != 0));
+                    allocations.add(allocation(com.sixpay.payment.domain.model.financial.PaymentFinancialParameters.Flow.TAX,
+                            Money.of(new BigDecimal("20"), "XAF"), 2, (mask & 4) != 0));
+                }
+                var params = new com.sixpay.payment.domain.model.financial.PaymentFinancialParameters(
+                        institution, "001", debtor, principal, mode,
+                        switch (mode) { case NONE -> BigDecimal.ZERO; case FIXED -> new BigDecimal("100"); case PERCENT -> new BigDecimal("10"); },
+                        mode.name().equals("NONE") ? BigDecimal.ZERO : new BigDecimal("20"), allocations);
+                var facts = new com.sixpay.payment.application.service.PaymentFinancialSnapshotGenerationService.PaymentFacts(
+                        new PaymentId(PAYMENT_ID), PublicPaymentReference.of("PAY-01ARZ3NDEKTSV4RRFFQ69G5FAV"),
+                        institution, "001", principal, debtor, allocations.getFirst().destination());
+                var frozen = generator.generate(facts, params, "TECH", T0).snapshot();
+                repository.save(frozen);
+                var before = repository.findByPaymentId(facts.paymentId()).orElseThrow();
+                assertTrue(before.sameSnapshot(frozen));
+                var date = java.time.LocalDate.of(2026, 9, 6);
+                var transactionTemplate = new TransactionTemplate(transactionManager);
+
+                // First banking outcome enrichment.
+                transactionTemplate.executeWithoutResult(status ->
+                        repository.enrichCompletedBankingOutcome(
+                                facts.paymentId(),
+                                "001/000001",
+                                date,
+                                T0.plusSeconds(2)
+                        )
+                );
+
+                // Replay in a separate transaction to verify idempotency.
+                transactionTemplate.executeWithoutResult(status ->
+                        repository.enrichCompletedBankingOutcome(
+                                facts.paymentId(),
+                                "001/000001",
+                                date,
+                                T0.plusSeconds(2)
+                        )
+                );
+                var after = repository.findByPaymentId(facts.paymentId()).orElseThrow();
+                assertEquals(frozen.snapshotId(), after.snapshotId());
+                assertEquals(frozen.entries().size(), after.entries().size());
+                assertEquals("000001", after.bankingDetails().bankEventNumber());
+                assertEquals(date, after.bankingDetails().accountingDate());
+                for (int i = 0; i < frozen.entries().size(); i++) {
+                    var expected = frozen.entries().get(i);
+                    var actual = after.entries().get(i);
+                    assertEquals(expected.entrySnapshotId(), actual.entrySnapshotId());
+                    assertEquals(expected.sequence(), actual.sequence());
+                    assertEquals(expected.accountReference(), actual.accountReference());
+                    assertEquals(expected.direction(), actual.direction());
+                    assertEquals(expected.amount(), actual.amount());
+                    assertEquals(date, actual.bankingDetails().dco());
+                }
+            }
+        }
+    }
+
+    private static com.sixpay.payment.domain.model.financial.PaymentFinancialParameters.Allocation allocation(
+            com.sixpay.payment.domain.model.financial.PaymentFinancialParameters.Flow flow, Money amount,
+            int index, boolean interAgency) {
+        var branch = interAgency ? "0000" + (index + 2) : "00001";
+        var destination = com.sixpay.payment.domain.model.financial.FinancialAccountReference.parse(branch + "-00022" + index + "-01");
+        var liaison = interAgency ? java.util.Optional.of(new com.sixpay.payment.domain.model.financial.PaymentFinancialParameters.LiaisonPair(
+                com.sixpay.payment.domain.model.financial.FinancialAccountReference.parse("00001-000999-01"),
+                com.sixpay.payment.domain.model.financial.FinancialAccountReference.parse(branch + "-000999-01")))
+                : java.util.Optional.<com.sixpay.payment.domain.model.financial.PaymentFinancialParameters.LiaisonPair>empty();
+        return new com.sixpay.payment.domain.model.financial.PaymentFinancialParameters.Allocation(flow, amount, destination, liaison);
     }
 
     @Test
@@ -306,11 +394,12 @@ class PaymentFinancialSnapshotPersistenceIT {
         paymentFinancialSnapshotRepository(
                 PaymentFinancialEventSnapshotSpringDataRepository
                         repository,
-                PaymentFinancialSnapshotPersistenceMapper mapper
+                PaymentFinancialSnapshotPersistenceMapper mapper,
+                PaymentFinancialEntrySnapshotSpringDataRepository entryRepository
         ) {
             return new PaymentFinancialSnapshotPersistenceAdapter(
                     repository,
-                    mapper
+                    mapper, entryRepository
             );
         }
     }

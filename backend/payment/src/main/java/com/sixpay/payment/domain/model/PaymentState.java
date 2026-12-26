@@ -675,6 +675,7 @@ public final class PaymentState implements ValueObject {
         return Optional.ofNullable(debtorAccountReference);
     }
 
+    /** Persisted layout discriminator for legacy recovery only; never a runtime feature flag. */
     public boolean multiEntrySelected() { return multiEntrySelected; }
 
     public Optional<FinancialAuthorizationContext> financialAuthorization() {

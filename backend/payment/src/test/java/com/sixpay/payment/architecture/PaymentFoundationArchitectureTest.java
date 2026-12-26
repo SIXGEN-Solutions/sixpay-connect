@@ -96,6 +96,21 @@ class PaymentFoundationArchitectureTest {
     }
 
     @Test
+    void newPaymentReceptionCannotSelectTheLegacyFinancialEngine() throws IOException {
+        String reception = Files.readString(SERVICE_ROOT.resolve("PaymentReceptionService.java"));
+        assertTrue(reception.contains("Payment.receiveFinancial("));
+        try (Stream<Path> paths = Files.walk(JAVA_ROOT)) {
+            List<String> violations = paths
+                    .filter(Files::isRegularFile)
+                    .filter(path -> path.toString().endsWith(".java"))
+                    .filter(path -> !path.equals(DOMAIN_ROOT.resolve("model/Payment.java")))
+                    .flatMap(path -> violations(path, List.of("Payment.receive(", "PaymentFinancialProperties")).stream())
+                    .toList();
+            assertEquals(List.of(), violations);
+        }
+    }
+
+    @Test
     void noMonolithicPaymentApplicationServiceExists()
             throws IOException {
         assertFalse(

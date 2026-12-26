@@ -194,7 +194,7 @@ public final class PaymentAggregateTestFixtures {
         return payment;
     }
 
-    static NewPaymentIntent newIntent() {
+    public static NewPaymentIntent newIntent() {
         return new NewPaymentIntent(
                 PaymentSource.TRESOR_PAY,
                 ExternalPaymentReference.of("PAYMENT-001"),

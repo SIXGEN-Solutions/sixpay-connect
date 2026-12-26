@@ -71,6 +71,25 @@ class PaymentFinancialSnapshotConcurrencyIT {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private com.sixpay.payment.application.service.PaymentReceptionService reception;
+    @Autowired
+    private com.sixpay.payment.application.port.output.PaymentLookupPort payments;
+
+    @Test
+    void everyNewReceptionUsesTheFinancialEngineWithoutAFlag() {
+        var id = new PaymentId(UUID.randomUUID());
+        var reference = PublicPaymentReference.of("PAY-01J8YH6M6VT8EF3Z7Q4N9P2KDC");
+        var intent = com.sixpay.payment.domain.model.PaymentAggregateTestFixtures.newIntent();
+        var received = reception.receive(id, reference, intent,
+                Instant.parse("2026-09-06T18:00:00Z"));
+        assertThat(received.status()).isEqualTo(PaymentStatus.RECEIVED);
+        var persisted = payments.findById(id).orElseThrow().toState();
+        assertThat(persisted.multiEntrySelected()).isTrue();
+        assertThat(persisted.financialAuthorization()).isEmpty();
+        assertThat(repository.findByPaymentId(id)).isEmpty();
+    }
+
     @Test
     void concurrentSameSnapshotProducesOneLogicalSnapshot()
             throws Exception {

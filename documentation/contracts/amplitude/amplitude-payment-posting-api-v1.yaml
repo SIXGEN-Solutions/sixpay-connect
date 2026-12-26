@@ -7,9 +7,11 @@ info:
   description: |
     Approved T0 target contract.
 
-    SIXPAY Payment freezes an immutable financial event and its two accounting
-    entries at T0. The T0 request transmits providerEvent only; the frozen
-    BKMVTI-compatible entry facts are retained locally for T1.
+    SIXPAY Payment freezes an immutable financial event and its balanced accounting
+    entries before confirmation for the current financial lifecycle. Their number
+    follows the configured principal, commission, tax and inter-agency flows.
+    The T0 request transmits providerEvent only; the frozen BKMVTI-compatible entry
+    facts are retained locally for T1. Historical snapshots retain their original layout.
 
     SIXPAY persists only selected bank fields, not the complete historical Amplitude entity/table
     schema. The exact provider field subset/code tables remain a mapping

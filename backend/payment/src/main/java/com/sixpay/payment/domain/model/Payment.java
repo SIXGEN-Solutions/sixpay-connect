@@ -61,7 +61,8 @@ public final class Payment {
     }
 
     /**
-     * Creates one new Payment and registers {@link PaymentReceived}.
+     * Legacy aggregate factory retained for historical compatibility tests.
+     * Runtime reception must use {@link #receiveFinancial}.
      */
     public static Payment receive(
             PaymentId paymentId,
@@ -88,7 +89,13 @@ public final class Payment {
         return receive(paymentId, publicPaymentReference, intent, initiationContext, receivedAt, false);
     }
 
-    public static Payment receive(PaymentId paymentId, PublicPaymentReference publicPaymentReference,
+    /** The sole runtime creation path: the financial engine decides the entries from configuration. */
+    public static Payment receiveFinancial(PaymentId paymentId, PublicPaymentReference publicPaymentReference,
+            NewPaymentIntent intent, PaymentInitiationContext initiationContext, Instant receivedAt) {
+        return receive(paymentId, publicPaymentReference, intent, initiationContext, receivedAt, true);
+    }
+
+    private static Payment receive(PaymentId paymentId, PublicPaymentReference publicPaymentReference,
             NewPaymentIntent intent, PaymentInitiationContext initiationContext, Instant receivedAt,
             boolean multiEntrySelected) {
         Objects.requireNonNull(paymentId, "Payment ID");

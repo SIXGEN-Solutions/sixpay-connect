@@ -136,8 +136,7 @@ public class PaymentFinancialSnapshotPersistenceAdapter
         // Preserve the legacy v1 two-leg invariant and reject unknown layouts.
         boolean validEntryCount = switch (snapshot.snapshotVersion()) {
             case "v1" -> expectedEntryRows == 2;
-            case PaymentFinancialEventSnapshot.MULTI_ENTRY_VERSION ->
-                    expectedEntryRows >= 2 && expectedEntryRows <= 10;
+            case PaymentFinancialEventSnapshot.MULTI_ENTRY_VERSION -> expectedEntryRows >= 2;
             default -> false;
         };
         if (!validEntryCount) {
