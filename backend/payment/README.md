@@ -236,3 +236,35 @@ From `backend`:
 ```bash
 mvn -pl payment -am -Dtest=PaymentFinancialSnapshotGenerationServiceTest,PaymentFinancialEventSnapshotTest,PaymentFinancialEntrySnapshotTest,PaymentFoundationArchitectureTest -Dsurefire.failIfNoSpecifiedTests=false test
 ```
+
+## T0 multi-entry mapping preparation (FES-3)
+
+The live v1 path remains unchanged for legacy snapshots and rejects v2 even if
+it contains only two entries. The dedicated, non-wired `toV2Request` maps a
+finalized v2 snapshot to the existing four-field envelope: one BKEVE with
+customer debit TTC (first entry) and CUT credit principal (requested amount).
+It never sums intermediary liaison debits or sends BKMVTI entries at T0.
+The approved mapping evidence currently covers XAF / DEV 001 and VIRPAY only;
+all other combinations fail closed. Operation and technical user must agree
+with the frozen snapshot. Native fee/tax aliases and bank-owned event number
+and dates are not populated. Cross-agency/unequal balance effects and any native
+fee/tax mapping still require bank qualification before activation.
+
+The v2 logical fingerprint binds the institution, reference, principal, frozen
+request context and all ordered ledger legs. It preserves the existing evidence
+encoding and the existing v1 canonicalization. Bank outcome fields and technical
+identifiers/timestamps are excluded. Provider facts not yet frozen (such as DEV
+and nature) must be durably bound before live activation.
+
+The candidate confirmation binding uses the actual customer TTC and validates
+the Payment identity, verified principal and debtor account. This is not a
+change to live OTP, funds control, persistence or posting reservation: the
+existing workflow is not yet authorized to use it. The exact v2 snapshot and
+TTC must be durably bound to the challenge and instruction in FES-5. No
+contract, migration, remote posting or T1 behavior is changed here.
+
+From `backend`:
+
+```bash
+mvn -pl payment -am -Dtest=AmplitudePaymentEventMapperTest,FinancialSnapshotV2FingerprintTest,PaymentT05SnapshotSafetyTest,PaymentFoundationArchitectureTest -Dsurefire.failIfNoSpecifiedTests=false test
+```

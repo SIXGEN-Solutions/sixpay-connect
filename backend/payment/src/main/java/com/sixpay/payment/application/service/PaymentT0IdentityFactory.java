@@ -5,6 +5,7 @@ import com.sixpay.payment.domain.model.Payment;
 import com.sixpay.payment.domain.model.TreasuryAccountReference;
 import com.sixpay.payment.domain.model.evidence.EvidenceFingerprint;
 import com.sixpay.payment.domain.model.financial.PaymentFinancialEventSnapshot;
+import com.sixpay.payment.domain.model.financial.FinancialSnapshotV2Fingerprint;
 import com.sixpay.payment.domain.model.evidence.PostingIdempotencyKey;
 import com.sixpay.payment.domain.model.evidence.PostingInstructionId;
 import com.sixpay.payment.domain.policy.PostingInstructionIdentity;
@@ -86,6 +87,9 @@ final class PaymentT0FinancialRequestFingerprint {
             PaymentFinancialEventSnapshot snapshot
     ) {
         Objects.requireNonNull(snapshot, "Financial snapshot");
+        if (PaymentFinancialEventSnapshot.MULTI_ENTRY_VERSION.equals(snapshot.snapshotVersion())) {
+            return FinancialSnapshotV2Fingerprint.from(snapshot);
+        }
 
         return fromCanonical(
                 snapshot.publicPaymentReference().value(),

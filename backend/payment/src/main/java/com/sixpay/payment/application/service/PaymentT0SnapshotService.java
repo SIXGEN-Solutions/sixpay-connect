@@ -144,6 +144,9 @@ public final class PaymentT0SnapshotService {
             TreasuryAccountReference treasuryAccount
     ) {
         // Never reuse a persisted snapshot with incomplete or inconsistent T0 legs.
+        if (PaymentFinancialEventSnapshot.MULTI_ENTRY_VERSION.equals(snapshot.snapshotVersion())) {
+            throw new IllegalStateException("V2 financial snapshot is not enabled in the live T0 workflow");
+        }
         if (snapshot.status() != com.sixpay.payment.domain.model.financial.FinancialSnapshotStatus.FINALIZED
                 || snapshot.entries().size() != 2
                 || snapshot.entries().get(0).sequence() != 1
