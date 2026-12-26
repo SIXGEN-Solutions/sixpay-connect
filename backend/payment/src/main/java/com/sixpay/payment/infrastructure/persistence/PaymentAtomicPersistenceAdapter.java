@@ -1,5 +1,6 @@
 package com.sixpay.payment.infrastructure.persistence;
 
+import java.util.ArrayList;
 import com.sixpay.payment.application.port.output.PaymentAtomicPersistencePort;
 import com.sixpay.payment.domain.event.PaymentDomainEvent;
 import com.sixpay.payment.domain.event.PaymentEventOutcomeRecorded;
@@ -99,6 +100,7 @@ public class PaymentAtomicPersistenceAdapter
         Payment persisted =
                 paymentRepository.save(payment);
 
+        List<PaymentOutboxEntity> accountingFacts = new ArrayList<>();
         // Bank-assigned facts are filled exactly once in the SAME transaction
         // as the Payment outcome, audit and outbox. T0 amounts/legs remain frozen.
         for (PaymentDomainEvent event : immutableEvents) {
@@ -114,6 +116,10 @@ public class PaymentAtomicPersistenceAdapter
                         outcome.accountingDate(),
                         outcome.observedAt()
                 );
+                if (persisted.toState().multiEntrySelected()) {
+                    var snapshot = financialSnapshotRepository.findByPaymentId(persisted.id()).orElseThrow();
+                    accountingFacts.add(domainEventMapper.toAccountingOutboxEntity(persisted, outcome, snapshot, stagedAt));
+                }
             }
         }
 
@@ -134,6 +140,7 @@ public class PaymentAtomicPersistenceAdapter
                         .toList();
 
         outboxRepository.saveAll(outboxEntities);
+        if (!accountingFacts.isEmpty()) outboxRepository.saveAll(accountingFacts);
         outboxRepository.flush();
 
         return persisted;

@@ -1,5 +1,8 @@
 package com.sixpay.payment.infrastructure.banking.amplitude.treasury;
 
+import com.sixpay.payment.application.port.output.banking.PaymentFinancialAccountVerificationPort;
+import com.sixpay.payment.application.port.output.configuration.PaymentConfigurationParameterPort;
+import org.springframework.beans.factory.ObjectProvider;
 import com.sixpay.payment.application.port.output.PaymentTreasuryAccountResolutionPort;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -27,5 +30,20 @@ public class TreasuryResolutionConfiguration {
             TreasuryAccountLookupClient client
     ) {
         return new ConfiguredTreasuryAccountResolutionAdapter(properties, client);
+    }
+
+    @Bean
+    PaymentFinancialAccountVerificationPort paymentFinancialAccountVerificationPort(
+            TreasuryAccountLookupClient client, org.springframework.beans.factory.ObjectProvider<PaymentConfigurationParameterPort> parameterProvider) {
+        return (institution, currency, accounts, correlation) -> {
+            // Freeze the actual DEV used by the read-only account lookup; a
+            // changed or unsupported mapping fails before any OTP can be sent.
+            String key = "FIN." + institution.value() + "." + currency.getCurrencyCode() + ".BANK_DEV";
+            String dev = parameterProvider.getObject().requireValue(key);
+            if (!"XAF".equals(currency.getCurrencyCode()) || !"001".equals(dev))
+                throw new IllegalStateException("Bank currency mapping is not qualified for v2 T0");
+            new FinancialAccountVerificationAdapter(institution, client, ignored -> dev)
+                    .verify(institution, currency, accounts, correlation);
+        };
     }
 }

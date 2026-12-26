@@ -17,7 +17,8 @@ public interface PaymentOutboxRepository
     @Query(value = """
             SELECT candidate.*
               FROM payment_outbox_events candidate
-             WHERE (
+             WHERE candidate.event_type <> 'payment.t0-finalized-for-accounting'
+               AND (
                     (
                         candidate.status IN ('PENDING', 'FAILED')
                         AND candidate.next_attempt_at <= :now
@@ -31,6 +32,7 @@ public interface PaymentOutboxRepository
                     SELECT 1
                       FROM payment_outbox_events predecessor
                      WHERE predecessor.aggregate_id = candidate.aggregate_id
+                       AND predecessor.event_type <> 'payment.t0-finalized-for-accounting'
                        AND (
                             predecessor.occurred_at < candidate.occurred_at
                             OR (

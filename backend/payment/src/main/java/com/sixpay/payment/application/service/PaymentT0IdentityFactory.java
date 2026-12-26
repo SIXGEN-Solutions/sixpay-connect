@@ -43,12 +43,10 @@ public final class PaymentT0IdentityFactory {
         return new PostingInstructionIdentity(
                 new PostingInstructionId(instructionUuid),
                 new PostingIdempotencyKey("t0:" + instructionUuid),
-                state.requestedAmount(),
+                state.authorizedAmount(),
                 state.debtorAccountReference().bindingFingerprint(),
-                PaymentT0FinancialRequestFingerprint.from(
-                        payment,
-                        treasuryAccount
-                )
+                state.multiEntrySelected() ? state.financialAuthorization().orElseThrow().fingerprint()
+                        : PaymentT0FinancialRequestFingerprint.from(payment, treasuryAccount)
         );
     }
 

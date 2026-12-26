@@ -336,6 +336,7 @@ flags:
       - "backend/bootstrap/src/main/resources/application-standalone.yml"
       - "backend/bootstrap/src/main/resources/application.yml"
       - "backend/integration/src/main/java/com/sixpay/integration/configuration/OutboxRelayAutoConfiguration.java"
+      - "backend/bootstrap/src/main/java/com/sixpay/bootstrap/integration/accounting/PaymentAccountingIntegrationConfiguration.java"
     observedProfiles:
       - "base"
       - "secured"
@@ -502,6 +503,29 @@ flags:
     detection:
       - "CONDITIONAL_ON_PROPERTY"
       - "CONFIGURATION_PROPERTIES_BOOLEAN"
+  - id: SIXPAY_PAYMENT_FINANCIAL_MULTI_ENTRY_ENABLED
+    key: "sixpay.payment.financial.multi-entry-enabled"
+    owner: PAYMENT
+    category: DOMAIN_OR_RUNTIME_FEATURE
+    lifecycleStatus: ACTIVE
+    changePolicy: REVIEW_REQUIRED
+    runtimeSourceOfTruth: IMPLEMENTATION_CONFIGURATION
+    sources:
+      - "backend/bootstrap/src/main/resources/application-payment-banking-capabilities.yml"
+      - "backend/payment/src/main/java/com/sixpay/payment/configuration/PaymentFinancialProperties.java"
+      - "backend/payment/src/main/java/com/sixpay/payment/application/service/PaymentReceptionService.java"
+    observedProfiles:
+      - "amplitude-payment-sandbox"
+      - "payment-banking-capabilities"
+      - "payment-banking-local"
+    observedValues:
+      - "false"
+      - "true"
+    environmentVariables:
+      - "SIXPAY_PAYMENT_FINANCIAL_MULTI_ENTRY_ENABLED"
+    detection:
+      - "CONFIGURATION_PROPERTIES_BOOLEAN"
+      - "YAML_TOGGLE"
   - id: SIXPAY_PAYMENT_CALLBACK_ENABLED
     key: "sixpay.payment.callback.enabled"
     owner: PAYMENT

@@ -1,5 +1,8 @@
 package com.sixpay.payment.application.service;
 
+import com.sixpay.payment.configuration.PaymentFinancialProperties;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import com.sixpay.payment.application.port.output.PaymentLookupPort;
 import com.sixpay.payment.domain.model.NewPaymentIntent;
 import com.sixpay.payment.domain.model.Payment;
@@ -22,11 +25,24 @@ public class PaymentReceptionService {
 
     private final PaymentLookupPort paymentLookupPort;
     private final PaymentMutationCoordinator coordinator;
+    private final PaymentFinancialProperties financialProperties;
 
     public PaymentReceptionService(
             PaymentLookupPort paymentLookupPort,
             PaymentMutationCoordinator coordinator
     ) {
+        this(paymentLookupPort, coordinator, new PaymentFinancialProperties(false));
+    }
+
+    @Autowired
+    public PaymentReceptionService(PaymentLookupPort paymentLookupPort,
+            PaymentMutationCoordinator coordinator, ObjectProvider<PaymentFinancialProperties> financialProperties) {
+        this(paymentLookupPort, coordinator, financialProperties.getIfAvailable(() -> new PaymentFinancialProperties(false)));
+    }
+
+    private PaymentReceptionService(PaymentLookupPort paymentLookupPort,
+            PaymentMutationCoordinator coordinator, PaymentFinancialProperties financialProperties) {
+        this.financialProperties = Objects.requireNonNull(financialProperties);
         this.paymentLookupPort = Objects.requireNonNull(
                 paymentLookupPort,
                 "Payment lookup port"
@@ -90,8 +106,8 @@ public class PaymentReceptionService {
         Payment payment = Payment.receive(
                 paymentId,
                 publicPaymentReference,
-                intent,
-                receivedAt
+                intent, intent.initiationContext(),
+                receivedAt, financialProperties.multiEntryEnabled()
         );
 
         return coordinator.persistNew(payment);

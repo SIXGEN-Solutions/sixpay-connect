@@ -99,6 +99,7 @@ class PaymentEventLifecycleExecutionGuardTest {
     @Test
     void staleConcurrentAuthorizationLoserDoesNotResolveContextOrPost() {
         Fixture fixture = fixture();
+        mockV1State(fixture);
 
         when(fixture.payment.status())
                 .thenReturn(PaymentStatus.APPROVED_FOR_POSTING);
@@ -141,6 +142,7 @@ class PaymentEventLifecycleExecutionGuardTest {
     @Test
     void missingBankingContextNeverReservesPostingInstruction() {
         Fixture fixture = fixture();
+        mockV1State(fixture);
         when(fixture.payment.status())
                 .thenReturn(PaymentStatus.APPROVED_FOR_POSTING);
         when(contextService.resolve(fixture.requestedAt))
@@ -154,6 +156,7 @@ class PaymentEventLifecycleExecutionGuardTest {
                 .hasMessageContaining("Core Banking context unavailable");
 
         verifyNoInteractions(
+                reservationService,
                 postingPreparationService,
                 executionPort,
                 finalizationService,
@@ -164,6 +167,7 @@ class PaymentEventLifecycleExecutionGuardTest {
     @Test
     void sameKeyDifferentFinancialRequestIsConflictBeforeAnyBankCall() {
         Fixture fixture = fixture();
+        mockV1State(fixture);
 
         when(fixture.payment.status())
                 .thenReturn(PaymentStatus.APPROVED_FOR_POSTING);
@@ -295,6 +299,11 @@ class PaymentEventLifecycleExecutionGuardTest {
             BankingRequestContext context,
             Instant requestedAt
     ) {
+    }
+
+    private void mockV1State(Fixture fixture) {
+        when(fixture.payment.toState()).thenReturn(fixture.state);
+        when(fixture.state.multiEntrySelected()).thenReturn(false);
     }
 
     private void mockBankingMappingContext(Fixture fixture) {

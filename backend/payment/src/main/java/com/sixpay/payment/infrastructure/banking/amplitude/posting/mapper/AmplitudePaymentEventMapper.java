@@ -23,7 +23,7 @@ public final class AmplitudePaymentEventMapper {
             throw new IllegalArgumentException("Finalized financial snapshot required");
         }
         if (PaymentFinancialEventSnapshot.MULTI_ENTRY_VERSION.equals(snapshot.snapshotVersion())) {
-            throw new IllegalArgumentException("V2 requires the dedicated, not yet activated T0 mapping");
+            throw new IllegalArgumentException("V2 requires the dedicated T0 mapping");
         }
         if (!"VIRPAY".equals(context.nature())) {
             throw new IllegalArgumentException("Unsupported banking nature");
@@ -75,7 +75,7 @@ public final class AmplitudePaymentEventMapper {
     }
 
     /**
-     * Pure FES-3 preparation; deliberately not invoked by the live adapter.
+     * Dedicated v2 mapping for an already authorized financial snapshot.
      * DEV and nature must be resolved from approved banking evidence before activation.
      * The existing wire envelope represents one BKEVE; BKMVTI entries remain for T1.
      */

@@ -59,7 +59,7 @@ public final class PaymentCommandApiMapper {
      *
      * <p>Bank challenge fields remain {@code null} until an authoritative
      * core-banking response supplies them; SIXPAY does not synthesize bank
-     * operation IDs, fees, validity periods or QR data.</p>
+     * operation IDs, validity periods or QR data. Financial v2 fees are SIXPAY-owned.</p>
      */
     public InitiateDebitResponse toResponse(
             InitiateDebitResult result
@@ -74,8 +74,8 @@ public final class PaymentCommandApiMapper {
                 result.endToEndId(),
                 null,
                 money(result.totalAmount()),
-                null,
-                null,
+                result.fees() == null ? null : money(result.fees()),
+                result.netAmount() == null ? null : money(result.netAmount()),
                 result.initiatedAt(),
                 null,
                 null,

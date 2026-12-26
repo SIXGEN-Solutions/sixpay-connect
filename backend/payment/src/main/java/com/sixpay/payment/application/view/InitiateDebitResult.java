@@ -15,7 +15,9 @@ public record InitiateDebitResult(
         Money totalAmount,
         Instant initiatedAt,
         InitiateDebitStatus status,
-        PaymentConfirmationView confirmationChallenge
+        PaymentConfirmationView confirmationChallenge,
+        Money fees,
+        Money netAmount
 ) {
     public InitiateDebitResult {
         paymentId = Objects.requireNonNull(paymentId, "Payment ID");
@@ -26,10 +28,19 @@ public record InitiateDebitResult(
         initiatedAt = Objects.requireNonNull(initiatedAt, "Initiated instant");
         status = Objects.requireNonNull(status, "InitiateDebit status");
         confirmationChallenge = Objects.requireNonNull(confirmationChallenge, "Confirmation challenge");
+        if ((fees == null) != (netAmount == null) || (fees != null
+                && (fees.amount().signum() < 0 || !netAmount.isPositive() || !netAmount.add(fees).equals(totalAmount)))) {
+            throw new IllegalArgumentException("Invalid frozen financial breakdown");
+        }
         if (status != InitiateDebitStatus.AWAITING_OTP) throw new IllegalArgumentException("InitiateDebit result must be AWAITING_OTP");
         if (confirmationChallenge.status() != ConfirmationChallengeStatus.ACTIVE) throw new IllegalArgumentException("AWAITING_OTP requires an ACTIVE confirmation challenge");
         if (!paymentReference.equals(confirmationChallenge.paymentReference())) throw new IllegalArgumentException("Confirmation challenge must belong to the initiated Payment");
     }
+    public InitiateDebitResult(PaymentId paymentId, PublicPaymentReference paymentReference, String endToEndId,
+            Money totalAmount, Instant initiatedAt, InitiateDebitStatus status, PaymentConfirmationView challenge) {
+        this(paymentId, paymentReference, endToEndId, totalAmount, initiatedAt, status, challenge, null, null);
+    }
+
     public static InitiateDebitResult awaitingOtp(PaymentId paymentId, PublicPaymentReference paymentReference, String endToEndId, Money totalAmount, Instant initiatedAt, PaymentConfirmationView challenge) {
         return new InitiateDebitResult(paymentId, paymentReference, endToEndId, totalAmount, initiatedAt, InitiateDebitStatus.AWAITING_OTP, challenge);
     }

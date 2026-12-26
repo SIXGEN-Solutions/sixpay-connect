@@ -97,15 +97,16 @@ public final class PaymentT0OrchestrationService {
                 treasuryPortProvider.getIfAvailable();
 
 
-        if (treasuryPort == null) {
+        if (!payment.toState().multiEntrySelected() && treasuryPort == null) {
             throw new IllegalStateException(
                     "Treasury account resolution bridge is unavailable"
             );
         }
 
         Instant now = timeProvider.now();
-        TreasuryAccountReference resolved =
-                treasuryPort.resolve(payment, now);
+        TreasuryAccountReference resolved = payment.toState().multiEntrySelected()
+                ? payment.toState().financialAuthorization().orElseThrow().treasury()
+                : treasuryPort.resolve(payment, now);
 
         String evidenceCanonical =
                 payment.publicPaymentReference().value()

@@ -87,6 +87,15 @@ class PaymentInitiationReplayCodecTest {
         assertThat(encoded).doesNotContain("v2|", "TRESOR_PAY");
         assertThat(json.has("otp")).isFalse();
         assertThat(codec.decode(encoded)).isEqualTo(result);
+        var financial = new InitiateDebitResult(result.paymentId(), result.paymentReference(),
+                result.endToEndId(), Money.of(new BigDecimal("601789"), "XAF"),
+                result.initiatedAt(), result.status(), result.confirmationChallenge(),
+                Money.of(new BigDecimal("1789"), "XAF"), Money.of(new BigDecimal("600000"), "XAF"));
+        String financialEncoded = codec.encode(financial);
+        assertThat(new tools.jackson.databind.ObjectMapper().readTree(financialEncoded)
+                .get("version").asText()).isEqualTo("v3");
+        assertThat(codec.decode(financialEncoded)).isEqualTo(financial);
+
     }
 
     @Test
@@ -119,7 +128,7 @@ class PaymentInitiationReplayCodecTest {
     @Test
     void rejectsUnknownJsonReplayVersion() {
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
-                new PaymentInitiationReplayCodec().decode("{\"version\":\"v3\"}"))
+                new PaymentInitiationReplayCodec().decode("{\"version\":\"v999\"}"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Unsupported Payment initiation replay payload");
     }

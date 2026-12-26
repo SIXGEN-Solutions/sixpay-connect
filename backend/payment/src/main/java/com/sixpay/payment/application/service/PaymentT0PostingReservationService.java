@@ -15,7 +15,7 @@ import java.util.Objects;
 
 /**
  * Final durable T0 reservation. No Core Banking HTTP calls inside this transaction.
- * The Payment event, its two frozen financial entries and posting authorization
+ * The Payment event, its frozen financial entries and posting authorization
  * participate in the same transaction manager (verify in integration tests).
  */
 @Service
@@ -60,7 +60,7 @@ public class PaymentT0PostingReservationService {
         }
         var treasury = payment.toState().treasuryAccountReference().orElseThrow();
         var snapshot = snapshotService.getOrCreateFinalized(payment, treasury, requestedAt, bankingContext);
-        if (!instruction.amount().equals(snapshot.requestedAmount())
+        if (!instruction.amount().equals(payment.toState().authorizedAmount())
                 || !instruction.instructionFingerprint().equals(
                         PaymentT0FinancialRequestFingerprint.from(snapshot))) {
             throw new IllegalStateException("Posting instruction conflicts with frozen Events snapshot");

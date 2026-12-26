@@ -41,6 +41,7 @@ class PaymentT05OrchestrationSafetyTest {
     @Test
     void unavailableTreasuryBridgeDoesNotPersistResolutionOrPost() {
         Fixture f = fixture(PaymentStatus.TREASURY_ACCOUNT_RESOLUTION_PENDING);
+        mockV1State(f.payment);
         assertThrows(IllegalStateException.class,
                 () -> f.service.onTreasuryResolutionRequested(ID, CORRELATION));
         verifyNoInteractions(f.treasury, f.snapshots, f.lifecycle);
@@ -49,6 +50,7 @@ class PaymentT05OrchestrationSafetyTest {
     @Test
     void treasuryTimeoutDoesNotPersistResolutionOrPost() {
         Fixture f = fixture(PaymentStatus.TREASURY_ACCOUNT_RESOLUTION_PENDING);
+        mockV1State(f.payment);
         PaymentTreasuryAccountResolutionPort resolver = mock(PaymentTreasuryAccountResolutionPort.class);
         when(f.treasuryProvider.getIfAvailable()).thenReturn(resolver);
         when(resolver.resolve(f.payment, AT)).thenThrow(new IllegalStateException("treasury timeout"));
@@ -64,6 +66,12 @@ class PaymentT05OrchestrationSafetyTest {
         Fixture f = fixture(PaymentStatus.TREASURY_ACCOUNT_RESOLUTION_PENDING);
         f.service.onApprovedForPosting(ID, CORRELATION);
         verifyNoInteractions(f.snapshots, f.lifecycle);
+    }
+
+    private static void mockV1State(Payment payment) {
+        PaymentState state = mock(PaymentState.class);
+        when(payment.toState()).thenReturn(state);
+        when(state.multiEntrySelected()).thenReturn(false);
     }
 
     @SuppressWarnings("unchecked")

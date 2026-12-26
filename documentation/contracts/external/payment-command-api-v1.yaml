@@ -244,9 +244,15 @@ components:
           pattern: '^PAY-[0-9A-HJKMNP-TV-Z]{26}$'
         endToEndId: {type: string}
         bankOperationId: {type: string, minLength: 1, maxLength: 128}
-        montantTotal: {$ref: '#/components/schemas/Money'}
-        frais: {$ref: '#/components/schemas/Money'}
-        montantNet: {$ref: '#/components/schemas/Money'}
+        montantTotal:
+          $ref: '#/components/schemas/Money'
+          description: Principal for legacy payments; authorized total including fees and tax for financial v2.
+        frais:
+          $ref: '#/components/schemas/Money'
+          description: For financial v2, frozen commission plus tax; absent for legacy payments.
+        montantNet:
+          $ref: '#/components/schemas/Money'
+          description: For financial v2, frozen principal payable to Treasury; absent for legacy payments.
         Date: {type: string, format: date-time}
         ValidityInMinutes: {type: integer, minimum: 1}
         TransactionNumber: {type: string, minLength: 1, maxLength: 128}

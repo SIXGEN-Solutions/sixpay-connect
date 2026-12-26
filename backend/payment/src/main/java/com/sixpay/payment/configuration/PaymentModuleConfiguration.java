@@ -36,7 +36,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @AutoConfiguration
-@EnableConfigurationProperties(PaymentInitiationProperties.class)
+@EnableConfigurationProperties({PaymentInitiationProperties.class, PaymentFinancialProperties.class})
 @ConditionalOnClass({
         EntityManager.class,
         JpaRepository.class

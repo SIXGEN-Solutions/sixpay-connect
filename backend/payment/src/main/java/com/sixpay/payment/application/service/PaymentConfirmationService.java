@@ -1,5 +1,8 @@
 package com.sixpay.payment.application.service;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
+import com.sixpay.payment.domain.model.financial.FinancialAuthorizationContext;
 import com.sixpay.payment.application.command.CreatePaymentConfirmationCommand;
 import com.sixpay.payment.application.command.ResendPaymentConfirmationCommand;
 import com.sixpay.payment.application.command.VerifyPaymentConfirmationCommand;
@@ -49,6 +52,7 @@ public class PaymentConfirmationService
     private final PaymentConfirmationGateway confirmationGateway;
     private final PaymentConfirmationIdempotencyPort idempotencyPort;
     private final PaymentConfirmationPartnerAccessGuard confirmationAccessGuard;
+    private final ObjectProvider<PaymentFinancialPreparationService> financialPreparation;
 
     public PaymentConfirmationService(
             PaymentLookupPort paymentLookupPort,
@@ -57,6 +61,15 @@ public class PaymentConfirmationService
             PaymentConfirmationIdempotencyPort idempotencyPort,
             PaymentConfirmationPartnerAccessGuard confirmationAccessGuard
     ) {
+        this(paymentLookupPort, authorizationService, confirmationGateway, idempotencyPort, confirmationAccessGuard, null);
+    }
+
+    @Autowired
+    public PaymentConfirmationService(PaymentLookupPort paymentLookupPort,
+            PaymentAuthorizationService authorizationService, PaymentConfirmationGateway confirmationGateway,
+            PaymentConfirmationIdempotencyPort idempotencyPort, PaymentConfirmationPartnerAccessGuard confirmationAccessGuard,
+            ObjectProvider<PaymentFinancialPreparationService> financialPreparation) {
+        this.financialPreparation = financialPreparation;
         this.paymentLookupPort = Objects.requireNonNull(
                 paymentLookupPort,
                 "Payment lookup port"
@@ -75,6 +88,14 @@ public class PaymentConfirmationService
         );
         this.confirmationAccessGuard = Objects.requireNonNull(
                 confirmationAccessGuard, "Payment confirmation access guard");
+    }
+
+    private PaymentFinancialPreparationService preparation() {
+        return Objects.requireNonNull(financialPreparation, "Financial preparation bridge").getObject();
+    }
+
+    public java.util.Optional<FinancialAuthorizationContext> financialAuthorization(PublicPaymentReference reference) {
+        return requirePayment(reference).toState().financialAuthorization();
     }
 
     private void requireInitiatingMachine(PublicPaymentReference reference) {
@@ -139,7 +160,10 @@ public class PaymentConfirmationService
                     "Payment initiation deadline exceeded before OTP creation"
             );
         }
-        Payment payment = requirePayment(command.paymentReference());
+        Payment loaded = requirePayment(command.paymentReference());
+        requirePendingConfirmation(loaded);
+        Payment payment = loaded.toState().multiEntrySelected()
+                ? preparation().prepare(loaded, command.correlationId(), deadlineAt) : loaded;
         requirePendingConfirmation(payment);
 
         ConfirmationChallenge existingChallenge = payment.toState()
@@ -215,6 +239,7 @@ public class PaymentConfirmationService
         Objects.requireNonNull(command);
         Payment payment = requirePayment(command.paymentReference());
         requirePendingConfirmation(payment);
+        if (payment.toState().multiEntrySelected()) preparation().requireFrozen(payment);
         ConfirmationChallenge existing = payment.toState().confirmationChallenge()
                 .filter(ConfirmationChallenge::active).orElse(null);
         if (existing != null) return PaymentConfirmationView.fromExisting(

@@ -83,6 +83,8 @@ public class PaymentEventLifecycleOrchestrationService {
         if (payment.status() == PaymentStatus.POSTING_PENDING) {
             PaymentFinancialEventSnapshot snapshot =
                     requireFinalizedSnapshot(paymentId);
+            if (payment.toState().multiEntrySelected())
+                payment.toState().financialAuthorization().orElseThrow().requirePayment(payment.toState(), snapshot);
             requireInstructionMatchesSnapshot(instruction, snapshot);
             PostingInstructionIdentity persistedInstruction =
                     payment.toState()
@@ -116,9 +118,11 @@ public class PaymentEventLifecycleOrchestrationService {
 
         // Resolve local configuration only; never perform bank-side GETs here.
         PaymentEventExecutionPort.PaymentEventMappingContext mappingContext =
-                contextService.resolve(requestedAt);
+                payment.toState().multiEntrySelected()
+                        ? frozenMapping(payment, requestedAt)
+                        : contextService.resolve(requestedAt);
 
-        // Short local transaction: finalized snapshot + two frozen entries
+        // Short local transaction: finalized snapshot + frozen entries
         // and the durable posting instruction are committed together.
         // No external HTTP call is made inside that transaction.
         PaymentFinancialEventSnapshot snapshot;
@@ -168,12 +172,18 @@ public class PaymentEventLifecycleOrchestrationService {
         );
     }
 
+    private static PaymentEventExecutionPort.PaymentEventMappingContext frozenMapping(Payment payment, Instant at) {
+        var auth = payment.toState().financialAuthorization().orElseThrow();
+        return new PaymentEventExecutionPort.PaymentEventMappingContext(auth.operationCode(), auth.technicalUser(), at, auth.bankCurrency());
+    }
+
     private static void requireInstructionMatchesSnapshot(
             PostingInstructionIdentity instruction,
             PaymentFinancialEventSnapshot snapshot
     ) {
         if (!instruction.amount().equals(
-                snapshot.requestedAmount()
+                PaymentFinancialEventSnapshot.MULTI_ENTRY_VERSION.equals(snapshot.snapshotVersion())
+                        ? snapshot.entries().getFirst().amount() : snapshot.requestedAmount()
         )) {
             throw PaymentDomainException.conflict(
                     "Posting instruction amount conflicts "
@@ -218,6 +228,8 @@ public class PaymentEventLifecycleOrchestrationService {
 
         PaymentFinancialEventSnapshot snapshot =
                 requireFinalizedSnapshot(paymentId);
+        if (payment.toState().multiEntrySelected())
+            payment.toState().financialAuthorization().orElseThrow().requirePayment(payment.toState(), snapshot);
         requireInstructionMatchesSnapshot(instruction, snapshot);
 
         PaymentEventRecoveryPort.PaymentEventRecoveryResult recovery =

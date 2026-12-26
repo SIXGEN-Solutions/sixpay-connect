@@ -32,7 +32,7 @@ public final class PaymentFundsControlRequestFactory {
                 state.paymentId(),
                 state.publicPaymentReference(),
                 state.financialInstitutionCode(),
-                state.requestedAmount(),
+                state.authorizedAmount(),
                 state.debtorAccountReference().bindingFingerprint(),
                 Set.of(FundsControlCheckType.values()),
                 requestedAt

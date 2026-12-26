@@ -61,6 +61,9 @@ public final class PaymentT0SnapshotService {
             return snapshot;
         }
 
+        if (payment.toState().multiEntrySelected()) {
+            throw new IllegalStateException("V2 authorized snapshot is missing; never regenerate it at T0");
+        }
         PaymentFinancialEventSnapshot snapshot =
                 PaymentFinancialEventSnapshot.draft(
                         identifierGenerator.generate(),
@@ -145,9 +148,18 @@ public final class PaymentT0SnapshotService {
     ) {
         // Never reuse a persisted snapshot with incomplete or inconsistent T0 legs.
         if (PaymentFinancialEventSnapshot.MULTI_ENTRY_VERSION.equals(snapshot.snapshotVersion())) {
-            throw new IllegalStateException("V2 financial snapshot is not enabled in the live T0 workflow");
+            if (!payment.toState().multiEntrySelected()) {
+                throw new IllegalStateException("V2 financial snapshot is not authorized for this Payment");
+            }
+            var authorization = payment.toState().financialAuthorization().orElseThrow();
+            authorization.requirePayment(payment.toState(), snapshot);
+            if (!treasuryAccount.equals(authorization.treasury())) {
+                throw new IllegalStateException("Treasury differs from frozen authorization");
+            }
+            return;
         }
-        if (snapshot.status() != com.sixpay.payment.domain.model.financial.FinancialSnapshotStatus.FINALIZED
+        if (payment.toState().multiEntrySelected() || !SNAPSHOT_VERSION.equals(snapshot.snapshotVersion())
+                || snapshot.status() != com.sixpay.payment.domain.model.financial.FinancialSnapshotStatus.FINALIZED
                 || snapshot.entries().size() != 2
                 || snapshot.entries().get(0).sequence() != 1
                 || snapshot.entries().get(0).direction() != FinancialEntryDirection.DEBIT

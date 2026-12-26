@@ -139,6 +139,13 @@ public class PaymentInitiationOrchestrationService implements PaymentInitiationU
                         initiationDeadline.deadlineAt(receivedAt), timeProvider);
         if (challenge.status() != ConfirmationChallengeStatus.ACTIVE)
             throw new IllegalStateException("Initiation requires ACTIVE challenge");
+        var frozen = confirmation.financialAuthorization(reference);
+        if (frozen.isPresent()) {
+            var auth = frozen.orElseThrow();
+            return new InitiateDebitResult(paymentId, reference, command.endToEndId(), auth.total(),
+                    receivedAt, com.sixpay.payment.application.view.InitiateDebitStatus.AWAITING_OTP, challenge,
+                    auth.commission().add(auth.tax()), auth.principal());
+        }
         return InitiateDebitResult.awaitingOtp(paymentId, reference, command.endToEndId(),
                 Money.of(command.totalAmount(), command.currency()), receivedAt, challenge);
     }

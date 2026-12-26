@@ -37,6 +37,33 @@ class PaymentFinancialSnapshotGenerationServiceTest {
             PublicPaymentReference.of("PAY-01ARZ3NDEKTSV4RRFFQ69G5FAV");
 
     @Test
+    void frozenAuthorizationBindsTtcAndRejectsDifferentBankCurrencyOrTreasury() {
+        var generated = generate(List.of(
+                allocation(Flow.PRINCIPAL, "100000", 0, true),
+                allocation(Flow.COMMISSION, "1500", 1, true),
+                allocation(Flow.TAX, "289", 2, true)), CommissionMode.PERCENT);
+        var snapshot = generated.snapshot();
+        var treasury = new com.sixpay.payment.domain.model.TreasuryAccountReference(
+                BANK, "CUT", snapshot.creditorAccountReference(), "****", "v1");
+        var auth = com.sixpay.payment.domain.model.financial.FinancialAuthorizationContext.from(
+                snapshot, generated.parameters(), treasury, "001");
+        assertEquals(money("100000"), auth.principal());
+        assertEquals(money("1500"), auth.commission());
+        assertEquals(money("289"), auth.tax());
+        assertEquals(money("101789"), auth.total());
+        assertEquals(snapshot.snapshotId(), auth.snapshotId());
+        auth.requireSnapshot(snapshot);
+        assertThrows(IllegalArgumentException.class, () ->
+                com.sixpay.payment.domain.model.financial.FinancialAuthorizationContext.from(
+                        snapshot, generated.parameters(), treasury, "950"));
+        var differentCut = new com.sixpay.payment.domain.model.TreasuryAccountReference(
+                BANK, "CUT", "00009-000999-01", "****", "v1");
+        assertThrows(IllegalStateException.class, () ->
+                com.sixpay.payment.domain.model.financial.FinancialAuthorizationContext.from(
+                        snapshot, generated.parameters(), differentCut, "001"));
+    }
+
+    @Test
     void allEightBranchCombinationsAreBalancedAndKeepPrincipalFeesAndTaxSeparate() {
         for (int mask = 0; mask < 8; mask++) {
             var allocations = List.of(

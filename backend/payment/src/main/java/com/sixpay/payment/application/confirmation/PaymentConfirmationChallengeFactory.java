@@ -44,7 +44,7 @@ public final class PaymentConfirmationChallengeFactory {
                 payment.publicPaymentReference(),
                 customerReference,
                 accountReference,
-                payment.toState().requestedAmount()
+                payment.toState().authorizedAmount()
         );
     }
 
@@ -55,6 +55,10 @@ public final class PaymentConfirmationChallengeFactory {
         if (!payment.id().equals(snapshot.paymentId())
                 || !payment.toState().financialInstitutionCode().equals(snapshot.financialInstitutionCode())) {
             throw new IllegalArgumentException("Financial snapshot conflicts with Payment identity");
+        }
+        if (payment.toState().multiEntrySelected()) {
+            payment.toState().financialAuthorization().orElseThrow().requirePayment(payment.toState(), snapshot);
+            return requireBinding(payment);
         }
         return requireBinding(payment).withFinancialSnapshot(snapshot);
     }

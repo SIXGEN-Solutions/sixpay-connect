@@ -1,5 +1,6 @@
 package com.sixpay.payment.infrastructure.persistence;
 
+import com.sixpay.payment.domain.model.financial.FinancialAuthorizationContext;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.sixpay.payment.domain.model.*;
 import com.sixpay.payment.domain.model.evidence.*;
@@ -29,6 +30,8 @@ record PaymentStateDocument(
         FinancialInstitutionCode financialInstitutionCode,
         DebtorAccountReference debtorAccountReference,
         Money requestedAmount,
+        Boolean multiEntrySelected,
+        FinancialAuthorizationContext financialAuthorization,
         TreasuryAllocationIntent treasuryAllocationIntent,
         EvidenceFingerprint allocationIntentFingerprint,
         PaymentInitiationContext initiationContext,
@@ -55,7 +58,46 @@ record PaymentStateDocument(
         Instant finalizedAt
 ) {
 
-    static final int CURRENT_SCHEMA_VERSION = 7;
+    static final int CURRENT_SCHEMA_VERSION = 8;
+
+    PaymentStateDocument(
+            int schemaVersion,
+            PaymentId paymentId,
+            PublicPaymentReference publicPaymentReference,
+            PaymentSource source,
+            ExternalPaymentReference externalPaymentReference,
+            ExternalSubscriptionReference externalSubscriptionReference,
+            PaymentRequestIdentity requestIdentity,
+            FinancialInstitutionCode financialInstitutionCode,
+            DebtorAccountReference debtorAccountReference,
+            Money requestedAmount,
+            TreasuryAllocationIntent treasuryAllocationIntent,
+            EvidenceFingerprint allocationIntentFingerprint,
+            PaymentInitiationContext initiationContext,
+            CustomerConfirmationEvidence customerConfirmationEvidence,
+            ConfirmationChallenge confirmationChallenge,
+            PaymentStatus status,
+            AuthorizationEvidenceSnapshot authorizationEvidence,
+            SixpayAuthorizationDecisionSnapshot sixpayAuthorizationDecision,
+            BankingVerificationSnapshot bankingVerificationEvidence,
+            FundsControlSnapshot fundsControlEvidence,
+            TreasuryAccountResolutionSnapshot treasuryResolutionEvidence,
+            TreasuryAccountReference treasuryAccountReference,
+            PostingInstructionIdentity postingInstruction,
+            PaymentEventOutcomeSnapshot paymentEventOutcomeEvidence,
+            BankPostingReference bankPostingReference,
+            EndOfDayConfirmationSnapshot endOfDayConfirmationEvidence,
+            ReversalInstructionIdentity reversalInstruction,
+            ReversalAuthorizationEvidence reversalAuthorizationEvidence,
+            ReversalSnapshot reversalEvidence,
+            PaymentFailure failure,
+            long businessVersion,
+            Instant receivedAt,
+            Instant updatedAt,
+            Instant finalizedAt) {
+        this(schemaVersion, paymentId, publicPaymentReference, source, externalPaymentReference, externalSubscriptionReference, requestIdentity, financialInstitutionCode, debtorAccountReference, requestedAmount, false, null, treasuryAllocationIntent, allocationIntentFingerprint, initiationContext, customerConfirmationEvidence, confirmationChallenge, status, authorizationEvidence, sixpayAuthorizationDecision, bankingVerificationEvidence, fundsControlEvidence, treasuryResolutionEvidence, treasuryAccountReference, postingInstruction, paymentEventOutcomeEvidence, bankPostingReference, endOfDayConfirmationEvidence, reversalInstruction, reversalAuthorizationEvidence, reversalEvidence, failure, businessVersion, receivedAt, updatedAt, finalizedAt);
+    }
+
 
     /**
      * PostgreSQL TIMESTAMPTZ is microsecond-precision. Floor the receipt
@@ -91,6 +133,8 @@ record PaymentStateDocument(
                 state.optionalFinancialInstitutionCode().orElse(null),
                 state.optionalDebtorAccountReference().orElse(null),
                 state.requestedAmount(),
+                state.multiEntrySelected(),
+                state.financialAuthorization().orElse(null),
                 state.treasuryAllocationIntent(),
                 state.allocationIntentFingerprint(),
                 state.initiationContext().orElse(null),
@@ -119,6 +163,9 @@ record PaymentStateDocument(
     }
 
     private void validateSchemaCompatibility() {
+        if (schemaVersion < 8 && (Boolean.TRUE.equals(multiEntrySelected) || financialAuthorization != null)) {
+            throw new PaymentPersistenceException("Legacy Payment state cannot contain v2 authorization");
+        }
         if (schemaVersion < 1
                 || schemaVersion > CURRENT_SCHEMA_VERSION) {
             throw new PaymentPersistenceException(
@@ -278,6 +325,8 @@ record PaymentStateDocument(
                 .financialInstitutionCode(financialInstitutionCode)
                 .debtorAccountReference(debtorAccountReference)
                 .requestedAmount(requestedAmount)
+                .multiEntrySelected(Boolean.TRUE.equals(multiEntrySelected))
+                .financialAuthorization(financialAuthorization)
                 .treasuryAllocationIntent(treasuryAllocationIntent)
                 .allocationIntentFingerprint(
                         allocationIntentFingerprint

@@ -1,5 +1,7 @@
 sixpay:
   payment:
+    financial:
+      multi-entry-enabled: ${SIXPAY_PAYMENT_FINANCIAL_MULTI_ENTRY_ENABLED:false}
     treasury:
       enabled: ${SIXPAY_PAYMENT_TREASURY_ENABLED:false}
       # Deny by default. An authorized deployment must explicitly supply
