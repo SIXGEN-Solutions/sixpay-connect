@@ -485,6 +485,32 @@ components:
             - string
             - 'null'
           format: date-time
+    FinancialDetails:
+      description: Financial authorization frozen before OTP; not evidence of successful debit.
+      type: object
+      additionalProperties: false
+      required: [snapshotId, principal, commission, tax, total, commissionMode, commissionValue, taxRate]
+      properties:
+        snapshotId:
+          type: string
+          format: uuid
+        principal:
+          $ref: '#/components/schemas/Money'
+        commission:
+          $ref: '#/components/schemas/Money'
+        tax:
+          $ref: '#/components/schemas/Money'
+        total:
+          $ref: '#/components/schemas/Money'
+        commissionMode:
+          type: string
+          enum: [NONE, FIXED, PERCENT]
+        commissionValue:
+          type: number
+          minimum: 0
+        taxRate:
+          type: number
+          minimum: 0
     PaymentDetail:
       type: object
       additionalProperties: false
@@ -519,6 +545,7 @@ components:
           $ref: '#/components/schemas/MaskedAccountReference'
         amount:
           $ref: '#/components/schemas/Money'
+          description: Requested principal; not the total debit.
         status:
           $ref: '#/components/schemas/PaymentStatus'
         reasonCode:
@@ -562,6 +589,11 @@ components:
         reversal:
           oneOf:
             - $ref: '#/components/schemas/ReversalSummary'
+            - type: 'null'
+        financialDetails:
+          description: Null or absent before financial freeze or for historical payments without frozen authorization.
+          oneOf:
+            - $ref: '#/components/schemas/FinancialDetails'
             - type: 'null'
     ProblemDetail:
       type: object

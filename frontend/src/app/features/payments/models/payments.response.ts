@@ -93,7 +93,19 @@ export interface ReversalSummaryResponse {
   readonly observedAt?: string | null;
 }
 
+export interface PaymentFinancialDetailsResponse {
+  readonly snapshotId: string;
+  readonly principal: MoneyResponse;
+  readonly commission: MoneyResponse;
+  readonly tax: MoneyResponse;
+  readonly total: MoneyResponse;
+  readonly commissionMode: 'NONE' | 'FIXED' | 'PERCENT';
+  readonly commissionValue: number;
+  readonly taxRate: number;
+}
+
 export interface PaymentDetailResponse extends PaymentSummaryResponse {
+  readonly financialDetails?: PaymentFinancialDetailsResponse | null;
   readonly correlationId: string;
   readonly aggregateVersion: number;
   readonly bankingVerification?: BankingVerificationSummaryResponse | null;

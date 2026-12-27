@@ -66,11 +66,35 @@ public final class PaymentProjectionViews {
     public record Notification(String type, String status, UUID eventId, Instant lastAttemptAt) {}
     public record Reversal(String status, String reversalReference, Instant observedAt) {}
 
+    /** Read-only disclosure of values already bound to the frozen authorization. */
+    public record FinancialDetails(
+            UUID snapshotId, MoneyView principal, MoneyView commission, MoneyView tax,
+            MoneyView total, String commissionMode, BigDecimal commissionValue, BigDecimal taxRate
+    ) {
+        public FinancialDetails {
+            Objects.requireNonNull(snapshotId, "Snapshot ID");
+            Objects.requireNonNull(principal, "Principal");
+            Objects.requireNonNull(commission, "Commission");
+            Objects.requireNonNull(tax, "Tax");
+            Objects.requireNonNull(total, "Total");
+            commissionMode = requireText(commissionMode, "Commission mode");
+            Objects.requireNonNull(commissionValue, "Commission value");
+            Objects.requireNonNull(taxRate, "Tax rate");
+        }
+    }
+
     public record Detail(
             Summary summary, UUID correlationId, long aggregateVersion,
             BankingVerification bankingVerification, Posting posting,
-            Tfj tfj, List<Notification> notifications, Reversal reversal
+            Tfj tfj, List<Notification> notifications, Reversal reversal, FinancialDetails financialDetails
     ) {
+        public Detail(Summary summary, UUID correlationId, long aggregateVersion,
+                      BankingVerification bankingVerification, Posting posting, Tfj tfj,
+                      List<Notification> notifications, Reversal reversal) {
+            this(summary, correlationId, aggregateVersion, bankingVerification, posting, tfj,
+                    notifications, reversal, null);
+        }
+
         public Detail {
             summary = Objects.requireNonNull(summary, "Payment summary");
             correlationId = Objects.requireNonNull(correlationId, "Correlation ID");

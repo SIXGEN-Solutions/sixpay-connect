@@ -74,7 +74,19 @@ export interface ReversalSummary {
   readonly observedAt: Date | null;
 }
 
+export interface PaymentFinancialDetails {
+  readonly snapshotId: string;
+  readonly principal: Money;
+  readonly commission: Money;
+  readonly tax: Money;
+  readonly total: Money;
+  readonly commissionMode: 'NONE' | 'FIXED' | 'PERCENT';
+  readonly commissionValue: number;
+  readonly taxRate: number;
+}
+
 export interface PaymentDetail extends PaymentSummary {
+  readonly financialDetails?: PaymentFinancialDetails | null;
   readonly correlationId: string;
   readonly aggregateVersion: number;
   readonly bankingVerification: BankingVerificationSummary | null;

@@ -55,7 +55,7 @@ import { PaymentsService } from '../services/payments.service';
                 <dd>{{ currentPayment.status }}</dd>
               </div>
               <div>
-                <dt>Montant</dt>
+                <dt>Montant principal</dt>
                 <dd>
                   {{
                     currentPayment.amount.amount
@@ -137,6 +137,46 @@ import { PaymentsService } from '../services/payments.service';
             }
           </sp-card>
         </div>
+
+        <sp-card title="Synthèse financière">
+          @if (currentPayment.financialDetails; as financial) {
+            <dl class="sp-details">
+              <div><dt>Montant principal</dt><dd>{{ financial.principal.amount | currency: financial.principal.currency : 'code' }}</dd></div>
+              <div><dt>Mode de commission</dt><dd>
+                @switch (financial.commissionMode) {
+                  @case ('NONE') { Aucune }
+                  @case ('FIXED') { Fixe }
+                  @case ('PERCENT') { Pourcentage }
+                }
+              </dd></div>
+              @if (financial.commissionMode === 'PERCENT') {
+                <div><dt>Taux de commission</dt><dd>{{ financial.commissionValue }} %</dd></div>
+              } @else if (financial.commissionMode === 'FIXED') {
+                <div><dt>Tarif fixe</dt><dd>{{ financial.commissionValue | currency: financial.commission.currency : 'code' }}</dd></div>
+              }
+              <div><dt>Commission</dt><dd>{{ financial.commission.amount | currency: financial.commission.currency : 'code' }}</dd></div>
+              <div><dt>Taux de taxe</dt><dd>{{ financial.taxRate }} %</dd></div>
+              <div><dt>Taxe</dt><dd>{{ financial.tax.amount | currency: financial.tax.currency : 'code' }}</dd></div>
+              <div>
+                <dt>
+                  {{ currentPayment.status === 'POSTED_PENDING_TFJ' || currentPayment.status === 'TREASURY_INTEGRATED'
+                    ? 'Montant total débité (T0)' : 'Montant total figé' }}
+                </dt>
+                <dd><strong>{{ financial.total.amount | currency: financial.total.currency : 'code' }}</strong></dd>
+              </div>
+              <div><dt>Snapshot financier</dt><dd>{{ financial.snapshotId }}</dd></div>
+            </dl>
+            @if (currentPayment.status === 'REVERSED') {
+              <p>Montants d'origine ; paiement reversé.</p>
+            } @else if (currentPayment.status === 'POSTED_PENDING_TFJ' || currentPayment.status === 'TREASURY_INTEGRATED') {
+              <p>Exécution bancaire confirmée. La finalité comptable est indiquée dans le statut TFJ.</p>
+            } @else {
+              <p>Montants figés avant confirmation. Le statut du paiement indique l'issue de l'exécution.</p>
+            }
+          } @else {
+            <p>Détail financier indisponible.</p>
+          }
+        </sp-card>
 
         <div class="sp-operation-grid">
           <sp-card title="Posting">

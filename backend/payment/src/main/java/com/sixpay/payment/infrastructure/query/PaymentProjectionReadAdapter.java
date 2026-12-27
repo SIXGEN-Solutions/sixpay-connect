@@ -123,6 +123,18 @@ public final class PaymentProjectionReadAdapter
                 AS reversal_observed_at
             """;
 
+    // Detail only: project selected scalar fields, never return the raw authorization JSON.
+    private static final String FINANCIAL_DETAIL_COLUMNS = """
+            , p.state_payload #>> '{financialAuthorization,snapshotId}' AS financial_snapshot_id
+            , p.state_payload #>> '{financialAuthorization,principal,amount}' AS financial_principal
+            , p.state_payload #>> '{financialAuthorization,commission,amount}' AS financial_commission
+            , p.state_payload #>> '{financialAuthorization,tax,amount}' AS financial_tax
+            , p.state_payload #>> '{financialAuthorization,total,amount}' AS financial_total
+            , p.state_payload #>> '{financialAuthorization,commissionMode}' AS financial_commission_mode
+            , p.state_payload #>> '{financialAuthorization,commissionValue}' AS financial_commission_value
+            , p.state_payload #>> '{financialAuthorization,taxRate}' AS financial_tax_rate
+            """;
+
     private static final RowMapper<ProjectionRow> ROW_MAPPER =
             PaymentProjectionReadAdapter::mapRow;
 
@@ -358,6 +370,7 @@ public final class PaymentProjectionReadAdapter
                 SELECT
                 """
                 + PROJECTION_COLUMNS
+                + FINANCIAL_DETAIL_COLUMNS
                 + """
                   FROM payments p
                   LEFT JOIN payment_observed_customer_link pocl
@@ -371,7 +384,7 @@ public final class PaymentProjectionReadAdapter
                         "paymentId",
                         paymentId.value()
                 ),
-                ROW_MAPPER
+                (rs, rowNumber) -> mapRow(rs, rowNumber, true)
         );
 
         return rows.stream()
@@ -478,6 +491,12 @@ public final class PaymentProjectionReadAdapter
             ResultSet resultSet,
             int rowNumber
     ) throws SQLException {
+        return mapRow(resultSet, rowNumber, false);
+    }
+
+    private static ProjectionRow mapRow(
+            ResultSet resultSet, int rowNumber, boolean includeFinancialDetails
+    ) throws SQLException {
         return new ProjectionRow(
                 resultSet.getObject("payment_id", UUID.class),
                 resultSet.getString("public_payment_reference"),
@@ -527,7 +546,28 @@ public final class PaymentProjectionReadAdapter
                         resultSet.getString(
                                 "reversal_observed_at"
                         )
-                )
+                ),
+                includeFinancialDetails ? financialDetails(resultSet) : null
+        );
+    }
+
+    private static PaymentProjectionViews.FinancialDetails financialDetails(ResultSet rs)
+            throws SQLException {
+        String snapshot = rs.getString("financial_snapshot_id");
+        if (snapshot == null) {
+            // Historical payments or a payment not yet financially frozen.
+            return null;
+        }
+        String currency = rs.getString("requested_currency");
+        return new PaymentProjectionViews.FinancialDetails(
+                UUID.fromString(snapshot),
+                new PaymentProjectionViews.MoneyView(rs.getBigDecimal("financial_principal"), currency),
+                new PaymentProjectionViews.MoneyView(rs.getBigDecimal("financial_commission"), currency),
+                new PaymentProjectionViews.MoneyView(rs.getBigDecimal("financial_tax"), currency),
+                new PaymentProjectionViews.MoneyView(rs.getBigDecimal("financial_total"), currency),
+                rs.getString("financial_commission_mode"),
+                rs.getBigDecimal("financial_commission_value"),
+                rs.getBigDecimal("financial_tax_rate")
         );
     }
 
@@ -642,7 +682,8 @@ public final class PaymentProjectionReadAdapter
             Instant tfjConfirmedAt,
             String reversalOutcome,
             String reversalReference,
-            Instant reversalObservedAt
+            Instant reversalObservedAt,
+            PaymentProjectionViews.FinancialDetails financialDetails
     ) {
         private PaymentProjectionViews.Summary toSummary() {
             PaymentProjectionViews.MaskedAccountView account =
@@ -691,7 +732,8 @@ public final class PaymentProjectionReadAdapter
                     posting(),
                     tfj(),
                     List.of(),
-                    reversal()
+                    reversal(),
+                    financialDetails
             );
         }
 

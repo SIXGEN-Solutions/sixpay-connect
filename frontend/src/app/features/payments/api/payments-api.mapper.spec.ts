@@ -38,6 +38,23 @@ describe('payments-api.mapper', () => {
     expect(mapped.observedCustomerId).toBeNull();
   });
 
+  it('preserves frozen amounts without recalculation and handles legacy detail', () => {
+    expect(mapPaymentDetailResponse(detail).financialDetails).toBeNull();
+    const financialDetails = {
+      snapshotId: 'f3a85f64-5717-4562-b3fc-2c963f66afa1',
+      principal: { amount: 1000, currency: 'XAF' },
+      commission: { amount: 100, currency: 'XAF' },
+      tax: { amount: 20, currency: 'XAF' },
+      total: { amount: 1120, currency: 'XAF' },
+      commissionMode: 'FIXED' as const,
+      commissionValue: 100,
+      taxRate: 20,
+    };
+    const mapped = mapPaymentDetailResponse({ ...detail, financialDetails });
+    expect(mapped.financialDetails).toEqual(financialDetails);
+    expect(mapped.amount.amount).toBe(1000);
+  });
+
   it('maps cursor page metadata', () => {
     const page: PaymentSearchPageResponse = {
       items: [detail],

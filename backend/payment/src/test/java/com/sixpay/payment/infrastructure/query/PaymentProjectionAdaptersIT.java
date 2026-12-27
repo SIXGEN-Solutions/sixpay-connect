@@ -131,6 +131,40 @@ class PaymentProjectionAdaptersIT {
         assertThat(detail.tfj().status())
                 .isEqualTo("INTEGRATED");
         assertThat(detail.notifications()).isEmpty();
+        assertThat(detail.financialDetails()).isNull();
+
+        // Add persisted authorization facts to a payment; do not query live tariffs.
+        UUID snapshotId = UUID.randomUUID();
+        jdbcTemplate.update("""
+                UPDATE payments
+                   SET state_payload = jsonb_set(state_payload, '{financialAuthorization}',
+                    jsonb_build_object(
+                      'snapshotId', CAST(? AS text),
+                      'principal', jsonb_build_object('amount', 1000, 'currency', 'XAF'),
+                      'commission', jsonb_build_object('amount', 100, 'currency', 'XAF'),
+                      'tax', jsonb_build_object('amount', 20, 'currency', 'XAF'),
+                      'total', jsonb_build_object('amount', 1120, 'currency', 'XAF'),
+                      'commissionMode', 'FIXED', 'commissionValue', 100, 'taxRate', 20,
+                      'treasury', jsonb_build_object('accountToken', '001-123456789-01')
+                    ))
+                 WHERE payment_id = ?
+                """, snapshotId.toString(), first);
+        var enriched = readAdapter.findById(new PaymentId(first)).orElseThrow();
+        assertThat(enriched.summary().amount().amount()).isEqualByComparingTo("1000");
+        var financial = enriched.financialDetails();
+        assertThat(financial.snapshotId()).isEqualTo(snapshotId);
+        assertThat(financial.principal().amount()).isEqualByComparingTo("1000");
+        assertThat(financial.commission().amount()).isEqualByComparingTo("100");
+        assertThat(financial.tax().amount()).isEqualByComparingTo("20");
+        assertThat(financial.total().amount()).isEqualByComparingTo("1120");
+        assertThat(financial.total().currency()).isEqualTo("XAF");
+        assertThat(financial.commissionMode()).isEqualTo("FIXED");
+        assertThat(financial.commissionValue()).isEqualByComparingTo("100");
+        assertThat(financial.taxRate()).isEqualByComparingTo("20");
+        var response = new com.sixpay.payment.api.PaymentApiMapper().toResponse(enriched);
+        assertThat(response.financialDetails().total().amount()).isEqualByComparingTo("1120");
+        assertThat(response.financialDetails().snapshotId()).isEqualTo(snapshotId);
+        assertThat(readAdapter.findById(new PaymentId(second)).orElseThrow().financialDetails()).isNull();
 
         var descriptor = accessAdapter
                 .findAccessDescriptor(

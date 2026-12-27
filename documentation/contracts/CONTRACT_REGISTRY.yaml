@@ -895,6 +895,7 @@ contracts:
       purpose:
         - "List and filter masked Payment projections"
         - "Read Payment detail and current status"
+        - "Read frozen financial authorization amounts and tariff facts when available"
         - "Read normalized banking, posting, notification, TFJ and reversal summaries"
       constraints:
         - "No Payment mutation"
@@ -1036,6 +1037,7 @@ contracts:
       purpose:
         - "List and filter Accounting batches"
         - "Read Accounting batch detail and items"
+        - "Read ordered frozen item entries with backend-masked account display when available"
       constraints:
         - "No Accounting mutation"
         - "No provider command"

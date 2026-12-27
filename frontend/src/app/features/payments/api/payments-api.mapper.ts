@@ -39,6 +39,18 @@ export function mapPaymentDetailResponse(response: PaymentDetailResponse): Payme
     ...mapPaymentSummaryResponse(response),
     correlationId: response.correlationId,
     aggregateVersion: response.aggregateVersion,
+    financialDetails: response.financialDetails
+      ? {
+          snapshotId: response.financialDetails.snapshotId,
+          principal: { ...response.financialDetails.principal },
+          commission: { ...response.financialDetails.commission },
+          tax: { ...response.financialDetails.tax },
+          total: { ...response.financialDetails.total },
+          commissionMode: response.financialDetails.commissionMode,
+          commissionValue: response.financialDetails.commissionValue,
+          taxRate: response.financialDetails.taxRate,
+        }
+      : null,
     bankingVerification: response.bankingVerification
       ? {
           verificationId: response.bankingVerification.verificationId,

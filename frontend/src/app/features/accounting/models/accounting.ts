@@ -9,7 +9,19 @@ export interface AccountingBatchSummary {
   readonly createdAt: Date;
 }
 
+export interface AccountingBatchEntry {
+  readonly entrySnapshotId: string;
+  readonly sequence: number;
+  readonly direction: 'DEBIT' | 'CREDIT';
+  readonly maskedAccount: string;
+  readonly amount: number;
+  readonly currency: string;
+}
+
 export interface AccountingBatchItem {
+  readonly financialSnapshotId?: string | null;
+  readonly financialSnapshotVersion?: string | null;
+  readonly entries?: readonly AccountingBatchEntry[] | null;
   readonly paymentId: string;
   readonly publicPaymentReference: string;
   readonly partnerId: string;
