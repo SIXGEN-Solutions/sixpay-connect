@@ -511,6 +511,64 @@ components:
         taxRate:
           type: number
           minimum: 0
+        ledger:
+          description: Frozen Payment snapshot entries; null or absent if the matching snapshot is unavailable.
+          oneOf:
+            - $ref: '#/components/schemas/FinancialLedger'
+            - type: 'null'
+    FinancialLedger:
+      description: Read-only frozen journal, not proof of successful posting or TFJ finality.
+      type: object
+      additionalProperties: false
+      required: [snapshotVersion, entries]
+      properties:
+        snapshotVersion:
+          type: string
+        operationCode:
+          type: [string, 'null']
+        originBranch:
+          type: [string, 'null']
+        bankEventNumber:
+          type: [string, 'null']
+        accountingDate:
+          type: [string, 'null']
+          format: date
+        operationDate:
+          type: [string, 'null']
+          format: date
+        debitTotal:
+          description: Display-only sum of frozen debit entries in the snapshot currency.
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - type: 'null'
+        creditTotal:
+          description: Display-only sum of frozen credit entries in the snapshot currency.
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - type: 'null'
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinancialEntry'
+    FinancialEntry:
+      type: object
+      additionalProperties: false
+      required: [entrySnapshotId, sequence, direction, maskedAccount, amount]
+      properties:
+        entrySnapshotId:
+          type: string
+          format: uuid
+        sequence:
+          type: integer
+        direction:
+          type: string
+          enum: [DEBIT, CREDIT]
+        agency:
+          type: [string, 'null']
+        maskedAccount:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Money'
     PaymentDetail:
       type: object
       additionalProperties: false

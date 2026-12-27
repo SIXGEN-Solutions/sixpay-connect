@@ -178,6 +178,57 @@ import { PaymentsService } from '../services/payments.service';
           }
         </sp-card>
 
+        <sp-card title="Écritures du snapshot financier">
+          @if (currentPayment.financialDetails?.ledger; as ledger) {
+            <dl class="sp-details">
+              <div><dt>Version du snapshot</dt><dd>{{ ledger.snapshotVersion }}</dd></div>
+              <div><dt>Code opération</dt><dd>{{ ledger.operationCode ?? '—' }}</dd></div>
+              <div><dt>Agence d'origine</dt><dd>{{ ledger.originBranch ?? '—' }}</dd></div>
+              <div><dt>Événement bancaire</dt><dd>{{ ledger.bankEventNumber ?? '—' }}</dd></div>
+              <div><dt>Date comptable</dt><dd>{{ ledger.accountingDate ?? '—' }}</dd></div>
+              <div><dt>Date d'opération</dt><dd>{{ ledger.operationDate ?? '—' }}</dd></div>
+            </dl>
+            @if (currentPayment.status === 'REVERSED') {
+              <p>Écritures d'origine ; paiement reversé.</p>
+            } @else if (
+              currentPayment.status === 'POSTED_PENDING_TFJ' ||
+              currentPayment.status === 'TREASURY_INTEGRATED'
+            ) {
+              <p>
+                Exécution bancaire confirmée.
+                La finalité comptable est indiquée dans le statut TFJ.
+              </p>
+            } @else {
+              <p>
+                Écritures figées avant confirmation bancaire.
+              </p>
+            }
+            <div class="sp-table-scroll">
+              <table class="sp-table" aria-label="Écritures financières figées">
+                <thead><tr><th>Séquence</th><th>Agence</th><th>Compte masqué</th><th>Sens</th><th>Montant</th></tr></thead>
+                <tbody>
+                  @for (entry of ledger.entries; track entry.entrySnapshotId) {
+                    <tr>
+                      <td>{{ entry.sequence }}</td><td>{{ entry.agency ?? '—' }}</td>
+                      <td>{{ entry.maskedAccount }}</td>
+                      <td>{{ entry.direction === 'DEBIT' ? 'Débit' : 'Crédit' }}</td>
+                      <td>{{ entry.amount.amount | currency: entry.amount.currency : 'code' }}</td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="5">Aucune écriture disponible.</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <dl class="sp-details">
+              <div><dt>Total des débits</dt><dd>{{ ledger.debitTotal ? (ledger.debitTotal.amount | currency: ledger.debitTotal.currency : 'code') : '—' }}</dd></div>
+              <div><dt>Total des crédits</dt><dd>{{ ledger.creditTotal ? (ledger.creditTotal.amount | currency: ledger.creditTotal.currency : 'code') : '—' }}</dd></div>
+            </dl>
+          } @else {
+            <p>Écritures indisponibles pour ce paiement.</p>
+          }
+        </sp-card>
+
         <div class="sp-operation-grid">
           <sp-card title="Posting">
             @if (currentPayment.posting; as posting) {

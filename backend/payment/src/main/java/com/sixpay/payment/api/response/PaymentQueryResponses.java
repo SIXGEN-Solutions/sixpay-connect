@@ -69,11 +69,25 @@ public final class PaymentQueryResponses {
             Instant observedAt
     ) {}
 
+    public record FinancialEntryResponse(UUID entrySnapshotId, int sequence, String direction,
+                                         String agency, String maskedAccount, MoneyResponse amount) {}
+
+    public record FinancialLedgerResponse(String snapshotVersion, String operationCode, String originBranch,
+                                          String bankEventNumber, LocalDate accountingDate, LocalDate operationDate,
+                                          MoneyResponse debitTotal, MoneyResponse creditTotal,
+                                          List<FinancialEntryResponse> entries) {}
+
     public record FinancialDetailsResponse(
             UUID snapshotId, MoneyResponse principal, MoneyResponse commission,
             MoneyResponse tax, MoneyResponse total, String commissionMode,
-            BigDecimal commissionValue, BigDecimal taxRate
-    ) {}
+            BigDecimal commissionValue, BigDecimal taxRate, FinancialLedgerResponse ledger
+    ) {
+        public FinancialDetailsResponse(UUID snapshotId, MoneyResponse principal, MoneyResponse commission,
+                MoneyResponse tax, MoneyResponse total, String commissionMode, BigDecimal commissionValue,
+                BigDecimal taxRate) {
+            this(snapshotId, principal, commission, tax, total, commissionMode, commissionValue, taxRate, null);
+        }
+    }
 
     public record PaymentDetailResponse(
             UUID paymentId,

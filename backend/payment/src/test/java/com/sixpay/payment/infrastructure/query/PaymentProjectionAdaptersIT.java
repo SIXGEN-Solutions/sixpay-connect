@@ -166,6 +166,70 @@ class PaymentProjectionAdaptersIT {
         assertThat(response.financialDetails().snapshotId()).isEqualTo(snapshotId);
         assertThat(readAdapter.findById(new PaymentId(second)).orElseThrow().financialDetails()).isNull();
 
+        assertThat(financial.ledger()).isNull(); // historical authorization without a matching journal
+
+        // Frozen principal inter-agency + commission and tax intra-agency: six rows, not a fixed count.
+        var timestamp = java.time.OffsetDateTime.parse("2026-08-01T10:00:00Z");
+        jdbcTemplate.update("""
+                INSERT INTO payment_financial_event_snapshots (
+                    snapshot_id, payment_id, public_payment_reference, financial_institution_code,
+                    debtor_account_reference, creditor_account_reference, requested_amount, requested_currency,
+                    snapshot_version, snapshot_status, created_at, finalized_at, operation_code, origin_branch
+                ) VALUES (?, ?, 'PAY-00000000000000000000000001', 'SIXPAY_BANK',
+                    '00001-123456789-01', '00002-987654321-02', 1000, 'XAF',
+                    'v2', 'FINALIZED', ?, ?, '787', '00001')
+                """, snapshotId, first, timestamp, timestamp);
+        String[] directions = {"DEBIT", "CREDIT", "DEBIT", "CREDIT", "CREDIT", "CREDIT"};
+        int[] amounts = {1120, 1000, 1000, 1000, 100, 20};
+        // Insert in reverse order to check stable sequence.
+        for (int i = directions.length - 1; i >= 0; i--) {
+            String agency = i == 2 || i == 3 ? "00002" : "00001";
+            jdbcTemplate.update("""
+                    INSERT INTO payment_financial_entry_snapshots (
+                        entry_snapshot_id, event_snapshot_id, entry_sequence, direction, account_reference,
+                        amount, currency, created_at, bkmvti_age)
+                    VALUES (?, ?, ?, ?, ?, ?, 'XAF', ?, ?)
+                    """, UUID.randomUUID(), snapshotId, i + 1, directions[i],
+                    agency + "-123456789-01", amounts[i], timestamp, agency);
+        }
+        var frozen = readAdapter.findById(new PaymentId(first)).orElseThrow().financialDetails().ledger();
+        assertThat(frozen.snapshotVersion()).isEqualTo("v2");
+        assertThat(frozen.bankEventNumber()).isNull();
+        assertThat(frozen.accountingDate()).isNull();
+        assertThat(frozen.entries()).hasSize(6);
+        assertThat(frozen.entries().stream().map(e -> e.sequence()).toList()).containsExactly(1, 2, 3, 4, 5, 6);
+        assertThat(frozen.entries().getFirst().maskedAccount()).isEqualTo("00001-****6789-**");
+        assertThat(frozen.entries().get(2).agency()).isEqualTo("00002");
+        assertThat(frozen.debitTotal().amount()).isEqualByComparingTo("2120");
+        assertThat(frozen.creditTotal().amount()).isEqualByComparingTo("2120");
+
+        // Simulate only the existing persisted bank enrichment, not a re-generation.
+        jdbcTemplate.update("""
+                UPDATE payment_financial_event_snapshots
+                   SET bank_event_number = '000012', accounting_date = DATE '2026-10-19',
+                       operation_date = DATE '2026-12-27'
+                 WHERE snapshot_id = ?
+                """, snapshotId);
+        var after = readAdapter.findById(new PaymentId(first)).orElseThrow();
+        var posted = after.financialDetails().ledger();
+        assertThat(posted.entries()).isEqualTo(frozen.entries());
+        assertThat(posted.bankEventNumber()).isEqualTo("000012");
+        assertThat(posted.accountingDate()).isEqualTo(java.time.LocalDate.parse("2026-10-19"));
+        assertThat(posted.operationDate()).isEqualTo(java.time.LocalDate.parse("2026-12-27"));
+        var apiLedger = new com.sixpay.payment.api.PaymentApiMapper().toResponse(after).financialDetails().ledger();
+        assertThat(apiLedger.entries()).hasSize(6);
+        assertThat(apiLedger.entries().getFirst().maskedAccount()).isEqualTo("00001-****6789-**");
+        assertThat(apiLedger.debitTotal().amount()).isEqualByComparingTo("2120");
+        assertThat(readAdapter.findById(new PaymentId(second)).orElseThrow().financialDetails()).isNull();
+
+        // Even a state payload referencing another payment's snapshot must not disclose its journal.
+        jdbcTemplate.update("""
+                UPDATE payments SET state_payload = jsonb_set(state_payload, '{financialAuthorization}',
+                    (SELECT state_payload -> 'financialAuthorization' FROM payments WHERE payment_id = ?))
+                 WHERE payment_id = ?
+                """, first, second);
+        assertThat(readAdapter.findById(new PaymentId(second)).orElseThrow().financialDetails().ledger()).isNull();
+
         var descriptor = accessAdapter
                 .findAccessDescriptor(
                         new PaymentId(first)

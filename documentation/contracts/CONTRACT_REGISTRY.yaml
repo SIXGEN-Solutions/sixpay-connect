@@ -896,6 +896,7 @@ contracts:
         - "List and filter masked Payment projections"
         - "Read Payment detail and current status"
         - "Read frozen financial authorization amounts and tariff facts when available"
+        - "Read masked frozen Payment ledger entries and persisted banking enrichment when available"
         - "Read normalized banking, posting, notification, TFJ and reversal summaries"
       constraints:
         - "No Payment mutation"

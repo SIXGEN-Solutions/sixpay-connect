@@ -66,11 +66,32 @@ public final class PaymentProjectionViews {
     public record Notification(String type, String status, UUID eventId, Instant lastAttemptAt) {}
     public record Reversal(String status, String reversalReference, Instant observedAt) {}
 
+    public record FinancialEntry(UUID entrySnapshotId, int sequence, String direction,
+                                 String agency, String maskedAccount, MoneyView amount) {}
+
+    public record FinancialLedger(String snapshotVersion, String operationCode, String originBranch,
+                                  String bankEventNumber, LocalDate accountingDate, LocalDate operationDate,
+                                  MoneyView debitTotal, MoneyView creditTotal, List<FinancialEntry> entries) {
+        public FinancialLedger {
+            entries = List.copyOf(entries);
+        }
+    }
+
     /** Read-only disclosure of values already bound to the frozen authorization. */
     public record FinancialDetails(
             UUID snapshotId, MoneyView principal, MoneyView commission, MoneyView tax,
-            MoneyView total, String commissionMode, BigDecimal commissionValue, BigDecimal taxRate
+            MoneyView total, String commissionMode, BigDecimal commissionValue, BigDecimal taxRate,
+            FinancialLedger ledger
     ) {
+        public FinancialDetails(UUID snapshotId, MoneyView principal, MoneyView commission, MoneyView tax,
+                                MoneyView total, String commissionMode, BigDecimal commissionValue, BigDecimal taxRate) {
+            this(snapshotId, principal, commission, tax, total, commissionMode, commissionValue, taxRate, null);
+        }
+        public FinancialDetails withLedger(FinancialLedger value) {
+            return new FinancialDetails(snapshotId, principal, commission, tax, total,
+                    commissionMode, commissionValue, taxRate, value);
+        }
+
         public FinancialDetails {
             Objects.requireNonNull(snapshotId, "Snapshot ID");
             Objects.requireNonNull(principal, "Principal");

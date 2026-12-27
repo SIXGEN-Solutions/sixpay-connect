@@ -93,7 +93,29 @@ export interface ReversalSummaryResponse {
   readonly observedAt?: string | null;
 }
 
+export interface PaymentFinancialEntryResponse {
+  readonly entrySnapshotId: string;
+  readonly sequence: number;
+  readonly direction: 'DEBIT' | 'CREDIT';
+  readonly agency?: string | null;
+  readonly maskedAccount: string;
+  readonly amount: MoneyResponse;
+}
+
+export interface PaymentFinancialLedgerResponse {
+  readonly snapshotVersion: string;
+  readonly operationCode?: string | null;
+  readonly originBranch?: string | null;
+  readonly bankEventNumber?: string | null;
+  readonly accountingDate?: string | null;
+  readonly operationDate?: string | null;
+  readonly debitTotal?: MoneyResponse | null;
+  readonly creditTotal?: MoneyResponse | null;
+  readonly entries: readonly PaymentFinancialEntryResponse[];
+}
+
 export interface PaymentFinancialDetailsResponse {
+  readonly ledger?: PaymentFinancialLedgerResponse | null;
   readonly snapshotId: string;
   readonly principal: MoneyResponse;
   readonly commission: MoneyResponse;

@@ -77,7 +77,21 @@ public final class PaymentApiMapper {
         return new PaymentQueryResponses.FinancialDetailsResponse(
                 details.snapshotId(), money(details.principal()), money(details.commission()),
                 money(details.tax()), money(details.total()), details.commissionMode(),
-                details.commissionValue(), details.taxRate()
+                details.commissionValue(), details.taxRate(), ledger(details.ledger())
+        );
+    }
+
+    private static PaymentQueryResponses.FinancialLedgerResponse ledger(
+            PaymentProjectionViews.FinancialLedger value
+    ) {
+        return value == null ? null : new PaymentQueryResponses.FinancialLedgerResponse(
+                value.snapshotVersion(), value.operationCode(), value.originBranch(),
+                value.bankEventNumber(), value.accountingDate(), value.operationDate(),
+                value.debitTotal() == null ? null : money(value.debitTotal()),
+                value.creditTotal() == null ? null : money(value.creditTotal()),
+                value.entries().stream().map(entry -> new PaymentQueryResponses.FinancialEntryResponse(
+                        entry.entrySnapshotId(), entry.sequence(), entry.direction(),
+                        entry.agency(), entry.maskedAccount(), money(entry.amount()))).toList()
         );
     }
 
