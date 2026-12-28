@@ -428,8 +428,8 @@ export class PaymentDetailPageComponent {
   protected readonly notFound = signal(false);
 
   protected readonly canReadAudit = () =>
-    this.auth.hasPermission('payment.audit.read') ||
-    (this.auth.isStandaloneMode && this.auth.hasRole('AUDITOR'));
+    this.auth.hasRole('AUDITOR') &&
+    (this.auth.hasPermission('payment.audit.read') || this.auth.isStandaloneMode);
 
   constructor() {
     const paymentId = this.route.snapshot.paramMap.get('paymentId') ?? '';

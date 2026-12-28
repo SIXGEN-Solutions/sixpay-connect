@@ -1,8 +1,10 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 
 import { SpButtonComponent } from '../../../shared/components/button/sp-button.component';
@@ -20,9 +22,11 @@ import {
   standalone: true,
   imports: [
     FormsModule,
+    MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    RouterLink,
     SpButtonComponent,
     SpCardComponent,
     SpToolbarComponent,
@@ -33,7 +37,9 @@ import {
       <sp-toolbar
         title="Suivi TFJ / Réconciliation"
         description="Consultation en lecture seule des confirmations TFJ et de leur état de réconciliation."
-      />
+      >
+        <a mat-stroked-button routerLink="/accounting">Retour à la comptabilisation</a>
+      </sp-toolbar>
 
       <sp-card title="Filtres">
         <form class="sp-filter-grid" (ngSubmit)="search()">

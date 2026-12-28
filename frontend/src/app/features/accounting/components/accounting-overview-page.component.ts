@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -19,6 +20,7 @@ import { AccountingService } from '../services/accounting.service';
   imports: [
     DatePipe,
     ReactiveFormsModule,
+    MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
@@ -29,7 +31,12 @@ import { AccountingService } from '../services/accounting.service';
   ],
   template: `
     <section class="sp-page">
-      <sp-toolbar title="Comptabilisation" description="Consultation des lots comptables." />
+      <sp-toolbar title="Comptabilisation" description="Consultation des lots comptables.">
+        @if (canReadOperations()) {
+          <a mat-flat-button routerLink="/accounting/t1-operations">Suivi opérationnel T1</a>
+          <a mat-flat-button routerLink="/accounting/tfj-operations">Suivi TFJ / Réconciliation</a>
+        }
+      </sp-toolbar>
 
       @if (canExecuteT1()) {
         <sp-card title="Traitement T1 manuel">
@@ -244,6 +251,13 @@ export class AccountingOverviewPageComponent {
 
   constructor() {
     this.search();
+  }
+
+  protected canReadOperations(): boolean {
+    return (
+      this.authentication.hasAnyRole(['ADMIN', 'MANAGER', 'AUDITOR']) &&
+      this.authentication.hasPermission('accounting.read')
+    );
   }
 
   protected canExecuteT1(): boolean {
