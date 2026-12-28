@@ -1,6 +1,13 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { finalize } from 'rxjs';
+
+import { SpButtonComponent } from '../../../shared/components/button/sp-button.component';
+import { SpCardComponent } from '../../../shared/components/card/sp-card.component';
+import { SpToolbarComponent } from '../../../shared/components/toolbar/sp-toolbar.component';
 
 import { AccountingApiClient } from '../api/accounting-api.client';
 import {
@@ -11,86 +18,103 @@ import {
 @Component({
   selector: 'sp-accounting-t1-operational-page',
   standalone: true,
-  imports: [FormsModule],
+  imports: [
+    FormsModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    SpButtonComponent,
+    SpCardComponent,
+    SpToolbarComponent,
+  ],
+  styleUrl: './accounting-operational-page.scss',
   template: `
-    <section>
-      <header>
-        <h1>Suivi opérationnel T1</h1>
-        <p>Consultation en lecture seule des candidats Accounting du traitement T1.</p>
-      </header>
+    <section class="sp-page">
+      <sp-toolbar
+        title="Suivi opérationnel T1"
+        description="Consultation en lecture seule des candidats Accounting du traitement T1."
+      />
 
-      <form (ngSubmit)="search()" #filterForm="ngForm">
-        <label>
-          Date comptable
-          <input type="date" name="businessDate" [(ngModel)]="businessDate" />
-        </label>
+      <sp-card title="Filtres">
+        <form class="sp-filter-grid" (ngSubmit)="search()" #filterForm="ngForm">
+          <mat-form-field appearance="outline">
+            <mat-label>Date comptable</mat-label>
+            <input matInput type="date" name="businessDate" [(ngModel)]="businessDate" />
+          </mat-form-field>
 
-        <label>
-          Statut
-          <select name="status" [(ngModel)]="status">
-            <option value="">Tous</option>
-            @for (value of statuses; track value) {
-              <option [value]="value">{{ value }}</option>
-            }
-          </select>
-        </label>
+          <mat-form-field appearance="outline">
+            <mat-label>Statut</mat-label>
+            <mat-select name="status" [(ngModel)]="status">
+              <mat-option value="">Tous</mat-option>
+              @for (value of statuses; track value) {
+                <mat-option [value]="value">{{ value }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
 
-        <label>
-          Référence paiement
-          <input
-            type="text"
-            name="paymentReference"
-            [(ngModel)]="paymentReference"
-            placeholder="PAY-..."
-          />
-        </label>
+          <mat-form-field appearance="outline">
+            <mat-label>Référence paiement</mat-label>
+            <input
+              matInput
+              name="paymentReference"
+              [(ngModel)]="paymentReference"
+              placeholder="PAY-..."
+            />
+          </mat-form-field>
 
-        <button type="submit" [disabled]="loading()">Rechercher</button>
-      </form>
+          <div class="sp-actions">
+            <sp-button type="submit" icon="search" [disabled]="loading()">Rechercher</sp-button>
+          </div>
+        </form>
+      </sp-card>
 
-      @if (error()) {
-        <p role="alert">{{ error() }}</p>
-      }
-      @if (loading()) {
-        <p>Chargement...</p>
-      }
+      <sp-card title="Candidats T1">
+        @if (error()) {
+          <p class="sp-error" role="alert">{{ error() }}</p>
+        }
+        @if (loading()) {
+          <p role="status">Chargement...</p>
+        }
 
-      @if (!loading() && items().length > 0) {
-        <table>
-          <thead>
-            <tr>
-              <th>Référence paiement</th>
-              <th>Date comptable</th>
-              <th>Statut</th>
-              <th>TRESOR PAY</th>
-              <th>Motif</th>
-              <th>Incident technique</th>
-              <th>Batch</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (item of items(); track item.publicPaymentReference) {
-              <tr>
-                <td>{{ item.publicPaymentReference }}</td>
-                <td>{{ item.accountingBusinessDate }}</td>
-                <td>{{ item.status }}</td>
-                <td>{{ item.tresorPayProviderStatus || '—' }}</td>
-                <td>{{ item.eligibilityReason }}</td>
-                <td>{{ item.technicalIssue }}</td>
-                <td>{{ item.batchId || '—' }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      }
+        @if (!loading() && items().length > 0) {
+          <div class="sp-table-scroll" role="region" aria-label="Candidats T1" tabindex="0">
+            <table class="sp-table">
+              <thead>
+                <tr>
+                  <th scope="col">Référence paiement</th>
+                  <th scope="col">Date comptable</th>
+                  <th scope="col">Statut</th>
+                  <th scope="col">TRESOR PAY</th>
+                  <th scope="col">Motif</th>
+                  <th scope="col">Incident technique</th>
+                  <th scope="col">Batch</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of items(); track item.publicPaymentReference) {
+                  <tr>
+                    <td>{{ item.publicPaymentReference }}</td>
+                    <td>{{ item.accountingBusinessDate }}</td>
+                    <td>{{ item.status }}</td>
+                    <td>{{ item.tresorPayProviderStatus || '—' }}</td>
+                    <td>{{ item.eligibilityReason }}</td>
+                    <td>{{ item.technicalIssue }}</td>
+                    <td>{{ item.batchId || '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
 
-      @if (!loading() && !error() && items().length === 0) {
-        <p>Aucun candidat opérationnel T1.</p>
-      }
+        @if (!loading() && !error() && items().length === 0) {
+          <p class="sp-empty">Aucun candidat opérationnel T1.</p>
+        }
 
-      @if (totalElements() > 0) {
-        <footer>{{ totalElements() }} résultat(s)</footer>
-      }
+        @if (totalElements() > 0) {
+          <footer class="sp-results-count" aria-live="polite">{{ totalElements() }} résultat(s)</footer>
+        }
+      </sp-card>
     </section>
   `,
 })
