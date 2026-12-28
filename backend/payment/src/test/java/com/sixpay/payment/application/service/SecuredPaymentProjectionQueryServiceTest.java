@@ -110,6 +110,25 @@ class SecuredPaymentProjectionQueryServiceTest {
                 );
         verify(projectionReadPort)
                 .findById(paymentId);
+        verify(projectionReadPort, never()).findById(paymentId, true);
+    }
+
+    @Test
+    void fullLedgerProjectionIsReadOnlyAfterObjectAuthorization() {
+        UUID id = UUID.randomUUID();
+        PaymentId paymentId = new PaymentId(id);
+        var descriptor = new PaymentObjectAccessDescriptor(paymentId, PaymentSource.TRESOR_PAY, "partner-001");
+        var expected = Mockito.mock(PaymentProjectionViews.Detail.class);
+        when(objectAccessPort.findAccessDescriptor(paymentId)).thenReturn(Optional.of(descriptor));
+        when(accessPolicy.canReadFullLedgerAccounts()).thenReturn(true);
+        when(projectionReadPort.findById(paymentId, true)).thenReturn(Optional.of(expected));
+
+        assertThat(service.findById(id)).containsSame(expected);
+        var order = Mockito.inOrder(accessPolicy, projectionReadPort);
+        order.verify(accessPolicy).requireObjectAccess(PaymentAction.READ, descriptor);
+        order.verify(accessPolicy).canReadFullLedgerAccounts();
+        order.verify(projectionReadPort).findById(paymentId, true);
+        verify(projectionReadPort, never()).findById(paymentId);
     }
 
     @Test
@@ -137,6 +156,7 @@ class SecuredPaymentProjectionQueryServiceTest {
                 projectionReadPort,
                 never()
         ).findById(paymentId);
+        verify(projectionReadPort, never()).findById(paymentId, true);
     }
 
     @Test
@@ -175,6 +195,7 @@ class SecuredPaymentProjectionQueryServiceTest {
                 projectionReadPort,
                 never()
         ).findById(paymentId);
+        verify(projectionReadPort, never()).findById(paymentId, true);
     }
 
     @Test

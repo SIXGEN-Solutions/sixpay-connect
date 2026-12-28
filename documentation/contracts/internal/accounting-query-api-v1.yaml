@@ -168,7 +168,10 @@ components:
           enum: [DEBIT, CREDIT]
         maskedAccount:
           type: string
-          description: Backend-masked account display; never a raw account reference.
+          description: Backend-masked account display, always available.
+        accountReference:
+          type: [string, 'null']
+          description: Full frozen reference only for internal ADMIN, MANAGER or AUDITOR with accounting.read; null or absent otherwise, including PARTNER.
         amount:
           type: number
           exclusiveMinimum: 0

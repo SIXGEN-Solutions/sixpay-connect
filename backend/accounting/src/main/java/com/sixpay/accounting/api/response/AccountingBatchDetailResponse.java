@@ -22,6 +22,10 @@ public record AccountingBatchDetailResponse(
     }
 
     public static AccountingBatchDetailResponse from(AccountingBatch batch) {
+        return from(batch, false);
+    }
+
+    public static AccountingBatchDetailResponse from(AccountingBatch batch, boolean discloseLedgerAccounts) {
         return new AccountingBatchDetailResponse(
                 batch.batchId().value(),
                 batch.idempotencyKey().value(),
@@ -31,7 +35,7 @@ public record AccountingBatchDetailResponse(
                 batch.items().size(),
                 batch.createdAt(),
                 batch.items().stream()
-                        .map(AccountingBatchItemResponse::from)
+                        .map(item -> AccountingBatchItemResponse.from(item, discloseLedgerAccounts))
                         .toList()
         );
     }

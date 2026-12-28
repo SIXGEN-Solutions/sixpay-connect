@@ -41,12 +41,13 @@ describe('Accounting API mapper', () => {
     expect(mapped.tresorPayStatusCheckedAt.toISOString()).toBe('2026-08-08T18:00:00.000Z');
   });
 
-  it('maps a dynamic ledger using only the masked fields returned by the server', () => {
+  it('preserves full references only when returned by the server, otherwise keeps the masked display', () => {
     const entries = [1, 2, 3, 4].map((sequence) => ({
       entrySnapshotId: String(sequence),
       sequence,
       direction: sequence % 2 === 1 ? ('DEBIT' as const) : ('CREDIT' as const),
       maskedAccount: '00001-****1234-**',
+      ...(sequence === 1 ? { accountReference: '00001-123451234-01' } : {}),
       amount: 75000,
       currency: 'XAF',
     }));
@@ -67,6 +68,8 @@ describe('Accounting API mapper', () => {
       entries,
     });
     expect(mapped.entries).toEqual(entries);
+    expect(mapped.entries?.[0]?.accountReference).toBe('00001-123451234-01');
+    expect(mapped.entries?.[1]?.accountReference).toBeUndefined();
     expect(mapped.financialSnapshotVersion).toBe('v2');
   });
 

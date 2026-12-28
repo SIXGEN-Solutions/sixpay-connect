@@ -4,7 +4,8 @@ info:
   version: 1.0.0
   description: |
     Read-only internal API for authorized operational consultation of SIXPAY
-    Payments. It exposes masked read projections and never loads or mutates the
+    Payments. It exposes masked read projections, with restricted full account references
+    only in frozen financial ledger detail, and never loads or mutates the
     Payment aggregate. Timeline and immutable audit evidence are exposed by the
     dedicated Payment Audit Query API.
   license:
@@ -27,7 +28,7 @@ info:
     readOnly: true
     limitations:
       - NO_PAYMENT_MUTATION
-      - NO_UNMASKED_BANK_ACCOUNT
+      - NO_UNMASKED_BANK_ACCOUNT_OUTSIDE_AUTHORIZED_FINANCIAL_LEDGER
       - NO_SUBSCRIPTION_LIFECYCLE_DATA
       - NO_AUDIT_EVIDENCE_PAYLOAD
 servers:
@@ -38,7 +39,7 @@ security:
       - payment.read
 tags:
   - name: Payments
-    description: Masked read-only Payment projections.
+    description: Read-only Payment projections with masked summaries and authorized ledger detail.
 paths:
   /internal/api/v1/payments:
     get:
@@ -144,7 +145,7 @@ paths:
     get:
       tags: [Payments]
       operationId: getPayment
-      summary: Read a masked Payment detail projection
+      summary: Read Payment detail with restricted ledger account disclosure
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/PaymentId'
@@ -567,6 +568,10 @@ components:
           type: [string, 'null']
         maskedAccount:
           type: string
+          description: Backend-masked account display, always available.
+        accountReference:
+          type: [string, 'null']
+          description: Full frozen reference only for internal ADMIN, MANAGER or AUDITOR with payment.read and accounting.read; null or absent otherwise, including PARTNER.
         amount:
           $ref: '#/components/schemas/Money'
     PaymentDetail:

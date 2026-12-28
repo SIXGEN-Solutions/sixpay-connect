@@ -72,6 +72,11 @@ describe('payments-api.mapper', () => {
       commissionMode: 'FIXED' as const, commissionValue: 1000, taxRate: 100, ledger,
     };
     expect(mapPaymentDetailResponse({ ...detail, financialDetails }).financialDetails?.ledger).toEqual(ledger);
+    const authorized = { ...ledger, entries: ledger.entries.map((entry, i) => i === 0
+      ? { ...entry, accountReference: '00001-123456789-01' } : entry) };
+    const mapped = mapPaymentDetailResponse({ ...detail, financialDetails: { ...financialDetails, ledger: authorized } });
+    expect(mapped.financialDetails?.ledger?.entries[0]?.accountReference).toBe('00001-123456789-01');
+    expect(mapped.financialDetails?.ledger?.entries[1]?.accountReference).toBeUndefined();
   });
 
   it('maps cursor page metadata', () => {

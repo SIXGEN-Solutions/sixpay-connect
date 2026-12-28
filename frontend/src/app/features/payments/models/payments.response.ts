@@ -99,6 +99,7 @@ export interface PaymentFinancialEntryResponse {
   readonly direction: 'DEBIT' | 'CREDIT';
   readonly agency?: string | null;
   readonly maskedAccount: string;
+  readonly accountReference?: string | null;
   readonly amount: MoneyResponse;
 }
 

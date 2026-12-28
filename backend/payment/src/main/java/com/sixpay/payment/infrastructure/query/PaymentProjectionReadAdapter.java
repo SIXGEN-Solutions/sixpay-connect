@@ -364,6 +364,11 @@ public final class PaymentProjectionReadAdapter
     public Optional<PaymentProjectionViews.Detail> findById(
             PaymentId paymentId
     ) {
+        return findById(paymentId, false);
+    }
+
+    @Override
+    public Optional<PaymentProjectionViews.Detail> findById(PaymentId paymentId, boolean discloseLedgerAccounts) {
         Objects.requireNonNull(paymentId, "Payment ID");
 
         String sql = """
@@ -390,10 +395,10 @@ public final class PaymentProjectionReadAdapter
         return rows.stream()
                 .findFirst()
                 .map(row -> row.toDetail(row.financialDetails() == null ? null
-                        : row.financialDetails().withLedger(readLedger(row.paymentId(), row.financialDetails().snapshotId()))));
+                        : row.financialDetails().withLedger(readLedger(row.paymentId(), row.financialDetails().snapshotId(), discloseLedgerAccounts))));
     }
 
-    private PaymentProjectionViews.FinancialLedger readLedger(UUID paymentId, UUID snapshotId) {
+    private PaymentProjectionViews.FinancialLedger readLedger(UUID paymentId, UUID snapshotId, boolean discloseLedgerAccounts) {
         // The authorization binds the snapshot ID. Never select a newer snapshot or rebuild its entries.
         // Header and banking enrichment are read in the same SQL statement as the frozen lines.
         var rows = jdbcTemplate.query("""
@@ -417,7 +422,8 @@ public final class PaymentProjectionReadAdapter
                                 rs.getObject("entry_snapshot_id", UUID.class), rs.getInt("entry_sequence"),
                                 rs.getString("direction"), rs.getString("bkmvti_age"),
                                 maskLedgerAccount(rs.getString("account_reference")),
-                                new PaymentProjectionViews.MoneyView(rs.getBigDecimal("amount"), rs.getString("entry_currency")))));
+                                new PaymentProjectionViews.MoneyView(rs.getBigDecimal("amount"), rs.getString("entry_currency")),
+                                discloseLedgerAccounts ? rs.getString("account_reference") : null)));
         if (rows.isEmpty()) return null;
         var first = rows.getFirst();
         return new PaymentProjectionViews.FinancialLedger(first.version(), first.operationCode(),

@@ -205,12 +205,12 @@ import { PaymentsService } from '../services/payments.service';
             }
             <div class="sp-table-scroll">
               <table class="sp-table" aria-label="Écritures financières figées">
-                <thead><tr><th>Séquence</th><th>Agence</th><th>Compte masqué</th><th>Sens</th><th>Montant</th></tr></thead>
+                <thead><tr><th>Séquence</th><th>Agence</th><th>Compte</th><th>Sens</th><th>Montant</th></tr></thead>
                 <tbody>
                   @for (entry of ledger.entries; track entry.entrySnapshotId) {
                     <tr>
                       <td>{{ entry.sequence }}</td><td>{{ entry.agency ?? '—' }}</td>
-                      <td>{{ entry.maskedAccount }}</td>
+                      <td>{{ entry.accountReference ?? entry.maskedAccount }}</td>
                       <td>{{ entry.direction === 'DEBIT' ? 'Débit' : 'Crédit' }}</td>
                       <td>{{ entry.amount.amount | currency: entry.amount.currency : 'code' }}</td>
                     </tr>

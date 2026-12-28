@@ -204,6 +204,9 @@ class AccountingBatchQueryControllerTest {
                 .andExpect(
                         status().isForbidden()
                 );
+
+        mockMvc.perform(get("/internal/api/v1/accounting-batches/{batchId}", BATCH_ID))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -226,6 +229,9 @@ class AccountingBatchQueryControllerTest {
                 .andExpect(
                         status().isForbidden()
                 );
+
+        mockMvc.perform(get("/internal/api/v1/accounting-batches/{batchId}", BATCH_ID))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -290,7 +296,7 @@ class AccountingBatchQueryControllerTest {
 
     @Test
     @WithMockUser(username = "auditor@sixpay", authorities = {"ROLE_AUDITOR", "SCOPE_accounting.read"})
-    void readsFrozenMultiEntryLedgerWithoutExposingRawAccounts() throws Exception {
+    void readsFrozenMultiEntryLedgerWithAuthorizedDisclosureButMasksPartnerMixedRole() throws Exception {
         var base = batchItem();
         var currency = base.currency();
         var amount = base.amount();
@@ -319,10 +325,23 @@ class AccountingBatchQueryControllerTest {
                 .andExpect(jsonPath("$.items[0].entries.length()").value(4))
                 .andExpect(jsonPath("$.items[0].entries[0].sequence").value(1))
                 .andExpect(jsonPath("$.items[0].entries[0].maskedAccount").value("00001-****6789-**"))
-                .andExpect(jsonPath("$.items[0].entries[0].accountReference").doesNotExist())
+                .andExpect(jsonPath("$.items[0].entries[0].accountReference").value(debtor))
+                .andExpect(jsonPath("$.items[0].entries[3].accountReference").value(treasury))
                 .andExpect(jsonPath("$.items[0].entries[3].maskedAccount").value("00002-****4321-**"))
                 .andExpect(jsonPath("$.items[0].entries[3].direction").value("CREDIT"))
                 .andExpect(jsonPath("$.items[0].entries[3].amount").value(1500))
+                .andExpect(jsonPath("$.items[0].entries[2].accountReference").value("00002-456789123-03"));
+
+        // Mixed-role identities retain the existing read access but never get full account references.
+        mockMvc.perform(get("/internal/api/v1/accounting-batches/{batchId}", BATCH_ID)
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .user("mixed").authorities(
+                                        new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_AUDITOR"),
+                                        new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_PARTNER"),
+                                        new org.springframework.security.core.authority.SimpleGrantedAuthority("SCOPE_accounting.read"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].entries[0].maskedAccount").value("00001-****6789-**"))
+                .andExpect(jsonPath("$.items[0].entries[0].accountReference").doesNotExist())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
                         .string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(debtor))))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()

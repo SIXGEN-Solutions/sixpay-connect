@@ -896,11 +896,11 @@ contracts:
         - "List and filter masked Payment projections"
         - "Read Payment detail and current status"
         - "Read frozen financial authorization amounts and tariff facts when available"
-        - "Read masked frozen Payment ledger entries and persisted banking enrichment when available"
+        - "Read frozen Payment ledger entries and persisted banking enrichment; full account references only for internal ADMIN/MANAGER/AUDITOR with payment.read and accounting.read, never PARTNER"
         - "Read normalized banking, posting, notification, TFJ and reversal summaries"
       constraints:
         - "No Payment mutation"
-        - "No unmasked bank account"
+        - "No unmasked bank account outside authorized financial ledger detail"
         - "No subscription lifecycle data"
         - "Timeline and immutable audit evidence remain in payment-audit-query-api-v1"
 
@@ -1038,7 +1038,7 @@ contracts:
       purpose:
         - "List and filter Accounting batches"
         - "Read Accounting batch detail and items"
-        - "Read ordered frozen item entries with backend-masked account display when available"
+        - "Read ordered frozen item entries with full account references only for internal ADMIN/MANAGER/AUDITOR with accounting.read, never PARTNER; masked fallback otherwise"
       constraints:
         - "No Accounting mutation"
         - "No provider command"

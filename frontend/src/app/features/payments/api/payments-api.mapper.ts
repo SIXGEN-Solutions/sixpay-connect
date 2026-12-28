@@ -67,6 +67,7 @@ export function mapPaymentDetailResponse(response: PaymentDetailResponse): Payme
                 direction: entry.direction,
                 agency: entry.agency ?? null,
                 maskedAccount: entry.maskedAccount,
+                ...(entry.accountReference != null ? { accountReference: entry.accountReference } : {}),
                 amount: { ...entry.amount },
               })),
             },

@@ -112,6 +112,27 @@ class PaymentAccessPolicyTest {
         assertThat(policy.canOperate()).isFalse();
     }
 
+    @Test
+    void fullLedgerAccountsRequireApprovedRoleBothReadScopesAndNoPartnerRole() {
+        for (SixpayRole role : SixpayRole.values()) {
+            var principal = new AuthenticatedUser("test", "test",
+                    Set.of(role.authority(), PaymentAuthority.READ.authority(), "SCOPE_accounting.read"));
+            assertThat(policy(principal).canReadFullLedgerAccounts())
+                    .isEqualTo(Set.of(SixpayRole.ADMIN, SixpayRole.MANAGER, SixpayRole.AUDITOR).contains(role));
+        }
+        assertThat(policy(user("admin", SixpayRole.ADMIN, PaymentAuthority.READ)).canReadFullLedgerAccounts()).isFalse();
+        var missingPaymentScope = new AuthenticatedUser("test", "test",
+                Set.of(SixpayRole.ADMIN.authority(), "SCOPE_accounting.read"));
+        assertThat(policy(missingPaymentScope).canReadFullLedgerAccounts()).isFalse();
+        var mixedPartner = new AuthenticatedUser("test", "test",
+                Set.of(SixpayRole.ADMIN.authority(), SixpayRole.PARTNER.authority(),
+                        PaymentAuthority.READ.authority(), "SCOPE_accounting.read"));
+        assertThat(policy(mixedPartner).canReadFullLedgerAccounts()).isFalse();
+        var anonymous = new PaymentAccessPolicy(Optional::empty, new PaymentRolePolicy(),
+                new PaymentPartnerIsolationPolicy());
+        assertThat(anonymous.canReadFullLedgerAccounts()).isFalse();
+    }
+
     private static PaymentAccessPolicy policy(
             AuthenticatedUser user
     ) {

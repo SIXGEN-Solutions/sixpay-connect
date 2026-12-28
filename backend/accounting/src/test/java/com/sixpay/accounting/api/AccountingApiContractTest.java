@@ -128,7 +128,8 @@ class AccountingApiContractTest {
                 "direction",
                 "maskedAccount",
                 "amount",
-                "currency"
+                "currency",
+                "accountReference"
         );
     }
 

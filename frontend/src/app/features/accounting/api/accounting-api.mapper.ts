@@ -41,6 +41,7 @@ export function mapAccountingBatchItemResponse(
       sequence: entry.sequence,
       direction: entry.direction,
       maskedAccount: entry.maskedAccount,
+      ...(entry.accountReference != null ? { accountReference: entry.accountReference } : {}),
       amount: entry.amount,
       currency: entry.currency,
     })) ?? null,

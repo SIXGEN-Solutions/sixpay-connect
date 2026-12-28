@@ -43,6 +43,19 @@ public final class PaymentAccessPolicy {
         return can(PaymentAction.READ);
     }
 
+    /** Full ledger references are restricted to the approved internal Accounting audience. */
+    public boolean canReadFullLedgerAccounts() {
+        return currentUserProvider.currentUser()
+                .filter(user -> !partnerIsolation.isPartner(user))
+                .filter(user -> rolePolicy.permits(user, PaymentAction.READ))
+                .filter(user -> hasRequiredAuthority(user, PaymentAction.READ))
+                .filter(user -> user.hasAuthority("SCOPE_accounting.read"))
+                .map(user -> user.hasRole(com.sixpay.security.authorization.SixpayRole.ADMIN)
+                        || user.hasRole(com.sixpay.security.authorization.SixpayRole.MANAGER)
+                        || user.hasRole(com.sixpay.security.authorization.SixpayRole.AUDITOR))
+                .orElse(false);
+    }
+
     public boolean canOperate() {
         return can(PaymentAction.OPERATE);
     }

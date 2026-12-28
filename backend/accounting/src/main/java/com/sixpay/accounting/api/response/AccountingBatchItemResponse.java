@@ -29,7 +29,19 @@ public record AccountingBatchItemResponse(
     private static final Pattern CANONICAL_ACCOUNT = Pattern.compile("([0-9]+)-([0-9]+)-([0-9]+)");
 
     public record EntryResponse(UUID entrySnapshotId, int sequence, String direction,
-                                String maskedAccount, BigDecimal amount, String currency) {}
+                                String maskedAccount, BigDecimal amount, String currency, String accountReference) {
+        public EntryResponse(UUID entrySnapshotId, int sequence, String direction,
+                             String maskedAccount, BigDecimal amount, String currency) {
+            this(entrySnapshotId, sequence, direction, maskedAccount, amount, currency, null);
+        }
+
+        @Override
+        public String toString() {
+            return "EntryResponse[entrySnapshotId=" + entrySnapshotId + ", sequence=" + sequence
+                    + ", direction=" + direction + ", maskedAccount=" + maskedAccount
+                    + ", amount=" + amount + ", currency=" + currency + "]";
+        }
+    }
 
     private static String mask(String reference) {
         // Keep the agency and at most the last four NCP digits, never the full NCP or key.
@@ -51,6 +63,10 @@ public record AccountingBatchItemResponse(
     }
 
     public static AccountingBatchItemResponse from(AccountingBatchItem item) {
+        return from(item, false);
+    }
+
+    static AccountingBatchItemResponse from(AccountingBatchItem item, boolean discloseLedgerAccounts) {
         return new AccountingBatchItemResponse(
                 item.paymentId(),
                 item.publicPaymentReference(),
@@ -68,7 +84,8 @@ public record AccountingBatchItemResponse(
                 item.hasFinancialSnapshotEvidence() ? item.entries().stream()
                         .sorted(Comparator.comparingInt(e -> e.sequence()))
                         .map(e -> new EntryResponse(e.entrySnapshotId(), e.sequence(), e.direction(),
-                                mask(e.accountReference()), e.amount(), e.currency().getCurrencyCode()))
+                                mask(e.accountReference()), e.amount(), e.currency().getCurrencyCode(),
+                                discloseLedgerAccounts ? e.accountReference() : null))
                         .toList() : null
         );
     }

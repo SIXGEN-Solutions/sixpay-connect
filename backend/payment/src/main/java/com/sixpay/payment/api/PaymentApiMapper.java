@@ -91,7 +91,7 @@ public final class PaymentApiMapper {
                 value.creditTotal() == null ? null : money(value.creditTotal()),
                 value.entries().stream().map(entry -> new PaymentQueryResponses.FinancialEntryResponse(
                         entry.entrySnapshotId(), entry.sequence(), entry.direction(),
-                        entry.agency(), entry.maskedAccount(), money(entry.amount()))).toList()
+                        entry.agency(), entry.maskedAccount(), money(entry.amount()), entry.accountReference())).toList()
         );
     }
 

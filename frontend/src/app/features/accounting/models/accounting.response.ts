@@ -12,6 +12,7 @@ export interface AccountingBatchEntryResponse {
   readonly sequence: number;
   readonly direction: 'DEBIT' | 'CREDIT';
   readonly maskedAccount: string;
+  readonly accountReference?: string | null;
   readonly amount: number;
   readonly currency: string;
 }

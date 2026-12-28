@@ -20,4 +20,9 @@ public interface PaymentProjectionReadPort {
     Optional<PaymentProjectionViews.Detail> findById(
             PaymentId paymentId
     );
+
+    /** Optional disclosure; default implementations remain fail-closed (masked). */
+    default Optional<PaymentProjectionViews.Detail> findById(PaymentId paymentId, boolean discloseLedgerAccounts) {
+        return findById(paymentId);
+    }
 }

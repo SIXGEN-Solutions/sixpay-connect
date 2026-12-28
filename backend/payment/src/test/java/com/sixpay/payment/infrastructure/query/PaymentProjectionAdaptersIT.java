@@ -199,6 +199,14 @@ class PaymentProjectionAdaptersIT {
         assertThat(frozen.entries()).hasSize(6);
         assertThat(frozen.entries().stream().map(e -> e.sequence()).toList()).containsExactly(1, 2, 3, 4, 5, 6);
         assertThat(frozen.entries().getFirst().maskedAccount()).isEqualTo("00001-****6789-**");
+        assertThat(frozen.entries()).allSatisfy(entry -> assertThat(entry.accountReference()).isNull());
+        var authorized = readAdapter.findById(new PaymentId(first), true).orElseThrow();
+        var authorizedLedger = new com.sixpay.payment.api.PaymentApiMapper().toResponse(authorized)
+                .financialDetails().ledger();
+        assertThat(authorizedLedger.entries().getFirst().accountReference()).isEqualTo("00001-123456789-01");
+        assertThat(authorizedLedger.entries().get(2).accountReference()).isEqualTo("00002-123456789-01");
+        assertThat(authorizedLedger.entries().getFirst().toString()).doesNotContain("00001-123456789-01");
+        assertThat(authorizedLedger.entries()).hasSize(6);
         assertThat(frozen.entries().get(2).agency()).isEqualTo("00002");
         assertThat(frozen.debitTotal().amount()).isEqualByComparingTo("2120");
         assertThat(frozen.creditTotal().amount()).isEqualByComparingTo("2120");
@@ -229,6 +237,7 @@ class PaymentProjectionAdaptersIT {
                  WHERE payment_id = ?
                 """, first, second);
         assertThat(readAdapter.findById(new PaymentId(second)).orElseThrow().financialDetails().ledger()).isNull();
+        assertThat(readAdapter.findById(new PaymentId(second), true).orElseThrow().financialDetails().ledger()).isNull();
 
         var descriptor = accessAdapter
                 .findAccessDescriptor(

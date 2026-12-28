@@ -67,7 +67,19 @@ public final class PaymentProjectionViews {
     public record Reversal(String status, String reversalReference, Instant observedAt) {}
 
     public record FinancialEntry(UUID entrySnapshotId, int sequence, String direction,
-                                 String agency, String maskedAccount, MoneyView amount) {}
+                                 String agency, String maskedAccount, MoneyView amount, String accountReference) {
+        public FinancialEntry(UUID entrySnapshotId, int sequence, String direction,
+                              String agency, String maskedAccount, MoneyView amount) {
+            this(entrySnapshotId, sequence, direction, agency, maskedAccount, amount, null);
+        }
+
+        @Override
+        public String toString() {
+            return "FinancialEntry[entrySnapshotId=" + entrySnapshotId + ", sequence=" + sequence
+                    + ", direction=" + direction + ", agency=" + agency + ", maskedAccount=" + maskedAccount
+                    + ", amount=" + amount + "]";
+        }
+    }
 
     public record FinancialLedger(String snapshotVersion, String operationCode, String originBranch,
                                   String bankEventNumber, LocalDate accountingDate, LocalDate operationDate,

@@ -70,7 +70,19 @@ public final class PaymentQueryResponses {
     ) {}
 
     public record FinancialEntryResponse(UUID entrySnapshotId, int sequence, String direction,
-                                         String agency, String maskedAccount, MoneyResponse amount) {}
+                                         String agency, String maskedAccount, MoneyResponse amount, String accountReference) {
+        public FinancialEntryResponse(UUID entrySnapshotId, int sequence, String direction,
+                                      String agency, String maskedAccount, MoneyResponse amount) {
+            this(entrySnapshotId, sequence, direction, agency, maskedAccount, amount, null);
+        }
+
+        @Override
+        public String toString() {
+            return "FinancialEntryResponse[entrySnapshotId=" + entrySnapshotId + ", sequence=" + sequence
+                    + ", direction=" + direction + ", agency=" + agency + ", maskedAccount=" + maskedAccount
+                    + ", amount=" + amount + "]";
+        }
+    }
 
     public record FinancialLedgerResponse(String snapshotVersion, String operationCode, String originBranch,
                                           String bankEventNumber, LocalDate accountingDate, LocalDate operationDate,

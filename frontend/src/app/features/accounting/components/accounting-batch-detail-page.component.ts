@@ -117,12 +117,12 @@ import { AccountingService } from '../services/accounting.service';
                               <p>{{ entries.length }} écritures figées · Snapshot {{ item.financialSnapshotId }}</p>
                               <div class="sp-table-scroll">
                                 <table class="sp-table" aria-label="Écritures financières figées">
-                                  <thead><tr><th>Séquence</th><th>Compte masqué</th><th>Débit</th><th>Crédit</th></tr></thead>
+                                  <thead><tr><th>Séquence</th><th>Compte</th><th>Débit</th><th>Crédit</th></tr></thead>
                                   <tbody>
                                     @for (entry of entries; track entry.entrySnapshotId) {
                                       <tr>
                                         <td>{{ entry.sequence }}</td>
-                                        <td>{{ entry.maskedAccount }}</td>
+                                        <td>{{ entry.accountReference ?? entry.maskedAccount }}</td>
                                         <td>{{ entry.direction === 'DEBIT' ? (entry.amount | currency: entry.currency : 'code') : '—' }}</td>
                                         <td>{{ entry.direction === 'CREDIT' ? (entry.amount | currency: entry.currency : 'code') : '—' }}</td>
                                       </tr>
