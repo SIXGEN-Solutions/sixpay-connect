@@ -11,4 +11,10 @@ import java.util.List;
 public interface PaymentFinancialAccountVerificationPort {
     void verify(FinancialInstitutionCode institution, Currency currency,
                 List<FinancialAccountReference> accounts, CorrelationId correlationId);
+
+    /** Resolve a bank-confirmed complete reference from agency and NCP; never invent the key. */
+    default FinancialAccountReference resolve(FinancialInstitutionCode institution, Currency currency,
+                                              String branch, String accountNumber, CorrelationId correlationId) {
+        throw new IllegalStateException("Financial bank account resolution unavailable");
+    }
 }

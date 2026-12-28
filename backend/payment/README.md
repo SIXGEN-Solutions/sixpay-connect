@@ -113,12 +113,10 @@ Payment resolves an immutable, in-memory financial context through its existing
 `PaymentConfigurationParameterPort`. The Administration-owned general parameter
 store, its history and its in-process Bootstrap bridge remain unchanged.
 
-The resolver is deliberately not wired into the live payment flow in FES-1.
-It neither authorizes nor posts payments, persists snapshots or alters OTP.
-FES-2 and subsequent lots must freeze the context and integrate it into the
-approved payment lifecycle before activation. Individual parameter reads are
-not a transactional/versioned catalog read; activation must address concurrent
-parameter changes and the binding of the TTC amount to customer authorization.
+The resolver is used during financial preparation before OTP authorization.
+It neither authorizes nor posts payments. The existing lifecycle then freezes
+the resolved context in the v2 snapshot; T0 and T1 consume that snapshot.
+Individual parameter reads are not a transactional/versioned catalog read.
 
 ### General parameter catalog
 
@@ -135,20 +133,21 @@ fee, account or implicit fallback is provided. Example scope:
 | `.OP.<operation>.TAX_RATE` | Decimal percent 0–100; applied to rounded commission |
 | `.COMMISSION_ACCOUNT` | Full `age-ncp-clc` credit account for a positive commission |
 | `.TAX_ACCOUNT` | Full `age-ncp-clc` credit account for a positive tax |
-| `.L.<flow>.<agency>.S` | Full source-agency liaison credit reference |
-| `.L.<flow>.<agency>.D` | Full destination-agency liaison debit reference |
+| `.LIAISON_ACCOUNT` | Shared liaison NCP (digits only, preserve leading zeros); required only for cross-agency allocations |
 | `.BANK_DEV` | Explicit native bank currency code for the existing lookup adapter; XAF uses 001 in the current Regional deployment |
 
-Flows: `P` principal, `C` commission, `T` tax. For `NONE`, fee
-value/rate and fee accounts are not read. Otherwise value and tax rate are
-required, including explicit tax rate zero for no tax. Zero rounded allocations
-do not resolve a destination or liaison. For each positive allocation the
-source is the debtor; the destination is CUT, commission account or tax
-account respectively. Same-agency allocations have no liaison. Cross-agency
-allocations require both liaison references, each in its own agency. The NCP
-and key may be identical across agencies, but must be explicitly configured
-and confirmed; leading zeros are kept. Neither key nor full account is derived
-by guessing.
+For `NONE`, fee value/rate and fee accounts are not read. Otherwise value
+and tax rate are required, including explicit tax rate zero for no tax.
+Zero rounded allocations do not resolve a destination or liaison. For each
+positive allocation the source is the debtor; the destination is CUT,
+commission account or tax account respectively. Same-agency allocations have
+no liaison and do not read `.LIAISON_ACCOUNT`. Cross-agency allocations use
+the one scoped NCP with the debtor and destination agencies respectively.
+The bank must return SUCCESS and the exact agency, NCP, native currency and
+valid CLC. The bank supplies the actual key for each agency; it is never guessed.
+Each required liaison agency is resolved once per financial preparation.
+The former per-flow/per-agency liaison keys are no longer read or used as
+fallbacks. Existing persisted snapshots are not regenerated.
 
 Money is ISO 4217; percentage values use decimal arithmetic, and commission
 then tax are rounded HALF_UP at the currency minor-unit scale. Total equals
@@ -162,14 +161,15 @@ The Payment-owned adapter uses the existing `TreasuryAccountLookupClient`
 and native DTO for read-only `GET /api/v1/getaccountinfo/{branchid}/{accountnumber}`
 under the existing banking TLS/security configuration and correlation ID.
 It is bound at construction to its verified institution route; it rejects a
-different institution. It reads the explicit native currency code once for
-the complete account set and checks every distinct debtor, CUT, fee and
-liaison account for SUCCESS, exact age/ncp/clc and DEV. Missing, contradictory
+different institution. It reads the explicit native currency code and checks every distinct debtor,
+CUT and fee reference for SUCCESS, exact age/ncp/clc and DEV. Liaison lookup
+instead resolves the CLC from a confirmed age/ncp/DEV response. The live
+composition retains its XAF/001 qualification guard. Missing, contradictory
 or mismatched responses and transport failures cannot yield a resolved result.
 It does not infer account eligibility from undocumented bank fields or replace
 existing authorization checks. No new endpoint, contract generation, schema,
-IAM rule, bank routing or configuration property is introduced. Construction
-and live invocation remain deferred until the lifecycle integration is approved.
+IAM rule, bank routing or configuration property is introduced. The new
+general parameter replaces the former liaison catalog keys.
 Do not log account references or the resolved context.
 
 ### FES-1 focused qualification

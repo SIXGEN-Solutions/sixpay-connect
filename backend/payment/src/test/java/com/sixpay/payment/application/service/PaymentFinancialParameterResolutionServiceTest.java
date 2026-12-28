@@ -1,6 +1,7 @@
 package com.sixpay.payment.application.service;
 
 import com.sixpay.common.context.CorrelationId;
+import com.sixpay.payment.application.port.output.banking.PaymentFinancialAccountVerificationPort;
 import com.sixpay.payment.domain.model.FinancialInstitutionCode;
 import com.sixpay.payment.domain.model.financial.FinancialAccountReference;
 import com.sixpay.payment.domain.model.financial.PaymentFinancialParameters;
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Currency;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,14 +24,32 @@ class PaymentFinancialParameterResolutionServiceTest {
     private static final CorrelationId CORRELATION = CorrelationId.of("fes1-test");
     private final Map<String, String> config = new HashMap<>();
     private final List<FinancialAccountReference> verified = new ArrayList<>();
+    private final List<String> resolvedBranches = new ArrayList<>();
+    private boolean wrongBranch;
+    private boolean wrongNumber;
     private final PaymentFinancialParameterResolutionService service =
             new PaymentFinancialParameterResolutionService(key -> {
                 if (!config.containsKey(key)) throw new IllegalStateException("Missing " + key);
                 return config.get(key);
-            }, (institution, currency, accounts, correlation) -> {
-                assertEquals(BANK, institution);
-                assertEquals(CORRELATION, correlation);
-                verified.addAll(accounts);
+            }, new PaymentFinancialAccountVerificationPort() {
+                @Override
+                public void verify(FinancialInstitutionCode institution, Currency currency,
+                                   List<FinancialAccountReference> accounts, CorrelationId correlation) {
+                    assertEquals(BANK, institution);
+                    assertEquals(CORRELATION, correlation);
+                    verified.addAll(accounts);
+                }
+
+                @Override
+                public FinancialAccountReference resolve(FinancialInstitutionCode institution, Currency currency,
+                                                         String branch, String number, CorrelationId correlation) {
+                    assertEquals(BANK, institution);
+                    assertEquals(CORRELATION, correlation);
+                    assertEquals("000999", number);
+                    resolvedBranches.add(branch);
+                    return new FinancialAccountReference(wrongBranch ? "00009" : branch,
+                            wrongNumber ? "000998" : number, branch.substring(3));
+                }
             });
 
     @Test
@@ -41,6 +61,7 @@ class PaymentFinancialParameterResolutionServiceTest {
         assertEquals(1, result.allocations().size());
         assertTrue(result.allocations().getFirst().liaison().isEmpty());
         assertEquals(2, verified.size());
+        assertTrue(resolvedBranches.isEmpty());
     }
 
     @Test
@@ -74,16 +95,17 @@ class PaymentFinancialParameterResolutionServiceTest {
         pricing("FIXED", "100", "20");
         config.put(SCOPE + ".COMMISSION_ACCOUNT", "00003-333-01");
         config.put(SCOPE + ".TAX_ACCOUNT", "00001-444-01");
-        liaison("P", "00002");
-        liaison("C", "00003");
+        config.put(SCOPE + ".LIAISON_ACCOUNT", "000999");
         var result = resolve("1000", "00002-222-01");
         var principal = result.allocations().getFirst().liaison().orElseThrow();
         var commission = result.allocations().get(1).liaison().orElseThrow();
-        assertEquals("00001-999-01", principal.sourceCredit().canonical());
-        assertEquals("00002-999-02", principal.destinationDebit().canonical());
-        assertEquals("00003-999-02", commission.destinationDebit().canonical());
+        assertEquals("00001-000999-01", principal.sourceCredit().canonical());
+        assertEquals("00002-000999-02", principal.destinationDebit().canonical());
+        assertEquals("00003-000999-03", commission.destinationDebit().canonical());
         assertTrue(result.allocations().get(2).liaison().isEmpty());
-        assertEquals(7, verified.size()); // debtor, three destinations, three distinct liaison accounts
+        assertEquals(4, verified.size());
+        assertEquals(List.of("00001", "00002", "00003"), resolvedBranches);
+        assertEquals(principal.sourceCredit(), commission.sourceCredit());
     }
 
     @Test
@@ -97,12 +119,51 @@ class PaymentFinancialParameterResolutionServiceTest {
     }
 
     @Test
-    void liaisonMustBelongToTheConfiguredAgency() {
+    void liaisonMustMatchRequestedAgencyAndNumber() {
         config.put(TARIFF + ".COMMISSION_MODE", "NONE");
-        liaison("P", "00002");
-        config.put(SCOPE + ".L.P.00002.D", "00003-999-02");
-        assertThrows(IllegalArgumentException.class, () -> resolve("1000", "00002-222-01"));
+        config.put(SCOPE + ".LIAISON_ACCOUNT", "000999");
+        wrongBranch = true;
+        assertThrows(IllegalStateException.class, () -> resolve("1000", "00002-222-01"));
+        wrongBranch = false;
+        wrongNumber = true;
+        assertThrows(IllegalStateException.class, () -> resolve("1000", "00002-222-01"));
         assertTrue(verified.isEmpty());
+    }
+
+    @Test
+    void oldAgencyConfigurationIsNotAFallbackAndFullReferencesAreRejected() {
+        config.put(TARIFF + ".COMMISSION_MODE", "NONE");
+        config.put(SCOPE + ".L.P.00001.S", "00001-000999-01");
+        config.put(SCOPE + ".L.P.00004.D", "00004-000999-04");
+        assertThrows(IllegalStateException.class, () -> resolve("1000", "00004-222-01"));
+        config.put(SCOPE + ".LIAISON_ACCOUNT", "00001-000999-01");
+        assertThrows(IllegalStateException.class, () -> resolve("1000", "00004-222-01"));
+        assertTrue(resolvedBranches.isEmpty());
+        assertTrue(verified.isEmpty());
+    }
+
+    @Test
+    void sharedLiaisonNumberWorksForNewAgencyAndAllPositiveFlows() {
+        pricing("FIXED", "100", "20");
+        config.put(SCOPE + ".LIAISON_ACCOUNT", "000999");
+        config.put(SCOPE + ".COMMISSION_ACCOUNT", "00004-333-01");
+        config.put(SCOPE + ".TAX_ACCOUNT", "00005-444-01");
+        var result = resolve("1000", "00004-222-01");
+        assertEquals(List.of("00001", "00004", "00005"), resolvedBranches);
+        assertEquals(3, result.allocations().size());
+        assertEquals("00004-000999-04", result.allocations().getFirst().liaison().orElseThrow().destinationDebit().canonical());
+        assertEquals("00005-000999-05", result.allocations().get(2).liaison().orElseThrow().destinationDebit().canonical());
+        assertEquals(result.allocations().getFirst().liaison(), result.allocations().get(1).liaison());
+    }
+
+    @Test
+    void unavailableLiaisonLookupCannotResolveInterAgencyPayment() {
+        config.put(TARIFF + ".COMMISSION_MODE", "NONE");
+        config.put(SCOPE + ".LIAISON_ACCOUNT", "000999");
+        var unavailable = new PaymentFinancialParameterResolutionService(config::get,
+                (i, c, a, id) -> fail("Verification must not run after failed liaison lookup"));
+        assertThrows(IllegalStateException.class, () -> unavailable.resolve(BANK, "001", money("1000"),
+                account("00001-111-01"), account("00004-222-01"), CORRELATION));
     }
 
     @Test
@@ -149,11 +210,6 @@ class PaymentFinancialParameterResolutionServiceTest {
         config.put(TARIFF + ".COMMISSION_MODE", mode);
         config.put(TARIFF + ".COMMISSION_VALUE", value);
         config.put(TARIFF + ".TAX_RATE", tax);
-    }
-
-    private void liaison(String flow, String destinationBranch) {
-        config.put(SCOPE + ".L." + flow + ".00001.S", "00001-999-01");
-        config.put(SCOPE + ".L." + flow + "." + destinationBranch + ".D", destinationBranch + "-999-02");
     }
 
     private PaymentFinancialParameters resolve(String amount, String destination) {

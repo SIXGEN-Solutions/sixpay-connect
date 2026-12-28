@@ -39,6 +39,7 @@ public final class RestAmplitudeCustomerLookupClient implements AmplitudeCustome
                 })
                 .headers(h -> authenticate(h, query.correlationId()))
                 .retrieve().body(SearchResult.class);
+
         if (matches == null || matches.customers() == null
                 || matches.customers().size() != 1) {
             throw new IllegalStateException(

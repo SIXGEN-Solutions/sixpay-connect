@@ -1,5 +1,11 @@
 package com.sixpay.payment.infrastructure.persistence.financial;
 
+import com.sixpay.common.context.CorrelationId;
+import com.sixpay.payment.application.service.PaymentFinancialParameterResolutionService;
+import com.sixpay.payment.application.service.PaymentFinancialSnapshotGenerationService;
+import com.sixpay.payment.domain.model.financial.FinancialAccountReference;
+import com.sixpay.payment.infrastructure.banking.amplitude.treasury.FinancialAccountVerificationAdapter;
+import com.sixpay.payment.infrastructure.banking.amplitude.treasury.TreasuryAccountLookupResponse;
 import com.sixpay.payment.domain.model.FinancialInstitutionCode;
 import com.sixpay.payment.domain.model.PaymentId;
 import com.sixpay.payment.domain.model.PublicPaymentReference;
@@ -256,6 +262,61 @@ class PaymentFinancialSnapshotPersistenceIT {
                     assertEquals(date, actual.bankingDetails().dco());
                 }
             }
+        }
+    }
+
+    @Test
+    void sharedLiaisonNumberResolvesBankKeysAndPersistsInterAgencyEntriesWithoutReshaping() {
+        var institution = FinancialInstitutionCode.of("LRB");
+        var debtor = FinancialAccountReference.parse("00004-000111-01");
+        var cut = FinancialAccountReference.parse("00001-000222-01");
+        var principal = Money.of(new BigDecimal("1000"), "XAF");
+        var config = java.util.Map.of(
+                "FIN.LRB.XAF.OP.001.COMMISSION_MODE", "NONE",
+                "FIN.LRB.XAF.BANK_DEV", "001",
+                "FIN.LRB.XAF.LIAISON_ACCOUNT", "000999");
+        var bank = new FinancialAccountVerificationAdapter(institution, (age, ncp, correlation) ->
+                new TreasuryAccountLookupResponse("SUCCESS", null,
+                        new TreasuryAccountLookupResponse.TreasuryBankAccount(
+                                ncp, age, "001", null, "000999".equals(ncp) ? age.substring(3) : "01",
+                                null, null, null, null, null, null, null, null, null, null)), config::get);
+        var resolver = new PaymentFinancialParameterResolutionService(config::get, bank);
+        var params = resolver.resolve(institution, "001", principal, debtor, cut, CorrelationId.of("fes-liaison-it"));
+        var facts = new PaymentFinancialSnapshotGenerationService.PaymentFacts(
+                new PaymentId(PAYMENT_ID), PublicPaymentReference.of("PAY-01ARZ3NDEKTSV4RRFFQ69G5FAV"),
+                institution, "001", principal, debtor, cut);
+        var frozen = new PaymentFinancialSnapshotGenerationService(UUID::randomUUID)
+                .generate(facts, params, "TECH", T0).snapshot();
+
+        repository.save(frozen);
+        var before = repository.findByPaymentId(facts.paymentId()).orElseThrow();
+        assertTrue(before.sameSnapshot(frozen));
+        assertEquals(java.util.List.of("00004-000111-01", "00004-000999-04",
+                        "00001-000999-01", "00001-000222-01"),
+                before.entries().stream().map(e -> e.accountReference()).toList());
+        assertEquals(java.util.List.of(FinancialEntryDirection.DEBIT, FinancialEntryDirection.CREDIT,
+                        FinancialEntryDirection.DEBIT, FinancialEntryDirection.CREDIT),
+                before.entries().stream().map(e -> e.direction()).toList());
+        assertTrue(before.entries().stream().allMatch(e -> e.amount().equals(principal)));
+
+        var date = java.time.LocalDate.of(2026, 9, 6);
+        var tx = new TransactionTemplate(transactionManager);
+        for (int i = 0; i < 2; i++) {
+            tx.executeWithoutResult(status -> repository.enrichCompletedBankingOutcome(
+                    facts.paymentId(), "001/000001", date, T0.plusSeconds(2)));
+        }
+        var after = repository.findByPaymentId(facts.paymentId()).orElseThrow();
+        assertEquals(before.snapshotId(), after.snapshotId());
+        assertEquals(before.entries().size(), after.entries().size());
+        for (int i = 0; i < before.entries().size(); i++) {
+            var expected = before.entries().get(i);
+            var actual = after.entries().get(i);
+            assertEquals(expected.entrySnapshotId(), actual.entrySnapshotId());
+            assertEquals(expected.sequence(), actual.sequence());
+            assertEquals(expected.accountReference(), actual.accountReference());
+            assertEquals(expected.direction(), actual.direction());
+            assertEquals(expected.amount(), actual.amount());
+            assertEquals(date, actual.bankingDetails().dco());
         }
     }
 

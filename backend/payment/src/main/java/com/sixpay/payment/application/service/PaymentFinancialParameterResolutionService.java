@@ -15,6 +15,7 @@ import com.sixpay.sharedkernel.domain.valueobject.Money;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -71,49 +72,67 @@ public final class PaymentFinancialParameterResolutionService {
             tax = commission.multiply(rate).movePointLeft(2).setScale(scale, RoundingMode.HALF_UP);
         }
 
-        List<Allocation> allocations = new ArrayList<>();
-        allocations.add(allocation(scope, Flow.PRINCIPAL, principal, debtor, treasury));
+        List<PlannedAllocation> planned = new ArrayList<>();
+        planned.add(new PlannedAllocation(Flow.PRINCIPAL, principal, treasury));
         if (commission.signum() > 0) {
-            allocations.add(allocation(scope, Flow.COMMISSION, new Money(commission, principal.currency()),
-                    debtor, account(scope + ".COMMISSION_ACCOUNT")));
+            planned.add(new PlannedAllocation(Flow.COMMISSION, new Money(commission, principal.currency()),
+                    account(scope + ".COMMISSION_ACCOUNT")));
         }
         if (tax.signum() > 0) {
-            allocations.add(allocation(scope, Flow.TAX, new Money(tax, principal.currency()),
-                    debtor, account(scope + ".TAX_ACCOUNT")));
+            planned.add(new PlannedAllocation(Flow.TAX, new Money(tax, principal.currency()),
+                    account(scope + ".TAX_ACCOUNT")));
+        }
+        if (planned.stream().anyMatch(a -> debtor.equals(a.destination()))) {
+            throw new IllegalArgumentException("Invalid financial allocation");
+        }
+        boolean interAgency = planned.stream()
+                .anyMatch(a -> !debtor.branch().equals(a.destination().branch()));
+        String liaisonNumber = interAgency ? required(scope + ".LIAISON_ACCOUNT") : null;
+        if (interAgency && !liaisonNumber.matches("[0-9]+")) {
+            throw new IllegalStateException("Invalid liaison account number parameter");
+        }
+
+        // One NCP for all flows; each involved agency supplies its own bank-confirmed CLC.
+        // The cache belongs only to this resolution, never to another payment.
+        var liaisonByBranch = new LinkedHashMap<String, FinancialAccountReference>();
+        List<Allocation> allocations = new ArrayList<>();
+        for (var flow : planned) {
+            Optional<LiaisonPair> liaison = Optional.empty();
+            if (!debtor.branch().equals(flow.destination().branch())) {
+                var source = liaisonByBranch.computeIfAbsent(debtor.branch(),
+                        branch -> resolveLiaison(institution, principal, branch, liaisonNumber, correlationId));
+                var destination = liaisonByBranch.computeIfAbsent(flow.destination().branch(),
+                        branch -> resolveLiaison(institution, principal, branch, liaisonNumber, correlationId));
+                liaison = Optional.of(new LiaisonPair(source, destination));
+            }
+            allocations.add(new Allocation(flow.flow(), flow.amount(), flow.destination(), liaison));
         }
 
         var result = new PaymentFinancialParameters(institution, operationCode, debtor, principal,
                 mode, value, rate, allocations);
-        // Confirm unique accounts only after the entire configuration has been validated.
         var references = new LinkedHashSet<FinancialAccountReference>();
         references.add(debtor);
         for (Allocation allocation : result.allocations()) {
             references.add(allocation.destination());
-            allocation.liaison().ifPresent(pair -> {
-                references.add(pair.sourceCredit());
-                references.add(pair.destinationDebit());
-            });
         }
-        accounts.verify(institution, principal.currency(), List.copyOf(references), correlationId);
+        // Liaison references were already confirmed by the read-only lookup.
+        references.removeAll(liaisonByBranch.values());
+        if (!references.isEmpty()) {
+            accounts.verify(institution, principal.currency(), List.copyOf(references), correlationId);
+        }
         return result;
     }
 
-    private Allocation allocation(String scope, Flow flow, Money amount,
-                                  FinancialAccountReference debtor, FinancialAccountReference destination) {
-        Optional<LiaisonPair> liaison = Optional.empty();
-        if (!debtor.branch().equals(destination.branch())) {
-            String flowCode = switch (flow) {
-                case PRINCIPAL -> "P";
-                case COMMISSION -> "C";
-                case TAX -> "T";
-            };
-            String prefix = scope + ".L." + flowCode + ".";
-            liaison = Optional.of(new LiaisonPair(
-                    account(prefix + debtor.branch() + ".S"),
-                    account(prefix + destination.branch() + ".D")));
+    private FinancialAccountReference resolveLiaison(FinancialInstitutionCode institution, Money principal,
+                                                       String branch, String number, CorrelationId correlationId) {
+        var reference = accounts.resolve(institution, principal.currency(), branch, number, correlationId);
+        if (reference == null || !branch.equals(reference.branch()) || !number.equals(reference.number())) {
+            throw new IllegalStateException("Financial liaison account identity mismatch");
         }
-        return new Allocation(flow, amount, destination, liaison);
+        return reference;
     }
+
+    private record PlannedAllocation(Flow flow, Money amount, FinancialAccountReference destination) {}
 
     private FinancialAccountReference account(String key) {
         return FinancialAccountReference.parse(required(key));
