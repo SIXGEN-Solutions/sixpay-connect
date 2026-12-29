@@ -215,3 +215,19 @@ Every production outbox requires:
 - replay operator identity and reason;
 - health thresholds;
 - runbook.
+
+## Payment audit projection — AUDIT-FIX-01
+
+Payment stages a minimized, version 1 local `payment.audit-projection` delivery in
+its existing Outbox in the same transaction as the native audit. The delivery
+ID is distinct from the immutable native event ID, which is the Reporting
+evidence ID. The dedicated relay excludes these rows from generic publication
+and callbacks and acknowledges only after Reporting inserts its own evidence.
+Retries are bounded by the existing Outbox settings; invalid correlations or
+envelopes are terminal diagnostic failures. No financial command is invoked.
+Reporting uses the technical actor for the recorded fact, not the initiating
+human, and references the append-only native audit (not an external certified
+WORM archive). SUCCESS describes recording the fact; UNKNOWN is the timeline
+result when no outcome is projected. Native status is preserved in metadata;
+an unsupported OpenAPI state is not emitted as a contract enum. No backfill,
+provider payload, raw account, OTP, new schema or public API is introduced.

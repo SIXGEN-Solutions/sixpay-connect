@@ -140,6 +140,11 @@ public class PaymentAtomicPersistenceAdapter
                         .toList();
 
         outboxRepository.saveAll(outboxEntities);
+        String institution = persisted.toState().optionalFinancialInstitutionCode()
+                .map(code -> code.value()).orElse(null);
+        outboxRepository.saveAll(immutableEvents.stream()
+                .map(event -> domainEventMapper.toAuditOutboxEntity(event, institution, stagedAt))
+                .toList());
         if (!accountingFacts.isEmpty()) outboxRepository.saveAll(accountingFacts);
         outboxRepository.flush();
 

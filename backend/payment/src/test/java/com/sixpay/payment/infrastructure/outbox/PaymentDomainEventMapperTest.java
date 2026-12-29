@@ -140,6 +140,23 @@ class PaymentDomainEventMapperTest {
                 );
     }
 
+    @Test
+    void createsDedicatedMinimizedAuditEnvelopeWithStableIdentity() {
+        var json = JsonMapper.builder().findAndAddModules().build();
+        var mapper = new PaymentDomainEventMapper(json);
+        var event = new TestPaymentDomainEvent(new PaymentEventMetadata(EVENT_ID,
+                new PaymentId(PAYMENT_ID), PublicPaymentReference.of("PAY-0123456789ABCDEFGHJKMNPQRS"),
+                CorrelationId.of(CORRELATION_ID), PaymentStatus.RECEIVED, 1L, 1, null, OCCURRED_AT));
+        var entity = mapper.toAuditOutboxEntity(event, "REGIONAL", CREATED_AT);
+        var fact = json.readValue(entity.payload(), com.sixpay.payment.application.event.PaymentAuditFact.class);
+        assertThat(entity.eventId()).isEqualTo(fact.deliveryId()).isNotEqualTo(EVENT_ID);
+        assertThat(mapper.toAuditOutboxEntity(event, "REGIONAL", CREATED_AT).eventId()).isEqualTo(entity.eventId());
+        assertThat(entity.eventType()).isEqualTo("payment.audit-projection");
+        assertThat(fact.evidenceId()).isEqualTo(EVENT_ID);
+        assertThat(fact.paymentStatus()).isEqualTo("RECEIVED");
+        assertThat(entity.payload()).doesNotContain("metadata", "debtorAccount", "requestedAmount", "otp");
+    }
+
     private record TestPaymentDomainEvent(
             PaymentEventMetadata metadata
     ) implements PaymentDomainEvent {

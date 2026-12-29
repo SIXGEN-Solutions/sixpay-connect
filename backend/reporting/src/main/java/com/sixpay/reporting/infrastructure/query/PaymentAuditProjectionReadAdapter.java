@@ -264,7 +264,7 @@ public class PaymentAuditProjectionReadAdapter
                 ),
                 rs.getString("event_type"),
                 rs.getString("before_state"),
-                rs.getString("after_state"),
+                contractAfterState(rs),
                 TimelineResult.valueOf(
                         rs.getString("timeline_result")
                 ),
@@ -276,7 +276,7 @@ public class PaymentAuditProjectionReadAdapter
                 ),
                 rs.getString("external_reference"),
                 rs.getLong("aggregate_version"),
-                Map.of()
+                paymentStateMetadata(rs)
         );
     }
 
@@ -323,8 +323,8 @@ public class PaymentAuditProjectionReadAdapter
                         rs.getString("source_system")
                 ),
                 rs.getString("before_state"),
-                rs.getString("after_state"),
-                Map.of(),
+                contractAfterState(rs),
+                paymentStateMetadata(rs),
                 new IntegrityEvidenceView(
                         AuditIntegrityScheme.valueOf(
                                 rs.getString("integrity_scheme")
@@ -332,6 +332,30 @@ public class PaymentAuditProjectionReadAdapter
                         rs.getString("integrity_value")
                 )
         );
+    }
+
+    private static final Set<String> CONTRACT_STATES = Set.of(
+            "RECEIVED", "AUTHORIZATION_CHECKING", "BANKING_CHECKING", "REJECTED", "APPROVED",
+            "POSTING", "ACCOUNTING_OUTCOME_UNKNOWN", "DEBITED", "CUT_CREDITED", "REVERSAL_REQUIRED",
+            "REVERSAL_PENDING", "REVERSED", "FAILED", "NOTIFIED", "PENDING_END_OF_DAY_CONFIRMATION",
+            "TREASURY_INTEGRATED");
+
+    private static boolean isPaymentEventProjection(ResultSet rs) throws SQLException {
+        return "PAYMENT_EVENT_RECORDED".equals(rs.getString("action"))
+                && "payment-audit".equals(rs.getString("actor_id"));
+    }
+
+    private static String contractAfterState(ResultSet rs) throws SQLException {
+        String state = rs.getString("after_state");
+        if (isPaymentEventProjection(rs) && state != null && !CONTRACT_STATES.contains(state)) {
+            return null;
+        }
+        return state;
+    }
+
+    private static Map<String, Object> paymentStateMetadata(ResultSet rs) throws SQLException {
+        String state = rs.getString("after_state");
+        return isPaymentEventProjection(rs) && state != null ? Map.of("paymentStatus", state) : Map.of();
     }
 
     private static void range(

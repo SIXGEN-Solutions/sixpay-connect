@@ -721,6 +721,25 @@ class PaymentOutboxClaimConcurrencyIntegrationTest {
         assertEquals(2, stored.callbackAttemptCount());
     }
 
+    @Test
+    void reportingDeliveryNeitherLeaksToGenericRelayNorBlocksPaymentRows() {
+        UUID aggregateId = aggregate("aaaaaaaa");
+        var audit = entity(event("11111111"), aggregateId, BASE);
+        var financial = entity(event("22222222"), aggregateId, BASE.plusSeconds(1));
+        repository.saveAndFlush(audit);
+        repository.saveAndFlush(financial);
+        jdbc.update("UPDATE payment_outbox_events SET event_type = 'payment.audit-projection' WHERE event_id = ?",
+                audit.eventId());
+        jdbc.update("UPDATE payment_outbox_events SET event_type = 'payment.domain-event' WHERE event_id = ?",
+                financial.eventId());
+
+        var generic = claimService.claimAvailable(BASE.plusSeconds(2), BASE.minusSeconds(60), 10, "generic");
+        assertEquals(List.of(financial.eventId()), generic.stream().map(PaymentOutboxClaim::eventId).toList());
+        var dedicated = claimService.claimAvailableByEventType("payment.audit-projection",
+                BASE.plusSeconds(2), BASE.minusSeconds(60), 10, "audit");
+        assertEquals(List.of(audit.eventId()), dedicated.stream().map(PaymentOutboxClaim::eventId).toList());
+    }
+
     private PaymentOutboxEntity entity(
             UUID eventId,
             UUID aggregateId,

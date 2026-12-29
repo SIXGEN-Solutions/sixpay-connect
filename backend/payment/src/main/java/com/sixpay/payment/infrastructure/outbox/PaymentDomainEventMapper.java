@@ -1,6 +1,7 @@
 package com.sixpay.payment.infrastructure.outbox;
 
 import com.sixpay.payment.application.event.PaymentT0AccountingFact;
+import com.sixpay.payment.application.event.PaymentAuditFact;
 import com.sixpay.payment.domain.event.PaymentEventOutcomeRecorded;
 import com.sixpay.payment.domain.model.Payment;
 import com.sixpay.payment.domain.model.PaymentStatus;
@@ -101,6 +102,22 @@ public final class PaymentDomainEventMapper {
                     stagedAt.isBefore(fact.occurredAt()) ? fact.occurredAt() : stagedAt);
         } catch (JacksonException failure) {
             throw new PaymentOutboxMappingException("Cannot serialize accounting input", failure);
+        }
+    }
+
+    public PaymentOutboxEntity toAuditOutboxEntity(
+            PaymentDomainEvent event, String financialInstitutionCode, Instant stagedAt) {
+        var fact = new PaymentAuditFact(event.eventId(), event.paymentId().value(),
+                event.paymentReference().value(), event.getClass().getSimpleName(),
+                event.paymentStatus().name(), event.aggregateVersion(), event.eventSequence(),
+                event.correlationId().value(), event.occurredAt(), financialInstitutionCode);
+        try {
+            return PaymentOutboxEntity.create(fact.deliveryId(), fact.paymentId(),
+                    PaymentAuditFact.EVENT_TYPE, PaymentAuditFact.SCHEMA_VERSION,
+                    fact.correlationId(), objectMapper.writeValueAsString(fact), fact.occurredAt(),
+                    stagedAt.isBefore(fact.occurredAt()) ? fact.occurredAt() : stagedAt);
+        } catch (JacksonException failure) {
+            throw new PaymentOutboxMappingException("Cannot serialize audit projection fact", failure);
         }
     }
 
