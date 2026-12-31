@@ -1,0 +1,103 @@
+# SIXPAY CONNECT — qualification locale T1 / TFJ
+# Reference: 9e0a5af1c85fac8aadd930c994f0ba7404a312db
+# Profil de recette uniquement. Ne pas activer avant de renseigner tous les
+# parametres obligatoires et de verifier les destinations de test.
+# Les secrets restent dans les variables d'environnement du processus Java.
+
+spring:
+  config:
+    activate:
+      on-profile: accounting-local
+
+  ssl:
+    bundle:
+      jks:
+        # Meme identite mTLS bancaire pour la soumission T1 et le lookup TFJ.
+        accounting-api-client:
+          keystore:
+            location: ${AMPLITUDE_ACCOUNTING_KEYSTORE_LOCATION}
+            password: ${AMPLITUDE_ACCOUNTING_KEYSTORE_PASSWORD}
+            type: ${AMPLITUDE_ACCOUNTING_KEYSTORE_TYPE:PKCS12}
+          truststore:
+            location: ${AMPLITUDE_ACCOUNTING_TRUSTSTORE_LOCATION}
+            password: ${AMPLITUDE_ACCOUNTING_TRUSTSTORE_PASSWORD}
+            type: ${AMPLITUDE_ACCOUNTING_TRUSTSTORE_TYPE:PKCS12}
+        # Identite TLS distincte pour le fournisseur TRESOR PAY de test.
+        tresorpay-status-client:
+          keystore:
+            location: ${TRESORPAY_STATUS_KEYSTORE_LOCATION}
+            password: ${TRESORPAY_STATUS_KEYSTORE_PASSWORD}
+            type: ${TRESORPAY_STATUS_KEYSTORE_TYPE:PKCS12}
+          truststore:
+            location: ${TRESORPAY_STATUS_TRUSTSTORE_LOCATION}
+            password: ${TRESORPAY_STATUS_TRUSTSTORE_PASSWORD}
+            type: ${TRESORPAY_STATUS_TRUSTSTORE_TYPE:PKCS12}
+
+  security:
+    oauth2:
+      client:
+        provider:
+          tresorpay-status:
+            token-uri: ${TRESORPAY_STATUS_OAUTH2_TOKEN_URI}
+        registration:
+          tresorpay-status:
+            provider: tresorpay-status
+            authorization-grant-type: client_credentials
+            client-id: ${TRESORPAY_STATUS_OAUTH2_CLIENT_ID}
+            client-secret: ${TRESORPAY_STATUS_OAUTH2_CLIENT_SECRET}
+            # Aucun scope specifique impose par le contrat actuel.
+            # Ajouter le scope approuve du fournisseur si necessaire.
+
+sixpay:
+  messaging:
+    outbox:
+      enabled: true
+
+  accounting:
+    batch:
+      cutoff-zone: ${SIXPAY_ACCOUNTING_CUTOFF_ZONE:Africa/Douala}
+      cutoff-time: "${SIXPAY_ACCOUNTING_CUTOFF_TIME:23:00}"
+
+    # Connexion T1 et recovery des soumissions incertaines.
+    api:
+      enabled: true
+      base-url: ${ACCOUNTING_API_BASE_URL:https://localhost:9443}
+      submit-path: ${ACCOUNTING_API_SUBMIT_PATH:/api/v1/accounting-entries}
+      batch-lookup-path: "${ACCOUNTING_API_BATCH_LOOKUP_PATH:/api/v1/accounting-entries/batches/{batchId}}"
+      idempotency-lookup-path: "${ACCOUNTING_API_IDEMPOTENCY_LOOKUP_PATH:/api/v1/accounting-entries/idempotency/{idempotencyKey}}"
+      connect-timeout: ${ACCOUNTING_API_CONNECT_TIMEOUT:2s}
+      read-timeout: ${ACCOUNTING_API_READ_TIMEOUT:5s}
+      security:
+        mtls-enabled: true
+        allow-insecure-http: false
+        ssl-bundle: accounting-api-client
+      contract:
+        idempotency-header: ${ACCOUNTING_API_IDEMPOTENCY_HEADER:Idempotency-Key}
+
+    # Confirmation autoritative TFJ par consultation Core Banking.
+    tfj:
+      lookup:
+        enabled: true
+        base-url: ${AMPLITUDE_TFJ_BASE_URL:https://localhost:9443}
+        lookup-path: ${AMPLITUDE_TFJ_LOOKUP_PATH:/api/v1/end-of-day-confirmations}
+        connect-timeout: ${AMPLITUDE_TFJ_CONNECT_TIMEOUT:2s}
+        read-timeout: ${AMPLITUDE_TFJ_READ_TIMEOUT:5s}
+        security:
+          mtls-enabled: true
+          allow-insecure-http: false
+          ssl-bundle: accounting-api-client
+      webhook:
+        # Active uniquement apres qualification du producteur et de la cle HMAC.
+        enabled: false
+        signature-keys-base64: {}
+
+    # Consultation autoritative du statut partenaire pour l'eligibilite T1.
+    tresorpay-status:
+      enabled: true
+      base-url: ${TRESORPAY_STATUS_BASE_URL}
+      status-path: "${TRESORPAY_STATUS_PATH:/api/v1/payments/{reference}/status}"
+      connect-timeout: ${TRESORPAY_STATUS_CONNECT_TIMEOUT:2s}
+      read-timeout: ${TRESORPAY_STATUS_READ_TIMEOUT:5s}
+      security:
+        oauth2-registration-id: tresorpay-status
+        ssl-bundle: tresorpay-status-client
