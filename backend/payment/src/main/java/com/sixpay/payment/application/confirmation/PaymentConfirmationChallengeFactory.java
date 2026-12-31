@@ -56,11 +56,8 @@ public final class PaymentConfirmationChallengeFactory {
                 || !payment.toState().financialInstitutionCode().equals(snapshot.financialInstitutionCode())) {
             throw new IllegalArgumentException("Financial snapshot conflicts with Payment identity");
         }
-        if (payment.toState().multiEntrySelected()) {
-            payment.toState().financialAuthorization().orElseThrow().requirePayment(payment.toState(), snapshot);
-            return requireBinding(payment);
-        }
-        return requireBinding(payment).withFinancialSnapshot(snapshot);
+        payment.toState().financialAuthorization().orElseThrow().requirePayment(payment.toState(), snapshot);
+        return requireBinding(payment);
     }
 
     public static ConfirmationChallenge fromBankResult(

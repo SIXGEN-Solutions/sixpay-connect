@@ -42,7 +42,6 @@ public final class PaymentFinancialPreparationService {
 
     public Payment prepare(Payment payment, CorrelationId correlation, Instant deadline) {
         var state = payment.toState();
-        if (!state.multiEntrySelected()) return payment;
         if (state.financialAuthorization().isPresent()) return requireFrozen(payment);
         if (payment.status() != PaymentStatus.PENDING_CONFIRMATION || state.confirmationChallenge().isPresent()) {
             throw new IllegalStateException("Financial preparation must precede OTP");
@@ -78,7 +77,6 @@ public final class PaymentFinancialPreparationService {
     }
 
     public Payment requireFrozen(Payment payment) {
-        if (!payment.toState().multiEntrySelected()) return payment;
         var state = payment.toState();
         state.financialAuthorization().orElseThrow(() -> new IllegalStateException("Financial authorization not frozen"))
                 .requirePayment(state, snapshots.findByPaymentId(payment.id()).orElseThrow());

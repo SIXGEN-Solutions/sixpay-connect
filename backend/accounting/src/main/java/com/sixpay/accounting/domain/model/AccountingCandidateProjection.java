@@ -52,10 +52,8 @@ public record AccountingCandidateProjection(
         paymentOccurredAt = Objects.requireNonNull(paymentOccurredAt, "paymentOccurredAt");
         candidateCreatedAt = Objects.requireNonNull(candidateCreatedAt, "candidateCreatedAt");
         entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
-        if (AccountingFrozenEntries.isV2(financialSnapshotVersion)) {
-            AccountingFrozenEntries.validateV2(debtorAccountReference, creditorAccountReference,
-                    amount, currency, financialSnapshotFinalizedAt, entries);
-        }
+        AccountingFrozenEntries.validate(financialSnapshotVersion, debtorAccountReference,
+                creditorAccountReference, amount, currency, financialSnapshotFinalizedAt, entries);
     }
 
     public static AccountingCandidateProjection from(PaymentT0FinalizedForAccounting event, Instant projectedAt) {

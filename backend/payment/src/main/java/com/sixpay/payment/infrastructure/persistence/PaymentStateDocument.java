@@ -30,6 +30,7 @@ record PaymentStateDocument(
         FinancialInstitutionCode financialInstitutionCode,
         DebtorAccountReference debtorAccountReference,
         Money requestedAmount,
+        // Persisted schema-v8 marker, not a domain selector.
         Boolean multiEntrySelected,
         FinancialAuthorizationContext financialAuthorization,
         TreasuryAllocationIntent treasuryAllocationIntent,
@@ -133,7 +134,7 @@ record PaymentStateDocument(
                 state.optionalFinancialInstitutionCode().orElse(null),
                 state.optionalDebtorAccountReference().orElse(null),
                 state.requestedAmount(),
-                state.multiEntrySelected(),
+                true,
                 state.financialAuthorization().orElse(null),
                 state.treasuryAllocationIntent(),
                 state.allocationIntentFingerprint(),
@@ -163,55 +164,10 @@ record PaymentStateDocument(
     }
 
     private void validateSchemaCompatibility() {
-        if (schemaVersion < 8 && (Boolean.TRUE.equals(multiEntrySelected) || financialAuthorization != null)) {
-            throw new PaymentPersistenceException("Legacy Payment state cannot contain v2 authorization");
+        if (schemaVersion != CURRENT_SCHEMA_VERSION || !Boolean.TRUE.equals(multiEntrySelected)) {
+            throw new PaymentPersistenceException("Payment requires the dynamic financial state schema");
         }
-        if (schemaVersion < 1
-                || schemaVersion > CURRENT_SCHEMA_VERSION) {
-            throw new PaymentPersistenceException(
-                    "Unsupported Payment state schema version: "
-                            + schemaVersion
-            );
-        }
-
-        if (schemaVersion == 1
-                && (initiationContext != null
-                || customerConfirmationEvidence != null
-                || confirmationChallenge != null)) {
-            throw new PaymentPersistenceException(
-                    "Legacy Payment state payload must not contain "
-                            + "initiation, confirmation evidence or challenge"
-            );
-        }
-
-        if (schemaVersion == 2
-                && confirmationChallenge != null) {
-            throw new PaymentPersistenceException(
-                    "Payment state schema version 2 must not contain "
-                            + "confirmation challenge state"
-            );
-        }
-
-        if (schemaVersion < 5
-                && sixpayAuthorizationDecision != null) {
-            throw new PaymentPersistenceException(
-                    "Payment state schema version "
-                            + schemaVersion
-                            + " must not contain a SIXPAY authorization decision"
-            );
-        }
-
-        if (schemaVersion < 6
-                && paymentEventOutcomeEvidence != null) {
-            throw new PaymentPersistenceException(
-                    "Payment state schema version "
-                            + schemaVersion
-                            + " must not contain atomic Payment event evidence"
-            );
-        }
-
-        if (schemaVersion >= 4
-                && bankingVerificationEvidence != null
+        if (bankingVerificationEvidence != null
                 && bankingVerificationEvidence.outcome()
                         == BankingVerificationOutcome.VERIFIED
                 && (bankingVerificationEvidence
@@ -228,30 +184,13 @@ record PaymentStateDocument(
             );
         }
 
-        if (schemaVersion >= 2
-                && status == PaymentStatus.PENDING_CONFIRMATION
+        if (status == PaymentStatus.PENDING_CONFIRMATION
                 && initiationContext == null) {
             throw new PaymentPersistenceException(
                     "Payment state schema version "
                             + schemaVersion
                             + " requires initiation context for "
                             + "PENDING_CONFIRMATION"
-            );
-        }
-
-        /*
-         * Schema v2 predates ConfirmationChallenge. Preserve its historical
-         * representation exactly: any state beyond RECEIVED or
-         * PENDING_CONFIRMATION requires CustomerConfirmationEvidence.
-         */
-        if (schemaVersion == 2
-                && initiationContext != null
-                && status != PaymentStatus.RECEIVED
-                && status != PaymentStatus.PENDING_CONFIRMATION
-                && customerConfirmationEvidence == null) {
-            throw new PaymentPersistenceException(
-                    "Payment state schema version 2 requires confirmation "
-                            + "evidence after confirmation"
             );
         }
 
@@ -264,8 +203,7 @@ record PaymentStateDocument(
          * REJECTED and FAILED are intentionally excluded because both can be
          * reached before successful OTP confirmation.
          */
-        if (schemaVersion >= 3
-                && initiationContext != null
+        if (initiationContext != null
                 && requiresVerifiedConfirmation(status)
                 && customerConfirmationEvidence == null
                 && !hasVerifiedConfirmationChallenge()) {
@@ -325,7 +263,6 @@ record PaymentStateDocument(
                 .financialInstitutionCode(financialInstitutionCode)
                 .debtorAccountReference(debtorAccountReference)
                 .requestedAmount(requestedAmount)
-                .multiEntrySelected(Boolean.TRUE.equals(multiEntrySelected))
                 .financialAuthorization(financialAuthorization)
                 .treasuryAllocationIntent(treasuryAllocationIntent)
                 .allocationIntentFingerprint(

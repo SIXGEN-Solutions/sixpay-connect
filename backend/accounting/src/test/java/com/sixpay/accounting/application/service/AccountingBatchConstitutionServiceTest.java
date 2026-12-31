@@ -1,12 +1,10 @@
 package com.sixpay.accounting.application.service;
 
 import com.sixpay.accounting.application.port.output.AccountingCandidateProjectionRepository;
-import com.sixpay.accounting.application.port.output.PaymentAccountingCandidateSource;
 import com.sixpay.accounting.domain.model.AccountingCandidateProjection;
 import com.sixpay.accounting.domain.model.AccountingBatch;
 import com.sixpay.accounting.domain.model.AccountingBatchId;
 import com.sixpay.accounting.domain.model.AccountingBatchIdempotencyKey;
-import com.sixpay.accounting.domain.model.AccountingPaymentCandidate;
 import com.sixpay.accounting.domain.model.TresorPayPaymentStatusEvidence;
 import com.sixpay.accounting.domain.policy.AccountingCutoffMode;
 import com.sixpay.accounting.domain.policy.DailyAccountingCutoffPolicy;
@@ -39,12 +37,12 @@ class AccountingBatchConstitutionServiceTest {
 
     @Test
     void persistsOnlyUnassignedCandidates() {
-        AccountingPaymentCandidate first =
+        AccountingCandidateProjection first =
                 candidate(
                         "7ed75090-8af7-4dfa-9b62-8e4dca73501a",
                         "PAY-1"
                 );
-        AccountingPaymentCandidate second =
+        AccountingCandidateProjection second =
                 candidate(
                         "43d7e460-4ca7-4ed1-8603-9f11fb62dd65",
                         "PAY-2"
@@ -58,10 +56,10 @@ class AccountingBatchConstitutionServiceTest {
 
         AccountingBatchConstitutionService service =
                 service(
-                        window -> List.of(
+                        new FakeCandidateProjectionRepository(List.of(
                                 first,
                                 second
-                        ),
+                        )),
                         repository
                 );
 
@@ -86,7 +84,7 @@ class AccountingBatchConstitutionServiceTest {
 
     @Test
     void returnsExistingBatchForSameIdempotencyKey() {
-        AccountingPaymentCandidate first =
+        AccountingCandidateProjection first =
                 candidate(
                         "7ed75090-8af7-4dfa-9b62-8e4dca73501a",
                         "PAY-1"
@@ -97,7 +95,7 @@ class AccountingBatchConstitutionServiceTest {
 
         AccountingBatchConstitutionService service =
                 service(
-                        window -> List.of(first),
+                        new FakeCandidateProjectionRepository(List.of(first)),
                         repository
                 );
 
@@ -126,7 +124,7 @@ class AccountingBatchConstitutionServiceTest {
     }
 
     private static AccountingBatchConstitutionService service(
-            PaymentAccountingCandidateSource source,
+            AccountingCandidateProjectionRepository source,
             AccountingBatchRepository repository
     ) {
         Clock clock = Clock.fixed(
@@ -149,25 +147,30 @@ class AccountingBatchConstitutionServiceTest {
         );
     }
 
-    private static AccountingPaymentCandidate candidate(
+    private static AccountingCandidateProjection candidate(
             String id,
             String reference
     ) {
-        return new AccountingPaymentCandidate(
+        return new AccountingCandidateProjection(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
                 UUID.fromString(id),
                 reference,
                 "TRESORPAY",
                 "LAREGIONALE",
-                UUID.nameUUIDFromBytes(("snapshot-" + reference).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
-                "v1",
+                "AMP-" + reference,
                 Instant.parse("2026-08-07T12:03:00Z"),
-                "DEBTOR-" + reference,
-                "TREASURY-" + reference,
+                LocalDate.of(2026, 8, 7),
+                UUID.nameUUIDFromBytes(("snapshot-" + reference).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                "v2",
+                Instant.parse("2026-08-07T12:03:00Z"),
+                "00001-12345678901-42",
+                "00001-98765432109-17",
                 new BigDecimal("10000"),
                 Currency.getInstance("XAF"),
                 Instant.parse("2026-08-07T12:00:00Z"),
-                LocalDate.of(2026, 8, 7),
-                "AMP-" + reference,
+                Instant.parse("2026-08-07T12:03:00Z"),
+                null,
                 new TresorPayPaymentStatusEvidence(
                         reference,
                         "TX-" + reference,
@@ -183,17 +186,17 @@ class AccountingBatchConstitutionServiceTest {
                         "corr-" + reference
                 ),
                 List.of(
-                        new AccountingPaymentCandidate.FrozenEntry(
+                        new AccountingCandidateProjection.Entry(
                                 UUID.nameUUIDFromBytes(("debit-" + reference).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
-                                1, "DEBIT", "DEBTOR-" + reference,
+                                1, "DEBIT", "00001-12345678901-42",
                                 new BigDecimal("10000"), Currency.getInstance("XAF"),
-                                Instant.parse("2026-08-07T12:03:10Z")
+                                Instant.parse("2026-08-07T12:03:00Z")
                         ),
-                        new AccountingPaymentCandidate.FrozenEntry(
+                        new AccountingCandidateProjection.Entry(
                                 UUID.nameUUIDFromBytes(("credit-" + reference).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
-                                2, "CREDIT", "TREASURY-" + reference,
+                                2, "CREDIT", "00001-98765432109-17",
                                 new BigDecimal("10000"), Currency.getInstance("XAF"),
-                                Instant.parse("2026-08-07T12:03:11Z")
+                                Instant.parse("2026-08-07T12:03:00Z")
                         )
                 )
         );
@@ -202,6 +205,13 @@ class AccountingBatchConstitutionServiceTest {
 
     private static final class FakeCandidateProjectionRepository
             implements AccountingCandidateProjectionRepository {
+        private final List<AccountingCandidateProjection> candidates;
+        private final Map<UUID, UUID> assignments = new LinkedHashMap<>();
+
+        private FakeCandidateProjectionRepository(List<AccountingCandidateProjection> candidates) {
+            this.candidates = candidates;
+        }
+
         @Override
         public Optional<AccountingCandidateProjection> findByEventId(UUID eventId) {
             return Optional.empty();
@@ -217,7 +227,7 @@ class AccountingBatchConstitutionServiceTest {
         @Override
         public List<AccountingCandidateProjection> findEligibleUnbatched(
                 com.sixpay.accounting.domain.policy.AccountingSelectionWindow window) {
-            return List.of();
+            return candidates;
         }
         @Override
         public List<AccountingCandidateProjection> findUnbatchedForVerification(
@@ -227,7 +237,12 @@ class AccountingBatchConstitutionServiceTest {
         @Override
         public void recordTresorPayEvidence(UUID paymentId, TresorPayPaymentStatusEvidence evidence) {}
         @Override
-        public void assignToBatch(UUID paymentId, UUID batchId) {}
+        public void assignToBatch(UUID paymentId, UUID batchId) {
+            UUID previous = assignments.putIfAbsent(paymentId, batchId);
+            if (previous != null && !previous.equals(batchId)) {
+                throw new IllegalStateException("candidate already assigned");
+            }
+        }
     }
 
     private static final class FakeRepository

@@ -116,10 +116,8 @@ public class PaymentAtomicPersistenceAdapter
                         outcome.accountingDate(),
                         outcome.observedAt()
                 );
-                if (persisted.toState().multiEntrySelected()) {
-                    var snapshot = financialSnapshotRepository.findByPaymentId(persisted.id()).orElseThrow();
-                    accountingFacts.add(domainEventMapper.toAccountingOutboxEntity(persisted, outcome, snapshot, stagedAt));
-                }
+                var snapshot = financialSnapshotRepository.findByPaymentId(persisted.id()).orElseThrow();
+                accountingFacts.add(domainEventMapper.toAccountingOutboxEntity(persisted, outcome, snapshot, stagedAt));
             }
         }
 

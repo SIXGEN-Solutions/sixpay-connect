@@ -1,7 +1,7 @@
 package com.sixpay.accounting.application.service;
 
 import com.sixpay.accounting.domain.model.AccountingBatchItem;
-import com.sixpay.accounting.domain.model.AccountingPaymentCandidate;
+import com.sixpay.accounting.domain.model.AccountingCandidateProjection;
 import com.sixpay.accounting.domain.model.TresorPayPaymentStatusEvidence;
 import org.junit.jupiter.api.Test;
 
@@ -19,38 +19,40 @@ class AccountingBatchSnapshotContentTest {
     @Test
     void batchItemCopiesFinalizedFinancialSnapshotFacts() {
         UUID snapshotId = UUID.randomUUID();
-        AccountingPaymentCandidate candidate = new AccountingPaymentCandidate(
-                UUID.randomUUID(),
+        AccountingCandidateProjection candidate = new AccountingCandidateProjection(
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                 "PAY-T13-001",
                 "TRESORPAY",
                 "LAREGIONALE",
+                "RB-T13-001", Instant.parse("2026-08-11T11:59:00Z"),
+                LocalDate.of(2026, 8, 11),
                 snapshotId,
-                "v1",
+                "v2",
                 Instant.parse("2026-08-11T11:59:00Z"),
-                "DEBTOR-001",
-                "TREASURY-001",
+                "00001-12345678901-42",
+                "00001-98765432109-17",
                 new BigDecimal("1000.00"),
                 Currency.getInstance("XAF"),
                 Instant.parse("2026-08-11T11:58:00Z"),
-                LocalDate.of(2026, 8, 11),
-                "RB-T13-001",
+                Instant.parse("2026-08-11T12:00:00Z"),
+                null,
                 new TresorPayPaymentStatusEvidence(
                         "PAY-T13-001", "TX-T13-001", "COMPLETED", "BANK_TRANSFER", "RB-T13-001",
                         true, true, Instant.parse("2026-08-11T11:58:30Z"), null,
                         Instant.parse("2026-08-11T12:00:00Z"), "PAY-T13-001", "corr-t13"),
                 List.of(
-                        new AccountingPaymentCandidate.FrozenEntry(UUID.randomUUID(), 1, "DEBIT", "DEBTOR-001",
-                                new BigDecimal("1000.00"), Currency.getInstance("XAF"), Instant.parse("2026-08-11T11:59:01Z")),
-                        new AccountingPaymentCandidate.FrozenEntry(UUID.randomUUID(), 2, "CREDIT", "TREASURY-001",
-                                new BigDecimal("1000.00"), Currency.getInstance("XAF"), Instant.parse("2026-08-11T11:59:02Z"))
+                        new AccountingCandidateProjection.Entry(UUID.randomUUID(), 1, "DEBIT", "00001-12345678901-42",
+                                new BigDecimal("1000.00"), Currency.getInstance("XAF"), Instant.parse("2026-08-11T11:59:00Z")),
+                        new AccountingCandidateProjection.Entry(UUID.randomUUID(), 2, "CREDIT", "00001-98765432109-17",
+                                new BigDecimal("1000.00"), Currency.getInstance("XAF"), Instant.parse("2026-08-11T11:59:00Z"))
                 )
         );
 
         AccountingBatchItem item = AccountingBatchItem.from(candidate);
         assertEquals(snapshotId, item.financialSnapshotId());
-        assertEquals("v1", item.financialSnapshotVersion());
-        assertEquals("DEBTOR-001", item.debtorAccountReference());
-        assertEquals("TREASURY-001", item.creditorAccountReference());
+        assertEquals("v2", item.financialSnapshotVersion());
+        assertEquals("00001-12345678901-42", item.debtorAccountReference());
+        assertEquals("00001-98765432109-17", item.creditorAccountReference());
         assertEquals(2, item.entries().size());
         assertEquals("DEBIT", item.entries().get(0).direction());
         assertEquals("CREDIT", item.entries().get(1).direction());

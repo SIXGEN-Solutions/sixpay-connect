@@ -96,6 +96,9 @@ public final class PaymentFinancialEventSnapshot {
                 32,
                 "Snapshot version"
         );
+        if (!MULTI_ENTRY_VERSION.equals(this.snapshotVersion)) {
+            throw new IllegalArgumentException("Unsupported financial snapshot version");
+        }
         this.status = Objects.requireNonNull(
                 status,
                 "Financial snapshot status"
@@ -261,13 +264,11 @@ public final class PaymentFinancialEventSnapshot {
             );
         }
 
-        if (MULTI_ENTRY_VERSION.equals(snapshotVersion)) {
-            try {
-                FinancialSnapshotV2Rules.validate(debtorAccountReference, creditorAccountReference,
-                        requestedAmount, entries, validated);
-            } catch (IllegalArgumentException exception) {
-                throw new IllegalStateException("Cannot finalize invalid v2 financial snapshot", exception);
-            }
+        try {
+            FinancialSnapshotV2Rules.validate(debtorAccountReference, creditorAccountReference,
+                    requestedAmount, entries, validated);
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalStateException("Cannot finalize invalid v2 financial snapshot", exception);
         }
 
         status = FinancialSnapshotStatus.FINALIZED;
@@ -322,10 +323,8 @@ public final class PaymentFinancialEventSnapshot {
                             + "a valid finalizedAt"
             );
         }
-        if (MULTI_ENTRY_VERSION.equals(snapshotVersion)) {
-            FinancialSnapshotV2Rules.validate(debtorAccountReference, creditorAccountReference,
-                    requestedAmount, entries, finalizedAt);
-        }
+        FinancialSnapshotV2Rules.validate(debtorAccountReference, creditorAccountReference,
+                requestedAmount, entries, finalizedAt);
     }
 
     private void sortEntries() {

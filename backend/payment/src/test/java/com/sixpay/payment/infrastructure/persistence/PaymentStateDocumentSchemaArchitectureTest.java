@@ -30,53 +30,11 @@ class PaymentStateDocumentSchemaArchitectureTest {
                 "validateSchemaCompatibility()"
         ));
 
-        /*
-         * Schema v1 remains readable but must not contain fields
-         * introduced by later Payment-state schemas.
-         */
-        assertTrue(source.contains(
-                "Legacy Payment state payload must not contain"
-        ));
-
-        /*
-         * Schema v2 remains backward compatible but must never contain
-         * ConfirmationChallenge, which is introduced only by schema v3.
-         */
-        assertTrue(source.contains(
-                "schemaVersion == 2"
-        ));
-
-        assertTrue(source.contains(
-                "confirmationChallenge != null"
-        ));
-
-        assertTrue(source.contains(
-                "Payment state schema version 2 must not contain"
-        ));
-
-        /*
-         * Schema v2 preserves the legacy confirmation representation.
-         */
-        assertTrue(source.contains(
-                "schemaVersion == 2"
-        ));
-
-        assertTrue(source.contains(
-                "requires initiation context for"
-        ));
-
-        assertTrue(source.contains(
-                "Payment state schema version 2 requires confirmation"
-        ));
-
-        /*
-         * Starting with schema v3, a VERIFIED ConfirmationChallenge is a
-         * valid post-confirmation proof and BANKING_VERIFICATION_PENDING
-         * remains a legitimate pre-confirmation state.
-         */
-        assertTrue(source.contains(
-                "schemaVersion >= 3"
-        ));
+        // Only the dynamic schema is accepted; no fallback to historical layouts.
+        assertTrue(source.contains("schemaVersion != CURRENT_SCHEMA_VERSION"));
+        assertTrue(source.contains("!Boolean.TRUE.equals(multiEntrySelected)"));
+        assertTrue(source.contains("Payment requires the dynamic financial state schema"));
+        assertTrue(source.contains("requires initiation context for"));
 
         assertTrue(source.contains(
                 "requiresVerifiedConfirmation(status)"
@@ -118,9 +76,6 @@ class PaymentStateDocumentSchemaArchitectureTest {
          * LOT 1.R4 — schema v4 persists the canonical Customer Verification
          * banking references as part of BankingVerificationSnapshot.
          */
-        assertTrue(source.contains(
-                "schemaVersion >= 4"
-        ));
 
         assertTrue(source.contains(
                 "customerReferenceOptional()"
@@ -142,13 +97,6 @@ class PaymentStateDocumentSchemaArchitectureTest {
                 "SixpayAuthorizationDecisionSnapshot sixpayAuthorizationDecision"
         ));
 
-        assertTrue(source.contains(
-                "schemaVersion < 5"
-        ));
-
-        assertTrue(source.contains(
-                "must not contain a SIXPAY authorization decision"
-        ));
 
         assertTrue(source.contains(
                 ".sixpayAuthorizationDecision(sixpayAuthorizationDecision)"

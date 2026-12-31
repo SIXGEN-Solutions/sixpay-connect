@@ -9,7 +9,6 @@ import com.sixpay.payment.domain.model.evidence.SixpayAuthorizationDecisionSnaps
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PaymentStateDocumentV5Test {
@@ -36,8 +35,9 @@ class PaymentStateDocumentV5Test {
                 PaymentStateDocument.from(payment.toState());
 
         PaymentState restored = document.toState();
-        assertFalse(restored.multiEntrySelected());
-        assertTrue(restored.financialAuthorization().isEmpty());
+        assertTrue(document.multiEntrySelected());
+        assertTrue(restored.financialAuthorization().isPresent());
+        assertEquals(payment.toState().financialAuthorization(), restored.financialAuthorization());
 
         assertEquals(
                 PaymentStatus.FUNDS_CONTROL_PENDING,

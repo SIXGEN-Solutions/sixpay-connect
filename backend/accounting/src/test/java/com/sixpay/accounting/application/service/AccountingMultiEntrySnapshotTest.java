@@ -25,12 +25,12 @@ class AccountingMultiEntrySnapshotTest {
     void allEightAgencyCombinationsReachT1WithoutLosingOrMergingEntries() {
         for (int mask = 0; mask < 8; mask++) {
             var event = event(UUID.randomUUID(), mask, 3);
-            var candidate = candidate(event);
-            var projection = AccountingCandidateProjection.from(event, T0);
-            var item = AccountingBatchItem.from(candidate);
-            var key = new AccountingBatchIdempotencyKeyFactory().create("LRB", DATE, List.of(candidate));
+            var projection = candidate(event);
+            var item = AccountingBatchItem.from(projection);
+            var key = new AccountingBatchIdempotencyKeyFactory()
+                    .createFromProjections("LRB", DATE, List.of(projection));
             assertEquals(key, new AccountingBatchIdempotencyKeyFactory()
-                    .createFromProjections("LRB", DATE, List.of(projection)));
+                    .createFromProjections("LRB", DATE, List.of(AccountingCandidateProjection.from(event, T0))));
             var batch = new AccountingBatch(AccountingBatchId.newId(), key, DATE, "LRB", T0,
                     AccountingBatchStatus.NOT_COMPLETED, List.of(item));
             var request = new AccountingApiMapper().toRequest(batch);
@@ -121,25 +121,25 @@ class AccountingMultiEntrySnapshotTest {
     }
 
     @Test
-    void legacyContractStillRejectsMoreThanTwoEntries() {
+    void rejectsLegacySnapshotAtAnyCardinality() {
         var v2 = event(UUID.randomUUID(), 0, 3);
         assertThrows(IllegalArgumentException.class, () -> create(v2.eventId(), "v1",
                 v2.creditorAccountReference(), v2.entries()));
         var v1 = event(UUID.randomUUID(), 0, 1);
-        assertEquals(2, create(v1.eventId(), "v1", v1.creditorAccountReference(), v1.entries()).entries().size());
+        assertThrows(IllegalArgumentException.class,
+                () -> create(v1.eventId(), "v1", v1.creditorAccountReference(), v1.entries()));
     }
 
-    private static AccountingPaymentCandidate candidate(PaymentT0FinalizedForAccounting event) {
+    private static AccountingCandidateProjection candidate(PaymentT0FinalizedForAccounting event) {
         var status = new TresorPayPaymentStatusEvidence("PAY-V2", "TX", "COMPLETED", "BANK_TRANSFER",
                 "BANK-REF", true, true, T0, null, T0, "PAY-V2", "corr");
-        return new AccountingPaymentCandidate(event.paymentId(), event.publicPaymentReference(),
-                event.partnerId(), event.financialInstitutionCode(), event.financialSnapshotId(),
-                event.financialSnapshotVersion(), event.financialSnapshotFinalizedAt(),
-                event.debtorAccountReference(), event.creditorAccountReference(), event.amount(),
-                event.currency(), event.paymentOccurredAt(), DATE, event.bankReference(), status,
-                event.entries().stream().map(x -> new AccountingPaymentCandidate.FrozenEntry(
-                        x.entrySnapshotId(), x.sequence(), x.direction(), x.accountReference(),
-                        x.amount(), x.currency(), x.createdAt())).toList());
+        var p = AccountingCandidateProjection.from(event, T0);
+        return new AccountingCandidateProjection(p.id(), p.eventId(), p.paymentId(), p.publicPaymentReference(),
+                p.partnerId(), p.financialInstitutionCode(), p.bankReference(), p.t0ObservedAt(),
+                p.accountingBusinessDate(), p.financialSnapshotId(), p.financialSnapshotVersion(),
+                p.financialSnapshotFinalizedAt(), p.debtorAccountReference(), p.creditorAccountReference(),
+                p.amount(), p.currency(), p.paymentOccurredAt(), p.candidateCreatedAt(), p.batchId(), status,
+                p.entries());
     }
 
     private static PaymentT0FinalizedForAccounting event(UUID eventId, int mask, int count) {

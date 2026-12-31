@@ -1,6 +1,6 @@
 package com.sixpay.accounting.application.service;
 
-import com.sixpay.accounting.domain.model.AccountingPaymentCandidate;
+import com.sixpay.accounting.domain.model.AccountingCandidateProjection;
 import com.sixpay.accounting.domain.model.TresorPayPaymentStatusEvidence;
 import org.junit.jupiter.api.Test;
 
@@ -20,22 +20,22 @@ class AccountingBatchIdempotencyKeyFactoryTest {
 
     @Test
     void keyIsStableRegardlessOfCandidateOrder() {
-        AccountingPaymentCandidate first = candidate(
+        AccountingCandidateProjection first = candidate(
                 "7ed75090-8af7-4dfa-9b62-8e4dca73501a",
                 "PAY-1"
         );
-        AccountingPaymentCandidate second = candidate(
+        AccountingCandidateProjection second = candidate(
                 "43d7e460-4ca7-4ed1-8603-9f11fb62dd65",
                 "PAY-2"
         );
 
-        var key1 = factory.create(
+        var key1 = factory.createFromProjections(
                 "LAREGIONALE",
                 LocalDate.of(2026, 8, 7),
                 List.of(first, second)
         );
 
-        var key2 = factory.create(
+        var key2 = factory.createFromProjections(
                 "LAREGIONALE",
                 LocalDate.of(2026, 8, 7),
                 List.of(second, first)
@@ -44,25 +44,30 @@ class AccountingBatchIdempotencyKeyFactoryTest {
         assertEquals(key1, key2);
     }
 
-    private static AccountingPaymentCandidate candidate(
+    private static AccountingCandidateProjection candidate(
             String paymentId,
             String reference
     ) {
-        return new AccountingPaymentCandidate(
+        return new AccountingCandidateProjection(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
                 UUID.fromString(paymentId),
                 reference,
                 "TRESORPAY",
                 "LAREGIONALE",
-                UUID.nameUUIDFromBytes(("snapshot-" + reference).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
-                "v1",
+                "AMP-" + reference,
                 Instant.parse("2026-08-07T12:03:00Z"),
-                "DEBTOR-" + reference,
-                "TREASURY-" + reference,
+                LocalDate.of(2026, 8, 7),
+                UUID.nameUUIDFromBytes(("snapshot-" + reference).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                "v2",
+                Instant.parse("2026-08-07T12:03:00Z"),
+                "00001-12345678901-42",
+                "00001-98765432109-17",
                 new BigDecimal("10000"),
                 Currency.getInstance("XAF"),
                 Instant.parse("2026-08-07T12:00:00Z"),
-                LocalDate.of(2026, 8, 7),
-                "AMP-" + reference,
+                Instant.parse("2026-08-07T12:03:00Z"),
+                null,
                 new TresorPayPaymentStatusEvidence(
                         reference,
                         "TX-" + reference,
@@ -78,17 +83,17 @@ class AccountingBatchIdempotencyKeyFactoryTest {
                         "corr-" + reference
                 ),
                 List.of(
-                        new AccountingPaymentCandidate.FrozenEntry(
+                        new AccountingCandidateProjection.Entry(
                                 UUID.nameUUIDFromBytes(("debit-" + reference).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
-                                1, "DEBIT", "DEBTOR-" + reference,
+                                1, "DEBIT", "00001-12345678901-42",
                                 new BigDecimal("10000"), Currency.getInstance("XAF"),
-                                Instant.parse("2026-08-07T12:03:10Z")
+                                Instant.parse("2026-08-07T12:03:00Z")
                         ),
-                        new AccountingPaymentCandidate.FrozenEntry(
+                        new AccountingCandidateProjection.Entry(
                                 UUID.nameUUIDFromBytes(("credit-" + reference).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
-                                2, "CREDIT", "TREASURY-" + reference,
+                                2, "CREDIT", "00001-98765432109-17",
                                 new BigDecimal("10000"), Currency.getInstance("XAF"),
-                                Instant.parse("2026-08-07T12:03:11Z")
+                                Instant.parse("2026-08-07T12:03:00Z")
                         )
                 )
         );

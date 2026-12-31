@@ -399,7 +399,15 @@ class AccountingBatchQueryControllerTest {
                 Instant.parse(
                         "2026-08-23T02:35:00Z"
                 ),
-                AccountingBatchItemStatus.PENDING
+                AccountingBatchItemStatus.PENDING,
+                UUID.randomUUID(), "v2", Instant.parse("2026-08-23T02:30:00Z"),
+                "00001-12345678901-42", "00001-98765432109-17",
+                List.of(
+                        new AccountingBatchItemEntry(UUID.randomUUID(), 1, "DEBIT",
+                                "00001-12345678901-42", new BigDecimal("1500.00"), Currency.getInstance("XAF"), Instant.parse("2026-08-23T02:30:00Z")),
+                        new AccountingBatchItemEntry(UUID.randomUUID(), 2, "CREDIT",
+                                "00001-98765432109-17", new BigDecimal("1500.00"), Currency.getInstance("XAF"), Instant.parse("2026-08-23T02:30:00Z"))
+                )
         );
     }
 

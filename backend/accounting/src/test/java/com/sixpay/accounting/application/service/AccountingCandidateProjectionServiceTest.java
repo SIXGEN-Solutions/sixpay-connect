@@ -45,12 +45,12 @@ class AccountingCandidateProjectionServiceTest {
                 eventId, Instant.parse("2026-08-11T12:00:00Z"),1,paymentId,
                 "REF-DGI-2026-0042","TRESORPAY","LRB","POSTED_PENDING_TFJ","COMPLETED",
                 "RB-2026081100045",Instant.parse("2026-08-11T11:59:00Z"),LocalDate.of(2026,8,11),
-                snapshotId,"v1",Instant.parse("2026-08-11T11:59:30Z"),
-                "DEBTOR-REF","TREASURY-REF",new BigDecimal("1000.00"),Currency.getInstance("XAF"),
+                snapshotId,"v2",Instant.parse("2026-08-11T11:59:30Z"),
+                "00001-12345678901-42","00001-98765432109-17",new BigDecimal("1000.00"),Currency.getInstance("XAF"),
                 Instant.parse("2026-08-11T11:58:00Z"),
                 List.of(
-                        new PaymentT0FinalizedForAccounting.Entry(UUID.randomUUID(),1,"DEBIT","DEBTOR-REF",new BigDecimal("1000.00"),Currency.getInstance("XAF"),Instant.parse("2026-08-11T11:59:10Z")),
-                        new PaymentT0FinalizedForAccounting.Entry(UUID.randomUUID(),2,"CREDIT","TREASURY-REF",new BigDecimal("1000.00"),Currency.getInstance("XAF"),Instant.parse("2026-08-11T11:59:11Z"))
+                        new PaymentT0FinalizedForAccounting.Entry(UUID.nameUUIDFromBytes((snapshotId + ":1").getBytes(java.nio.charset.StandardCharsets.UTF_8)),1,"DEBIT","00001-12345678901-42",new BigDecimal("1000.00"),Currency.getInstance("XAF"),Instant.parse("2026-08-11T11:59:10Z")),
+                        new PaymentT0FinalizedForAccounting.Entry(UUID.nameUUIDFromBytes((snapshotId + ":2").getBytes(java.nio.charset.StandardCharsets.UTF_8)),2,"CREDIT","00001-98765432109-17",new BigDecimal("1000.00"),Currency.getInstance("XAF"),Instant.parse("2026-08-11T11:59:11Z"))
                 )
         );
     }

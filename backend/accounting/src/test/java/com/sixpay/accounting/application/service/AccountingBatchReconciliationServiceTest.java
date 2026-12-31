@@ -7,6 +7,7 @@ import com.sixpay.accounting.domain.model.AccountingBatch;
 import com.sixpay.accounting.domain.model.AccountingBatchId;
 import com.sixpay.accounting.domain.model.AccountingBatchIdempotencyKey;
 import com.sixpay.accounting.domain.model.AccountingBatchItem;
+import com.sixpay.accounting.domain.model.AccountingBatchItemEntry;
 import com.sixpay.accounting.domain.model.AccountingBatchItemStatus;
 import com.sixpay.accounting.domain.model.AccountingBatchStatus;
 import com.sixpay.accounting.domain.model.AccountingBatchTracking;
@@ -256,7 +257,15 @@ class AccountingBatchReconciliationServiceTest {
                                 Instant.parse(
                                         "2026-08-07T12:05:00Z"
                                 ),
-                                AccountingBatchItemStatus.PENDING
+                                AccountingBatchItemStatus.PENDING,
+                                UUID.randomUUID(), "v2", Instant.parse("2026-08-07T12:00:00Z"),
+                                "00001-12345678901-42", "00001-98765432109-17",
+                                List.of(
+                                        new AccountingBatchItemEntry(UUID.randomUUID(), 1, "DEBIT",
+                                                "00001-12345678901-42", new BigDecimal("10000"), Currency.getInstance("XAF"), Instant.parse("2026-08-07T12:00:00Z")),
+                                        new AccountingBatchItemEntry(UUID.randomUUID(), 2, "CREDIT",
+                                                "00001-98765432109-17", new BigDecimal("10000"), Currency.getInstance("XAF"), Instant.parse("2026-08-07T12:00:00Z"))
+                                )
                         )
                 )
         );

@@ -31,16 +31,16 @@ class AmplitudePaymentEventMapperTest {
     @Test
     void mapsFinalizedSnapshotToReducedAmplitudePaymentEvent() {
         AmplitudePaymentEventRequest request =
-                mapper.toRequest(
+                mapper.toV2Request(
                         finalizedSnapshot(),
-                        context()
+                        context(), "001"
                 );
 
         assertEquals(
                 "PAY-01ARZ3NDEKTSV4RRFFQ69G5FAV",
                 request.paymentReference()
         );
-        assertEquals("v1", request.snapshotVersion());
+        assertEquals("v2", request.snapshotVersion());
 
         assertEquals(
                 "VIRPAY",
@@ -98,7 +98,7 @@ class AmplitudePaymentEventMapperTest {
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> mapper.toRequest(snapshot, context())
+                () -> mapper.toV2Request(snapshot, context(), "001")
         );
     }
 
@@ -109,9 +109,9 @@ class AmplitudePaymentEventMapperTest {
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> mapper.toRequest(
+                () -> mapper.toV2Request(
                         finalizedSnapshot(),
-                        invalid
+                        invalid, "001"
                 )
         );
     }
@@ -135,7 +135,7 @@ class AmplitudePaymentEventMapperTest {
                         "debtor-ref",
                         "00001-99999999999-17",
                         money(),
-                        "v1",
+                        "v2",
                         T0
                 );
 
@@ -155,12 +155,7 @@ class AmplitudePaymentEventMapperTest {
                         "00001-99999999999-17"
                 )
         );
-        snapshot.finalizeAt(T0.plusSeconds(1));
-
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> mapper.toRequest(snapshot, context())
-        );
+        assertThrows(IllegalStateException.class, () -> snapshot.finalizeAt(T0.plusSeconds(1)));
     }
 
     @Test
@@ -168,9 +163,9 @@ class AmplitudePaymentEventMapperTest {
             throws IllegalAccessException {
 
         AmplitudePaymentEventRequest request =
-                mapper.toRequest(
+                mapper.toV2Request(
                         finalizedSnapshot(),
-                        context()
+                        context(), "001"
                 );
 
         var providerEvent = request.providerEvent();
@@ -223,10 +218,9 @@ class AmplitudePaymentEventMapperTest {
     }
 
     @Test
-    void v2FreeTwoEntrySnapshotCannotEnterLegacyMapper() {
+    void v2FreeTwoEntrySnapshotUsesSameDynamicMapper() {
         var snapshot = v2(false, false);
         assertEquals(2, snapshot.entries().size());
-        assertThrows(IllegalArgumentException.class, () -> mapper.toRequest(snapshot, context()));
         var event = mapper.toV2Request(snapshot, context(), "001").providerEvent();
         assertEquals(event.debitAmount(), event.creditAmount());
     }
@@ -235,7 +229,7 @@ class AmplitudePaymentEventMapperTest {
     void v2RejectsUnqualifiedMappingAndLegacySnapshot() {
         var snapshot = v2(true, true);
         assertThrows(IllegalArgumentException.class, () -> mapper.toV2Request(snapshot, context(), "002"));
-        assertThrows(IllegalArgumentException.class, () -> mapper.toV2Request(finalizedSnapshot(), context(), "001"));
+        assertThrows(IllegalArgumentException.class, () -> draftSnapshot("v1"));
         assertThrows(IllegalArgumentException.class, () -> mapper.toV2Request(snapshot,
                 new AmplitudePaymentEventMappingContext("ABC", "VIRPAY", "SIXPAY", T0), "001"));
         assertThrows(IllegalArgumentException.class, () -> mapper.toV2Request(snapshot,
@@ -274,30 +268,14 @@ class AmplitudePaymentEventMapperTest {
     }
 
     private static PaymentFinancialEventSnapshot finalizedSnapshot() {
-        PaymentFinancialEventSnapshot snapshot =
-                draftSnapshot();
-
-        snapshot.addEntry(
-                entry(
-                        "11111111-1111-4111-8111-111111111111",
-                        1,
-                        FinancialEntryDirection.DEBIT,
-                        "00001-12345678901-42"
-                )
-        );
-        snapshot.addEntry(
-                entry(
-                        "22222222-2222-4222-8222-222222222222",
-                        2,
-                        FinancialEntryDirection.CREDIT,
-                        "00001-99999999999-17"
-                )
-        );
-        snapshot.finalizeAt(T0.plusSeconds(1));
-        return snapshot;
+        return v2(false, false);
     }
 
     private static PaymentFinancialEventSnapshot draftSnapshot() {
+        return draftSnapshot("v2");
+    }
+
+    private static PaymentFinancialEventSnapshot draftSnapshot(String version) {
         return PaymentFinancialEventSnapshot.draft(
                 UUID.fromString(
                         "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -314,7 +292,7 @@ class AmplitudePaymentEventMapperTest {
                 "00001-12345678901-42",
                 "00001-99999999999-17",
                 money(),
-                "v1",
+                version,
                 T0
         );
     }

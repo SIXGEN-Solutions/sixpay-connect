@@ -27,7 +27,6 @@ public final class PaymentState implements ValueObject {
     private final FinancialInstitutionCode financialInstitutionCode;
     private final DebtorAccountReference debtorAccountReference;
     private final Money requestedAmount;
-    private final boolean multiEntrySelected;
     private final FinancialAuthorizationContext financialAuthorization;
     private final TreasuryAllocationIntent treasuryAllocationIntent;
     private final EvidenceFingerprint allocationIntentFingerprint;
@@ -79,7 +78,6 @@ public final class PaymentState implements ValueObject {
                 builder.requestedAmount,
                 "Requested amount"
         );
-        multiEntrySelected = builder.multiEntrySelected;
         financialAuthorization = builder.financialAuthorization;
         treasuryAllocationIntent = Objects.requireNonNull(
                 builder.treasuryAllocationIntent,
@@ -148,10 +146,7 @@ public final class PaymentState implements ValueObject {
                     "Requested amount and allocation total are inconsistent"
             );
         }
-        if (!multiEntrySelected && financialAuthorization != null) {
-            throw new IllegalArgumentException("Legacy Payment cannot contain v2 authorization");
-        }
-        if (multiEntrySelected && financialAuthorization == null
+        if (financialAuthorization == null
                 && (confirmationChallenge != null || requiresVerifiedConfirmation(status)
                         || postingInstruction != null || fundsControlEvidence != null)) {
             throw new IllegalArgumentException("V2 financial authorization is required before confirmation");
@@ -675,16 +670,12 @@ public final class PaymentState implements ValueObject {
         return Optional.ofNullable(debtorAccountReference);
     }
 
-    /** Persisted layout discriminator for legacy recovery only; never a runtime feature flag. */
-    public boolean multiEntrySelected() { return multiEntrySelected; }
-
     public Optional<FinancialAuthorizationContext> financialAuthorization() {
         return Optional.ofNullable(financialAuthorization);
     }
 
     /** Amount to authorize and debit, never the business principal for v2. */
     public Money authorizedAmount() {
-        if (!multiEntrySelected) return requestedAmount;
         return financialAuthorization().orElseThrow(() ->
                 new IllegalStateException("V2 financial authorization is not frozen")).total();
     }
@@ -827,7 +818,6 @@ public final class PaymentState implements ValueObject {
                         that.debtorAccountReference
                 )
                 && requestedAmount.equals(that.requestedAmount)
-                && multiEntrySelected == that.multiEntrySelected
                 && Objects.equals(financialAuthorization, that.financialAuthorization)
                 && treasuryAllocationIntent.equals(
                         that.treasuryAllocationIntent
@@ -918,7 +908,6 @@ public final class PaymentState implements ValueObject {
                 financialInstitutionCode,
                 debtorAccountReference,
                 requestedAmount,
-                multiEntrySelected,
                 financialAuthorization,
                 treasuryAllocationIntent,
                 allocationIntentFingerprint,
@@ -968,7 +957,6 @@ public final class PaymentState implements ValueObject {
         private FinancialInstitutionCode financialInstitutionCode;
         private DebtorAccountReference debtorAccountReference;
         private Money requestedAmount;
-        private boolean multiEntrySelected;
         private FinancialAuthorizationContext financialAuthorization;
         private TreasuryAllocationIntent treasuryAllocationIntent;
         private EvidenceFingerprint allocationIntentFingerprint;
@@ -1009,7 +997,6 @@ public final class PaymentState implements ValueObject {
             financialInstitutionCode = state.financialInstitutionCode;
             debtorAccountReference = state.debtorAccountReference;
             requestedAmount = state.requestedAmount;
-            multiEntrySelected = state.multiEntrySelected;
             financialAuthorization = state.financialAuthorization;
             treasuryAllocationIntent = state.treasuryAllocationIntent;
             allocationIntentFingerprint =
@@ -1091,11 +1078,6 @@ public final class PaymentState implements ValueObject {
                 DebtorAccountReference value
         ) {
             debtorAccountReference = value;
-            return this;
-        }
-
-        public Builder multiEntrySelected(boolean value) {
-            multiEntrySelected = value;
             return this;
         }
 

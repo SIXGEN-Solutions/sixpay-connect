@@ -132,13 +132,9 @@ public class PaymentFinancialSnapshotPersistenceAdapter
                     "Completed bank outcome requires a finalized T0 financial snapshot");
         }
         int expectedEntryRows = snapshot.entries().size();
-        // The v2 domain reconstitution validates the balanced, ordered allocations.
-        // Preserve the legacy v1 two-leg invariant and reject unknown layouts.
-        boolean validEntryCount = switch (snapshot.snapshotVersion()) {
-            case "v1" -> expectedEntryRows == 2;
-            case PaymentFinancialEventSnapshot.MULTI_ENTRY_VERSION -> expectedEntryRows >= 2;
-            default -> false;
-        };
+        // The domain validates the balanced, ordered dynamic allocations.
+        boolean validEntryCount = PaymentFinancialEventSnapshot.MULTI_ENTRY_VERSION.equals(snapshot.snapshotVersion())
+                && expectedEntryRows >= 2 && expectedEntryRows <= 10;
         if (!validEntryCount) {
             throw new PaymentPersistenceException(
                     "Completed bank outcome requires a supported financial snapshot layout");

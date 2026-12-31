@@ -334,13 +334,11 @@ class PaymentFinancialSnapshotPersistenceIT {
 
     @Test
     void refusesDraftPersistence() {
+        PaymentFinancialEventSnapshot snapshot =
+                draft("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
         assertThrows(
                 PaymentPersistenceException.class,
-                () -> repository.save(
-                        draft(
-                                "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-                        )
-                )
+                () -> repository.save(snapshot)
         );
     }
 
@@ -374,7 +372,7 @@ class PaymentFinancialSnapshotPersistenceIT {
                         ),
                         1,
                         FinancialEntryDirection.DEBIT,
-                        "debtor-ref",
+                        "00001-12345678901-42",
                         Money.of(
                                 new BigDecimal("1000.00"),
                                 "XAF"
@@ -389,7 +387,7 @@ class PaymentFinancialSnapshotPersistenceIT {
                         ),
                         2,
                         FinancialEntryDirection.CREDIT,
-                        "creditor-ref",
+                        "00001-98765432109-17",
                         Money.of(
                                 new BigDecimal("1000.00"),
                                 "XAF"
@@ -414,13 +412,13 @@ class PaymentFinancialSnapshotPersistenceIT {
                         "PAY-01ARZ3NDEKTSV4RRFFQ69G5FAV"
                 ),
                 FinancialInstitutionCode.of("LRB"),
-                "debtor-ref",
-                "creditor-ref",
+                "00001-12345678901-42",
+                "00001-98765432109-17",
                 Money.of(
                         new BigDecimal("1000.00"),
                         "XAF"
                 ),
-                "v1",
+                PaymentFinancialEventSnapshot.MULTI_ENTRY_VERSION,
                 T0
         );
     }

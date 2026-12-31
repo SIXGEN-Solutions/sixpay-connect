@@ -60,10 +60,6 @@ public final class Payment {
         );
     }
 
-    /**
-     * Legacy aggregate factory retained for historical compatibility tests.
-     * Runtime reception must use {@link #receiveFinancial}.
-     */
     public static Payment receive(
             PaymentId paymentId,
             PublicPaymentReference publicPaymentReference,
@@ -86,18 +82,6 @@ public final class Payment {
             PaymentInitiationContext initiationContext,
             Instant receivedAt
     ) {
-        return receive(paymentId, publicPaymentReference, intent, initiationContext, receivedAt, false);
-    }
-
-    /** The sole runtime creation path: the financial engine decides the entries from configuration. */
-    public static Payment receiveFinancial(PaymentId paymentId, PublicPaymentReference publicPaymentReference,
-            NewPaymentIntent intent, PaymentInitiationContext initiationContext, Instant receivedAt) {
-        return receive(paymentId, publicPaymentReference, intent, initiationContext, receivedAt, true);
-    }
-
-    private static Payment receive(PaymentId paymentId, PublicPaymentReference publicPaymentReference,
-            NewPaymentIntent intent, PaymentInitiationContext initiationContext, Instant receivedAt,
-            boolean multiEntrySelected) {
         Objects.requireNonNull(paymentId, "Payment ID");
         Objects.requireNonNull(
                 publicPaymentReference,
@@ -124,7 +108,6 @@ public final class Payment {
                         intent.debtorAccountReference()
                 )
                 .requestedAmount(intent.requestedAmount())
-                .multiEntrySelected(multiEntrySelected)
                 .treasuryAllocationIntent(
                         intent.treasuryAllocationIntent()
                 )
@@ -302,7 +285,7 @@ public final class Payment {
         Objects.requireNonNull(authorization);
         Objects.requireNonNull(at);
         requireStatus("freezeFinancialAuthorization", PaymentStatus.PENDING_CONFIRMATION);
-        if (!state.multiEntrySelected() || state.confirmationChallenge().isPresent()) {
+        if (state.confirmationChallenge().isPresent()) {
             throw PaymentDomainException.conflict("Financial authorization must precede OTP");
         }
         if (state.financialAuthorization().isPresent()) {

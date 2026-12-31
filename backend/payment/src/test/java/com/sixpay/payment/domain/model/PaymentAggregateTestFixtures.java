@@ -2,6 +2,8 @@ package com.sixpay.payment.domain.model;
 
 import com.sixpay.common.context.CorrelationId;
 import com.sixpay.payment.domain.model.evidence.*;
+import com.sixpay.payment.domain.model.financial.FinancialAuthorizationContext;
+import com.sixpay.payment.domain.model.financial.PaymentFinancialParameters;
 import com.sixpay.payment.domain.policy.*;
 import com.sixpay.payment.domain.policy.PaymentPolicyBundle;
 import com.sixpay.sharedkernel.domain.valueobject.Money;
@@ -55,6 +57,7 @@ public final class PaymentAggregateTestFixtures {
                 T0.plusSeconds(2),
                 profiles()
         );
+        freezeFixtureAuthorization(payment);
         payment.recordCustomerConfirmation(
                 verifiedConfirmationChallenge(payment)
         );
@@ -104,6 +107,7 @@ public final class PaymentAggregateTestFixtures {
                 profiles()
         );
 
+        freezeFixtureAuthorization(payment);
         payment.recordCustomerConfirmation(
                 verifiedConfirmationChallenge(payment)
         );
@@ -113,6 +117,16 @@ public final class PaymentAggregateTestFixtures {
         );
 
         return payment;
+    }
+
+    // Aggregate-level fixture: the frozen financial fact is supplied by the application layer.
+    static void freezeFixtureAuthorization(Payment payment) {
+        payment.freezeFinancialAuthorization(new FinancialAuthorizationContext(
+                UUID.fromString("80579bb5-af3c-46bd-a2fc-d30fb2672aec"),
+                postingInstruction().instructionFingerprint(), AMOUNT,
+                Money.zero(AMOUNT.currency()), Money.zero(AMOUNT.currency()), AMOUNT,
+                PaymentFinancialParameters.CommissionMode.NONE, BigDecimal.ZERO, BigDecimal.ZERO,
+                treasuryAccount(), "PAY", "SIXPAY", "001"), T0.plusSeconds(2));
     }
 
     static ConfirmationChallenge verifiedConfirmationChallenge(

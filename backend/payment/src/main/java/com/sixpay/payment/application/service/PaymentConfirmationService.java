@@ -162,8 +162,7 @@ public class PaymentConfirmationService
         }
         Payment loaded = requirePayment(command.paymentReference());
         requirePendingConfirmation(loaded);
-        Payment payment = loaded.toState().multiEntrySelected()
-                ? preparation().prepare(loaded, command.correlationId(), deadlineAt) : loaded;
+        Payment payment = preparation().prepare(loaded, command.correlationId(), deadlineAt);
         requirePendingConfirmation(payment);
 
         ConfirmationChallenge existingChallenge = payment.toState()
@@ -239,7 +238,7 @@ public class PaymentConfirmationService
         Objects.requireNonNull(command);
         Payment payment = requirePayment(command.paymentReference());
         requirePendingConfirmation(payment);
-        if (payment.toState().multiEntrySelected()) preparation().requireFrozen(payment);
+        preparation().requireFrozen(payment);
         ConfirmationChallenge existing = payment.toState().confirmationChallenge()
                 .filter(ConfirmationChallenge::active).orElse(null);
         if (existing != null) return PaymentConfirmationView.fromExisting(

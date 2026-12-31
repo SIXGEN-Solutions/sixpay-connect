@@ -30,27 +30,24 @@ public class AccountingCandidateProjectionService {
 
     private static AccountingCandidateProjection requireConsistentReplay(
             AccountingCandidateProjection existing, PaymentT0FinalizedForAccounting event) {
-        if (AccountingFrozenEntries.isV2(existing.financialSnapshotVersion())
-                || AccountingFrozenEntries.isV2(event.financialSnapshotVersion())) {
-            if (!existing.paymentId().equals(event.paymentId())
-                    || !existing.financialSnapshotId().equals(event.financialSnapshotId())
-                    || !existing.financialSnapshotVersion().equals(event.financialSnapshotVersion())
-                    || !existing.publicPaymentReference().equals(event.publicPaymentReference())
-                    || !existing.partnerId().equals(event.partnerId())
-                    || !existing.financialInstitutionCode().equals(event.financialInstitutionCode())
-                    || !existing.bankReference().equals(event.bankReference())
-                    || !existing.accountingBusinessDate().equals(event.accountingBusinessDate())
-                    || !AccountingFrozenEntries.sameStoredInstant(existing.t0ObservedAt(), event.t0ObservedAt())
-                    || !AccountingFrozenEntries.sameStoredInstant(existing.financialSnapshotFinalizedAt(),
-                            event.financialSnapshotFinalizedAt())
-                    || !AccountingFrozenEntries.sameStoredInstant(existing.paymentOccurredAt(), event.paymentOccurredAt())
-                    || !existing.debtorAccountReference().equals(event.debtorAccountReference())
-                    || !existing.creditorAccountReference().equals(event.creditorAccountReference())
-                    || existing.amount().compareTo(event.amount()) != 0
-                    || !existing.currency().equals(event.currency())
-                    || !AccountingFrozenEntries.sameEntries(existing.entries(), event.entries())) {
-                throw new IllegalStateException("Conflicting replay of frozen v2 accounting snapshot");
-            }
+        if (!existing.paymentId().equals(event.paymentId())
+                || !existing.financialSnapshotId().equals(event.financialSnapshotId())
+                || !existing.financialSnapshotVersion().equals(event.financialSnapshotVersion())
+                || !existing.publicPaymentReference().equals(event.publicPaymentReference())
+                || !existing.partnerId().equals(event.partnerId())
+                || !existing.financialInstitutionCode().equals(event.financialInstitutionCode())
+                || !existing.bankReference().equals(event.bankReference())
+                || !existing.accountingBusinessDate().equals(event.accountingBusinessDate())
+                || !AccountingFrozenEntries.sameStoredInstant(existing.t0ObservedAt(), event.t0ObservedAt())
+                || !AccountingFrozenEntries.sameStoredInstant(existing.financialSnapshotFinalizedAt(),
+                        event.financialSnapshotFinalizedAt())
+                || !AccountingFrozenEntries.sameStoredInstant(existing.paymentOccurredAt(), event.paymentOccurredAt())
+                || !existing.debtorAccountReference().equals(event.debtorAccountReference())
+                || !existing.creditorAccountReference().equals(event.creditorAccountReference())
+                || existing.amount().compareTo(event.amount()) != 0
+                || !existing.currency().equals(event.currency())
+                || !AccountingFrozenEntries.sameEntries(existing.entries(), event.entries())) {
+            throw new IllegalStateException("Conflicting replay of frozen v2 accounting snapshot");
         }
         return existing;
     }

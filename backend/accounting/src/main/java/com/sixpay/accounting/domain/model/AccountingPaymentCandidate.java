@@ -55,10 +55,8 @@ public record AccountingPaymentCandidate(
         if (entries.isEmpty()) {
             throw new IllegalArgumentException("frozen financial entries must not be empty");
         }
-        if (AccountingFrozenEntries.isV2(financialSnapshotVersion)) {
-            AccountingFrozenEntries.validateV2(debtorAccountReference, creditorAccountReference,
-                    amount, currency, financialSnapshotFinalizedAt, entries);
-        }
+        AccountingFrozenEntries.validate(financialSnapshotVersion, debtorAccountReference,
+                creditorAccountReference, amount, currency, financialSnapshotFinalizedAt, entries);
     }
 
     public record FrozenEntry(

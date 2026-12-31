@@ -1,6 +1,5 @@
 package com.sixpay.payment.infrastructure.banking.amplitude.posting;
 
-import com.sixpay.payment.domain.model.financial.PaymentFinancialEventSnapshot;
 import com.sixpay.payment.application.port.output.banking.PaymentEventExecutionPort;
 import com.sixpay.payment.domain.model.FailureCode;
 import com.sixpay.payment.domain.model.evidence.EvidenceCheckResult;
@@ -46,9 +45,7 @@ public final class AmplitudePaymentEventAdapter
 
         var mapping = new AmplitudePaymentEventMappingContext(context.operationCode(),
                 PAYMENT_NATURE, context.technicalUser(), context.requestedAt());
-        var request = PaymentFinancialEventSnapshot.MULTI_ENTRY_VERSION.equals(command.snapshot().snapshotVersion())
-                ? mapper.toV2Request(command.snapshot(), mapping, context.bankCurrency())
-                : mapper.toRequest(command.snapshot(), mapping);
+        var request = mapper.toV2Request(command.snapshot(), mapping, context.bankCurrency());
         try {
             AmplitudePaymentEventResult providerResult =
                     client.execute(

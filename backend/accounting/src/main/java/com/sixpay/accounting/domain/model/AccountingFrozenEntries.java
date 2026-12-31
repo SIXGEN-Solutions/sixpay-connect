@@ -23,18 +23,10 @@ public final class AccountingFrozenEntries {
         Instant createdAt();
     }
 
-    public static boolean isV2(String version) {
-        return "v2".equals(version);
-    }
-
-    /** Preserve historical non-v2 batch/event cardinality. */
     public static void validate(String version, String debtor, String treasury, BigDecimal principal,
                                 Currency currency, Instant finalizedAt, List<? extends Entry> entries) {
-        if (!isV2(version)) {
-            if (entries.size() != 2) {
-                throw new IllegalArgumentException("Legacy snapshot must contain exactly two frozen entries");
-            }
-            return;
+        if (!"v2".equals(version)) {
+            throw new IllegalArgumentException("Unsupported frozen accounting snapshot version");
         }
         validateV2(debtor, treasury, principal, currency, finalizedAt, entries);
     }

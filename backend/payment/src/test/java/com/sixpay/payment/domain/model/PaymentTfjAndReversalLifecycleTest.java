@@ -31,7 +31,7 @@ class PaymentTfjAndReversalLifecycleTest {
                 PaymentStatus.TREASURY_INTEGRATED,
                 payment.status()
         );
-        assertEquals(10L, payment.businessVersion());
+        assertEquals(11L, payment.businessVersion());
         assertTrue(payment.toState().finalizedAt().isPresent());
 
         List<PaymentDomainEvent> events =

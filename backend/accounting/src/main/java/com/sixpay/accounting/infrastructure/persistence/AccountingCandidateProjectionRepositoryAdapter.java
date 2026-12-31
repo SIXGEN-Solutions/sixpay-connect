@@ -1,9 +1,7 @@
 package com.sixpay.accounting.infrastructure.persistence;
 
 import com.sixpay.accounting.application.port.output.AccountingCandidateProjectionRepository;
-import com.sixpay.accounting.application.port.output.PaymentAccountingCandidateSource;
 import com.sixpay.accounting.domain.model.AccountingCandidateProjection;
-import com.sixpay.accounting.domain.model.AccountingPaymentCandidate;
 import com.sixpay.accounting.domain.model.TresorPayPaymentStatusEvidence;
 import com.sixpay.accounting.domain.policy.AccountingSelectionWindow;
 import org.springframework.stereotype.Repository;
@@ -15,7 +13,6 @@ import java.util.UUID;
 @Repository
 public class AccountingCandidateProjectionRepositoryAdapter
         implements AccountingCandidateProjectionRepository,
-        PaymentAccountingCandidateSource,
         com.sixpay.accounting.application.port.output.AccountingT1OperationalQueryPort {
     private final AccountingCandidateSpringDataRepository repository;
 
@@ -136,43 +133,5 @@ public class AccountingCandidateProjectionRepositoryAdapter
     public Optional<AccountingCandidateProjection> findByCandidateId(UUID candidateId) {
         return repository.findById(candidateId)
                 .map(AccountingCandidateJpaEntity::toDomain);
-    }
-
-        @Override
-    @Transactional(readOnly = true)
-    public List<AccountingPaymentCandidate>
-    findUnbatchedStatusVerifiedCandidates(
-            AccountingSelectionWindow window
-    ) {
-        return findEligibleUnbatched(window).stream()
-                .map(projection -> new AccountingPaymentCandidate(
-                projection.paymentId(),
-                projection.publicPaymentReference(),
-                projection.partnerId(),
-                projection.financialInstitutionCode(),
-                projection.financialSnapshotId(),
-                projection.financialSnapshotVersion(),
-                projection.financialSnapshotFinalizedAt(),
-                projection.debtorAccountReference(),
-                projection.creditorAccountReference(),
-                projection.amount(),
-                projection.currency(),
-                projection.paymentOccurredAt(),
-                projection.accountingBusinessDate(),
-                projection.bankReference(),
-                projection.tresorPayStatusEvidence(),
-                projection.entries().stream()
-                        .map(entry -> new AccountingPaymentCandidate.FrozenEntry(
-                                entry.entrySnapshotId(),
-                                entry.sequence(),
-                                entry.direction(),
-                                entry.accountReference(),
-                                entry.amount(),
-                                entry.currency(),
-                                entry.createdAt()
-                        ))
-                        .toList()
-        ))
-                .toList();
     }
 }

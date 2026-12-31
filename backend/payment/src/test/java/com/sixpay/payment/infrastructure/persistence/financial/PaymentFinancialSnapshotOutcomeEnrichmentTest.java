@@ -46,20 +46,21 @@ class PaymentFinancialSnapshotOutcomeEnrichmentTest {
 
     private void existingSnapshot() {
         when(events.findByPaymentId(paymentId.value())).thenReturn(Optional.of(entity));
-        when(mapper.toDomain(entity)).thenReturn(snapshot);
-        when(snapshot.status()).thenReturn(FinancialSnapshotStatus.FINALIZED);
-        when(snapshot.snapshotVersion()).thenReturn("v1");
-        when(snapshot.entries()).thenReturn(List.of(
-                mock(PaymentFinancialEntrySnapshot.class),
-                mock(PaymentFinancialEntrySnapshot.class)));
-        when(snapshot.bankingDetails()).thenReturn(new BankingEventDetails(
-                "787", null, null, null, null, null, null, null, null, null));
+        var frozen = PaymentFinancialEventSnapshot.draft(snapshotId, paymentId,
+                PublicPaymentReference.of("PAY-01ARZ3NDEKTSV4RRFFQ69G5FAV"),
+                FinancialInstitutionCode.of("BANK_CM"), "00001-000111-01",
+                "00001-000222-02", money("1000"), "v2", observedAt,
+                new BankingEventDetails("787", null, "TECH", null, null,
+                        null, null, null, null, "00001"));
+        add(frozen, 1, FinancialEntryDirection.DEBIT, "00001-000111-01", "1000");
+        add(frozen, 2, FinancialEntryDirection.CREDIT, "00001-000222-02", "1000");
+        frozen.finalizeAt(observedAt);
+        when(mapper.toDomain(entity)).thenReturn(frozen);
     }
 
     @Test
     void enrichesExistingEventAndBothEntriesWithoutRecreatingSnapshots() {
         existingSnapshot();
-        when(snapshot.snapshotId()).thenReturn(snapshotId);
         when(events.enrichCompletedBankingOutcome(
                 snapshotId, "000003", dco, LocalDate.of(2026, 11, 6)))
                 .thenReturn(1);
@@ -87,7 +88,6 @@ class PaymentFinancialSnapshotOutcomeEnrichmentTest {
     @Test
     void rejectsIncompleteOrConflictingEntryEnrichment() {
         existingSnapshot();
-        when(snapshot.snapshotId()).thenReturn(snapshotId);
         when(events.enrichCompletedBankingOutcome(
                 snapshotId, "000003", dco, LocalDate.of(2026, 11, 6)))
                 .thenReturn(1);
@@ -158,17 +158,19 @@ class PaymentFinancialSnapshotOutcomeEnrichmentTest {
     }
 
     @Test
-    void rejectsLegacySnapshotWithThreeEntriesBeforeUpdatingBankingFacts() {
+    void rejectsLegacySnapshotBeforeUpdatingBankingFactsForTwoOrThreeEntries() {
         when(events.findByPaymentId(paymentId.value())).thenReturn(Optional.of(entity));
         when(mapper.toDomain(entity)).thenReturn(snapshot);
         when(snapshot.status()).thenReturn(FinancialSnapshotStatus.FINALIZED);
         when(snapshot.snapshotVersion()).thenReturn("v1");
-        when(snapshot.entries()).thenReturn(List.of(mock(PaymentFinancialEntrySnapshot.class),
-                mock(PaymentFinancialEntrySnapshot.class), mock(PaymentFinancialEntrySnapshot.class)));
-
-        assertThrows(PaymentPersistenceException.class,
-                () -> adapter().enrichCompletedBankingOutcome(
-                        paymentId, "787/000003", dco, observedAt));
+        for (int count : List.of(2, 3)) {
+            var legacyEntries = java.util.stream.IntStream.range(0, count)
+                    .mapToObj(i -> mock(PaymentFinancialEntrySnapshot.class)).toList();
+            when(snapshot.entries()).thenReturn(legacyEntries);
+            assertThrows(PaymentPersistenceException.class,
+                    () -> adapter().enrichCompletedBankingOutcome(
+                            paymentId, "787/000003", dco, observedAt));
+        }
         verify(events, never()).enrichCompletedBankingOutcome(any(), any(), any(), any());
         verifyNoInteractions(entries);
     }

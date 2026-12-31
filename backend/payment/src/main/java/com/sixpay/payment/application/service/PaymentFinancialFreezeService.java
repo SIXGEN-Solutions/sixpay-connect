@@ -27,7 +27,7 @@ public class PaymentFinancialFreezeService {
             FinancialAuthorizationContext authorization, Instant at) {
         Payment current = lookup.findById(id).orElseThrow(() -> new PaymentNotFoundException(id));
         var state = current.toState();
-        if (current.status() != PaymentStatus.PENDING_CONFIRMATION || !state.multiEntrySelected()) {
+        if (current.status() != PaymentStatus.PENDING_CONFIRMATION) {
             throw new IllegalStateException("Payment is not eligible for financial freeze");
         }
         if (state.financialAuthorization().isPresent()) {

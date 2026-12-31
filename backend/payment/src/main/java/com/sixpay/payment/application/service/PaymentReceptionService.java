@@ -86,7 +86,7 @@ public class PaymentReceptionService {
             );
         }
 
-        Payment payment = Payment.receiveFinancial(
+        Payment payment = Payment.receive(
                 paymentId,
                 publicPaymentReference,
                 intent, intent.initiationContext(),

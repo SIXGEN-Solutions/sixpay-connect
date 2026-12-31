@@ -26,9 +26,8 @@ class PaymentT05SnapshotSafetyTest {
     @Test
     void finalizedSnapshotIsReusedWithoutNewFinancialEntries() {
         Fixture f = fixture();
-        PaymentFinancialEventSnapshot good = snapshot(true);
-        when(f.repository.findByPaymentId(ID)).thenReturn(Optional.of(good));
-        assertSame(good, f.service.getOrCreateFinalized(f.payment, f.treasury, AT));
+        when(f.repository.findByPaymentId(ID)).thenReturn(Optional.of(f.snapshot));
+        assertSame(f.snapshot, f.service.getOrCreateFinalized(f.payment, f.treasury, AT));
         verify(f.repository, never()).save(any());
         verifyNoInteractions(f.ids);
     }
@@ -36,10 +35,20 @@ class PaymentT05SnapshotSafetyTest {
     @Test
     void rejectsIncompletePreviouslyFinalizedSnapshotWithoutWriting() {
         Fixture f = fixture();
-        when(f.repository.findByPaymentId(ID)).thenReturn(Optional.of(snapshot(false)));
-        IllegalStateException error = assertThrows(IllegalStateException.class,
+        // The repository fails while reconstituting a corrupt finalized V2 snapshot.
+        when(f.repository.findByPaymentId(ID)).thenAnswer(invocation -> Optional.of(snapshot(false)));
+        assertThrows(IllegalArgumentException.class,
                 () -> f.service.getOrCreateFinalized(f.payment, f.treasury, AT));
-        assertTrue(error.getMessage().contains("invalid debit/credit legs"));
+        verify(f.repository, never()).save(any());
+        verifyNoInteractions(f.ids);
+    }
+
+    @Test
+    void missingAuthorizedSnapshotIsNeverRegeneratedAtT0() {
+        Fixture f = fixture();
+        when(f.repository.findByPaymentId(ID)).thenReturn(Optional.empty());
+        assertThrows(IllegalStateException.class,
+                () -> f.service.getOrCreateFinalized(f.payment, f.treasury, AT));
         verify(f.repository, never()).save(any());
         verifyNoInteractions(f.ids);
     }
@@ -48,14 +57,16 @@ class PaymentT05SnapshotSafetyTest {
         var entries = new java.util.ArrayList<PaymentFinancialEntrySnapshot>();
         entries.add(new PaymentFinancialEntrySnapshot(
                 UUID.fromString("11111111-1111-4111-8111-111111111111"), 1,
-                FinancialEntryDirection.DEBIT, "vault:debtor:0001", AMOUNT, AT));
+                FinancialEntryDirection.DEBIT, "00001-12345678901-42", AMOUNT, AT));
         if (complete) entries.add(new PaymentFinancialEntrySnapshot(
                 UUID.fromString("22222222-2222-4222-8222-222222222222"), 2,
-                FinancialEntryDirection.CREDIT, "vault:treasury:0001", AMOUNT, AT));
+                FinancialEntryDirection.CREDIT, "00001-98765432109-17", AMOUNT, AT));
         return PaymentFinancialEventSnapshot.reconstitute(
                 UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
-                ID, REF, BANK, "vault:debtor:0001", "vault:treasury:0001",
-                AMOUNT, "v1", FinancialSnapshotStatus.FINALIZED, AT, AT, entries);
+                ID, REF, BANK, "00001-12345678901-42", "00001-98765432109-17",
+                AMOUNT, "v2", FinancialSnapshotStatus.FINALIZED, AT, AT, entries,
+                new BankingEventDetails("PAY", "VIRPAY", "SIXPAY", AMOUNT.amount(), AMOUNT.amount(),
+                        "PAIEMENT/" + REF.value(), null, null, null, "00001"));
     }
 
     @SuppressWarnings("unchecked")
@@ -65,19 +76,29 @@ class PaymentT05SnapshotSafetyTest {
         Payment payment = mock(Payment.class);
         PaymentState state = mock(PaymentState.class);
         DebtorAccountReference debtor = mock(DebtorAccountReference.class);
-        TreasuryAccountReference treasury = mock(TreasuryAccountReference.class);
+        TreasuryAccountReference treasury = new TreasuryAccountReference(BANK, "CUT-CONFIG",
+                "00001-98765432109-17", "****", "v1");
+        var frozen = snapshot(true);
+        var authorization = new FinancialAuthorizationContext(frozen.snapshotId(),
+                FinancialSnapshotV2Fingerprint.from(frozen), AMOUNT,
+                Money.zero(AMOUNT.currency()), Money.zero(AMOUNT.currency()), AMOUNT,
+                PaymentFinancialParameters.CommissionMode.NONE, BigDecimal.ZERO, BigDecimal.ZERO,
+                treasury, "PAY", "SIXPAY", "001");
         when(payment.id()).thenReturn(ID);
         when(payment.publicPaymentReference()).thenReturn(REF);
         when(payment.toState()).thenReturn(state);
         when(state.financialInstitutionCode()).thenReturn(BANK);
         when(state.requestedAmount()).thenReturn(AMOUNT);
         when(state.debtorAccountReference()).thenReturn(debtor);
-        when(debtor.integrationAccountToken()).thenReturn("vault:debtor:0001");
-        when(treasury.accountToken()).thenReturn("vault:treasury:0001");
-        return new Fixture(new PaymentT0SnapshotService(repository, ids), repository, ids, payment, treasury);
+        when(debtor.integrationAccountToken()).thenReturn("00001-12345678901-42");
+        when(state.paymentId()).thenReturn(ID);
+        when(state.publicPaymentReference()).thenReturn(REF);
+        when(state.financialAuthorization()).thenReturn(Optional.of(authorization));
+        return new Fixture(new PaymentT0SnapshotService(repository, ids), repository, ids, payment, treasury, frozen);
     }
 
     private record Fixture(PaymentT0SnapshotService service,
             PaymentFinancialSnapshotRepository repository,
-            IdentifierGenerator<UUID> ids, Payment payment, TreasuryAccountReference treasury) { }
+            IdentifierGenerator<UUID> ids, Payment payment, TreasuryAccountReference treasury,
+            PaymentFinancialEventSnapshot snapshot) { }
 }

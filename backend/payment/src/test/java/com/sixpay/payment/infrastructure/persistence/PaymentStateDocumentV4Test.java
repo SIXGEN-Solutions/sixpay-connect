@@ -29,7 +29,7 @@ class PaymentStateDocumentV4Test {
             "AMPLITUDE-ACCOUNT-001";
 
     @Test
-    void v4PreservesCanonicalBankingReferencesAcrossDocumentRoundTrip() {
+    void v8PreservesCanonicalBankingReferencesAcrossDocumentRoundTrip() {
         PaymentStateDocument base = PaymentStateDocument.from(
                 PaymentAggregateTestFixtures.newPayment().toState()
         );
@@ -58,7 +58,7 @@ class PaymentStateDocumentV4Test {
     }
 
     @Test
-    void v4RejectsVerifiedBankingEvidenceWithoutCanonicalReferences() {
+    void v8RejectsVerifiedBankingEvidenceWithoutCanonicalReferences() {
         PaymentStateDocument base = PaymentStateDocument.from(
                 PaymentAggregateTestFixtures.newPayment().toState()
         );
@@ -76,6 +76,17 @@ class PaymentStateDocumentV4Test {
                 PaymentPersistenceException.class,
                 invalid::toState
         );
+    }
+
+    @Test
+    void rejectsHistoricalSchemaAndNonDynamicMarker() {
+        PaymentStateDocument base = PaymentStateDocument.from(
+                PaymentAggregateTestFixtures.newPayment().toState());
+        BankingVerificationSnapshot evidence = bankingEvidence(base, CUSTOMER_REFERENCE, ACCOUNT_REFERENCE);
+        assertThrows(PaymentPersistenceException.class, () -> withBankingEvidence(base, evidence, 4, false).toState());
+        assertThrows(PaymentPersistenceException.class, () -> withBankingEvidence(base, evidence, 4, true).toState());
+        assertThrows(PaymentPersistenceException.class, () -> withBankingEvidence(base, evidence, 8, false).toState());
+        assertThrows(PaymentPersistenceException.class, () -> withBankingEvidence(base, evidence, 8, null).toState());
     }
 
     private static BankingVerificationSnapshot bankingEvidence(
@@ -120,8 +131,15 @@ class PaymentStateDocumentV4Test {
             PaymentStateDocument base,
             BankingVerificationSnapshot evidence
     ) {
+        return withBankingEvidence(base, evidence, PaymentStateDocument.CURRENT_SCHEMA_VERSION,
+                base.multiEntrySelected());
+    }
+
+    private static PaymentStateDocument withBankingEvidence(
+            PaymentStateDocument base, BankingVerificationSnapshot evidence, int schemaVersion, Boolean marker
+    ) {
         return new PaymentStateDocument(
-                PaymentStateDocument.CURRENT_SCHEMA_VERSION,
+                schemaVersion,
                 base.paymentId(),
                 base.publicPaymentReference(),
                 base.source(),
@@ -131,6 +149,8 @@ class PaymentStateDocumentV4Test {
                 base.financialInstitutionCode(),
                 base.debtorAccountReference(),
                 base.requestedAmount(),
+                marker,
+                base.financialAuthorization(),
                 base.treasuryAllocationIntent(),
                 base.allocationIntentFingerprint(),
                 base.initiationContext(),

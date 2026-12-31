@@ -2,7 +2,6 @@ package com.sixpay.accounting.application.service;
 
 import com.sixpay.accounting.domain.model.AccountingBatchIdempotencyKey;
 import com.sixpay.accounting.domain.model.AccountingCandidateProjection;
-import com.sixpay.accounting.domain.model.AccountingPaymentCandidate;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDate;
@@ -11,18 +10,6 @@ import java.util.List;
 import java.util.Objects;
 
 public final class AccountingBatchIdempotencyKeyFactory {
-    public AccountingBatchIdempotencyKey create(
-            String institution, LocalDate businessDate, List<AccountingPaymentCandidate> candidates) {
-        Objects.requireNonNull(candidates, "candidates");
-        return createCanonical(
-                institution,
-                businessDate,
-                candidates.stream()
-                        .map(candidate -> candidate.paymentId() + ":" + candidate.financialSnapshotId())
-                        .toList()
-        );
-    }
-
     public AccountingBatchIdempotencyKey createFromProjections(
             String institution, LocalDate businessDate, List<AccountingCandidateProjection> candidates) {
         Objects.requireNonNull(candidates, "candidates");

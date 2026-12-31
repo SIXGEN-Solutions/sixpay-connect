@@ -209,7 +209,7 @@ class PaymentFinancialSnapshotGenerationServiceTest {
     }
 
     @Test
-    void incompleteV2DraftCannotFinalizeAndV1CompatibilityIsUnchanged() {
+    void incompleteV2DraftCannotFinalizeAndV1IsRejected() {
         var facts = facts(List.of(allocation(Flow.PRINCIPAL, "1000", 0, false)));
         var v2 = PaymentFinancialEventSnapshot.draft(new UUID(0, 1), PAYMENT, REFERENCE,
                 BANK, DEBTOR.canonical(), facts.treasury().canonical(), facts.principal(), "v2", T0);
@@ -218,14 +218,9 @@ class PaymentFinancialSnapshotGenerationServiceTest {
         v2.addEntry(entry);
         assertThrows(IllegalStateException.class, () -> v2.finalizeAt(T0));
         assertEquals(FinancialSnapshotStatus.DRAFT, v2.status());
-        var v1 = PaymentFinancialEventSnapshot.draft(new UUID(0, 3), PAYMENT, REFERENCE,
-                BANK, "legacy-debtor", "legacy-creditor", money("1000"), "v1", T0);
-        v1.addEntry(new PaymentFinancialEntrySnapshot(new UUID(0, 4), 1,
-                FinancialEntryDirection.DEBIT, "legacy-debtor", money("1000"), T0));
-        v1.addEntry(new PaymentFinancialEntrySnapshot(new UUID(0, 5), 2,
-                FinancialEntryDirection.CREDIT, "legacy-creditor", money("1000"), T0));
-        v1.finalizeAt(T0);
-        assertEquals(FinancialSnapshotStatus.FINALIZED, v1.status());
+        assertThrows(IllegalArgumentException.class, () ->
+                PaymentFinancialEventSnapshot.draft(new UUID(0, 3), PAYMENT, REFERENCE,
+                        BANK, DEBTOR.canonical(), facts.treasury().canonical(), facts.principal(), "v1", T0));
     }
 
     private static PaymentFinancialEventSnapshot reconstitute(PaymentFinancialEventSnapshot s,

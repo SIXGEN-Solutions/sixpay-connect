@@ -91,17 +91,22 @@ class AccountingT1OperationalSnapshotTest {
                 now,
                 LocalDate.of(2026, 9, 10),
                 UUID.randomUUID(),
-                "v1",
+                "v2",
                 now,
-                "DEBTOR-001",
-                "CREDITOR-001",
+                "00001-12345678901-42",
+                "00001-98765432109-17",
                 new BigDecimal("1000.00"),
                 Currency.getInstance("XAF"),
                 now,
                 now,
                 batchId,
                 evidence,
-                List.of()
+                List.of(
+                        new AccountingCandidateProjection.Entry(new UUID(0, 1), 1, "DEBIT",
+                                "00001-12345678901-42", new BigDecimal("1000.00"), Currency.getInstance("XAF"), now),
+                        new AccountingCandidateProjection.Entry(new UUID(0, 2), 2, "CREDIT",
+                                "00001-98765432109-17", new BigDecimal("1000.00"), Currency.getInstance("XAF"), now)
+                )
         );
     }
 }

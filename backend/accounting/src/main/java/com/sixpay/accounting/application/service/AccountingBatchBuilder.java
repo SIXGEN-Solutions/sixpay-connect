@@ -38,23 +38,6 @@ public final class AccountingBatchBuilder {
                 eligible.stream().map(AccountingBatchItem::from).toList());
     }
 
-    public AccountingBatch build(AccountingSelectionWindow window,
-                                 String financialInstitutionCode,
-                                 List<AccountingPaymentCandidate> candidates) {
-        Objects.requireNonNull(window, "window");
-        Objects.requireNonNull(candidates, "candidates");
-        String institution = required(financialInstitutionCode, "financialInstitutionCode");
-        List<AccountingPaymentCandidate> eligible = candidates.stream()
-                .filter(c -> c.financialInstitutionCode().equals(institution))
-                .filter(c -> eligibilityPolicy.evaluate(c, window).eligible())
-                .toList();
-        if (eligible.isEmpty()) throw new IllegalArgumentException("No eligible Payment candidate for accounting batch");
-        return new AccountingBatch(
-                AccountingBatchId.newId(), idempotencyKeyFactory.create(institution, window.businessDate(), eligible),
-                window.businessDate(), institution, clock.instant(), AccountingBatchStatus.NOT_COMPLETED,
-                eligible.stream().map(AccountingBatchItem::from).toList());
-    }
-
     private static AccountingPaymentCandidate toEligibilityCandidate(
             AccountingCandidateProjection candidate
     ) {
