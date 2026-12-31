@@ -14,9 +14,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PaymentStateDocumentV5Test {
 
     @Test
-    void currentPaymentStateSchemaIsVersionSeven() {
+    void currentPaymentStateSchemaIsVersionEight() {
         assertEquals(
-                7,
+                8,
                 PaymentStateDocument.CURRENT_SCHEMA_VERSION
         );
     }
@@ -35,6 +35,9 @@ class PaymentStateDocumentV5Test {
                 PaymentStateDocument.from(payment.toState());
 
         PaymentState restored = document.toState();
+        assertTrue(document.multiEntrySelected());
+        assertTrue(restored.financialAuthorization().isPresent());
+        assertEquals(payment.toState().financialAuthorization(), restored.financialAuthorization());
 
         assertEquals(
                 PaymentStatus.FUNDS_CONTROL_PENDING,

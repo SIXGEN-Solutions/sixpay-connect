@@ -176,10 +176,13 @@ for (const [configuration, expectedWith] of Object.entries(expectedReplacements)
 }
 
 const runtimeBuild = buildConfigurations.production?.fileReplacements ?? [];
-if (!runtimeBuild.some((replacement) =>
-  replacement.replace === 'src/environments/environment.ts' &&
-  replacement.with === 'src/environments/environment.runtime.ts'
-)) {
+if (
+  !runtimeBuild.some(
+    (replacement) =>
+      replacement.replace === 'src/environments/environment.ts' &&
+      replacement.with === 'src/environments/environment.runtime.ts',
+  )
+) {
   errors.push('angular.json: optimized default build must load runtime environment');
 }
 

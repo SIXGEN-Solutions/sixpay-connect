@@ -66,7 +66,11 @@ describe('PaymentsApiClient', () => {
     const request = controller.expectOne('/internal/api/v1/payments/reconciliation');
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({ paymentIds: ids });
-    request.flush({ results: [{ paymentId: ids[0], outcome: 'RETRY_SCHEDULED', paymentStatus: 'POSTING_OUTCOME_UNKNOWN' }] });
+    request.flush({
+      results: [
+        { paymentId: ids[0], outcome: 'RETRY_SCHEDULED', paymentStatus: 'POSTING_OUTCOME_UNKNOWN' },
+      ],
+    });
   });
 
   it('encodes paymentId and calls the published detail endpoint', () => {

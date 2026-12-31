@@ -36,7 +36,12 @@ public final class PaymentProjectionViews {
             paymentId = Objects.requireNonNull(paymentId, "Payment ID");
             paymentReference = requireText(paymentReference, "Payment reference");
             tresorPayRequestId = requireText(tresorPayRequestId, "TRESOR PAY request ID");
-            financialInstitutionCode = requireText(financialInstitutionCode, "Financial institution code");
+            if (financialInstitutionCode != null) {
+                financialInstitutionCode = requireText(
+                        financialInstitutionCode,
+                        "Financial institution code"
+                );
+            }
             amount = Objects.requireNonNull(amount, "Payment amount");
             status = requireText(status, "Payment status");
             createdAt = Objects.requireNonNull(createdAt, "Created instant");
@@ -61,11 +66,68 @@ public final class PaymentProjectionViews {
     public record Notification(String type, String status, UUID eventId, Instant lastAttemptAt) {}
     public record Reversal(String status, String reversalReference, Instant observedAt) {}
 
+    public record FinancialEntry(UUID entrySnapshotId, int sequence, String direction,
+                                 String agency, String maskedAccount, MoneyView amount, String accountReference) {
+        public FinancialEntry(UUID entrySnapshotId, int sequence, String direction,
+                              String agency, String maskedAccount, MoneyView amount) {
+            this(entrySnapshotId, sequence, direction, agency, maskedAccount, amount, null);
+        }
+
+        @Override
+        public String toString() {
+            return "FinancialEntry[entrySnapshotId=" + entrySnapshotId + ", sequence=" + sequence
+                    + ", direction=" + direction + ", agency=" + agency + ", maskedAccount=" + maskedAccount
+                    + ", amount=" + amount + "]";
+        }
+    }
+
+    public record FinancialLedger(String snapshotVersion, String operationCode, String originBranch,
+                                  String bankEventNumber, LocalDate accountingDate, LocalDate operationDate,
+                                  MoneyView debitTotal, MoneyView creditTotal, List<FinancialEntry> entries) {
+        public FinancialLedger {
+            entries = List.copyOf(entries);
+        }
+    }
+
+    /** Read-only disclosure of values already bound to the frozen authorization. */
+    public record FinancialDetails(
+            UUID snapshotId, MoneyView principal, MoneyView commission, MoneyView tax,
+            MoneyView total, String commissionMode, BigDecimal commissionValue, BigDecimal taxRate,
+            FinancialLedger ledger
+    ) {
+        public FinancialDetails(UUID snapshotId, MoneyView principal, MoneyView commission, MoneyView tax,
+                                MoneyView total, String commissionMode, BigDecimal commissionValue, BigDecimal taxRate) {
+            this(snapshotId, principal, commission, tax, total, commissionMode, commissionValue, taxRate, null);
+        }
+        public FinancialDetails withLedger(FinancialLedger value) {
+            return new FinancialDetails(snapshotId, principal, commission, tax, total,
+                    commissionMode, commissionValue, taxRate, value);
+        }
+
+        public FinancialDetails {
+            Objects.requireNonNull(snapshotId, "Snapshot ID");
+            Objects.requireNonNull(principal, "Principal");
+            Objects.requireNonNull(commission, "Commission");
+            Objects.requireNonNull(tax, "Tax");
+            Objects.requireNonNull(total, "Total");
+            commissionMode = requireText(commissionMode, "Commission mode");
+            Objects.requireNonNull(commissionValue, "Commission value");
+            Objects.requireNonNull(taxRate, "Tax rate");
+        }
+    }
+
     public record Detail(
             Summary summary, UUID correlationId, long aggregateVersion,
             BankingVerification bankingVerification, Posting posting,
-            Tfj tfj, List<Notification> notifications, Reversal reversal
+            Tfj tfj, List<Notification> notifications, Reversal reversal, FinancialDetails financialDetails
     ) {
+        public Detail(Summary summary, UUID correlationId, long aggregateVersion,
+                      BankingVerification bankingVerification, Posting posting, Tfj tfj,
+                      List<Notification> notifications, Reversal reversal) {
+            this(summary, correlationId, aggregateVersion, bankingVerification, posting, tfj,
+                    notifications, reversal, null);
+        }
+
         public Detail {
             summary = Objects.requireNonNull(summary, "Payment summary");
             correlationId = Objects.requireNonNull(correlationId, "Correlation ID");

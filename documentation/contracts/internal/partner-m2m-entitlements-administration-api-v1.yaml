@@ -1,0 +1,125 @@
+openapi: 3.1.0
+info:
+  title: SIXPAY CONNECT - Partner M2M Entitlements Administration API
+  version: 1.0.0
+  description: >-
+    Local-only contract for explicit replacement of the authorized scope set.
+    No runtime exposure until authoritative Security checks and durable
+    cross-operation coordination are implemented and validated.
+  x-sixpay-contract:
+    registryIds: [partner-m2m-entitlements-administration-api-v1]
+    capabilities: [PARTNER_M2M_ENTITLEMENTS_ADMINISTRATION]
+    domain: administration
+    businessOwner: administration
+    securityOwner: security
+    direction: INTERNAL_CLIENT_TO_SIXPAY
+    lifecycleStatus: ACTIVE_MVP
+    approvalStatus: APPROVED
+    generationPolicy: ACTIVE
+    codeGenerationAllowed: true
+    dataClassification: RESTRICTED
+    readOnly: false
+    authorization: {model: ROLE_BASED, requiredRoles: [ADMIN]}
+    limitations: [LOCAL_IMPLEMENTATION_ONLY, NO_PRODUCTION_DEPLOYMENT, RUNTIME_COORDINATION_REQUIRED]
+security:
+  - sessionAuth: []
+paths:
+  /internal/api/v1/administration/m2m-entitlements/{clientId}:
+    parameters:
+      - name: clientId
+        in: path
+        required: true
+        schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'}
+    get:
+      operationId: getPartnerM2mEntitlements
+      description: Read current authoritative Security policy without provider mutation. Human ADMIN only.
+      responses:
+        '200': {$ref: '#/components/responses/Policy'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+    put:
+      operationId: replacePartnerM2mEntitlements
+      description: >-
+        Replace complete desired scope set, empty allowed. Human ADMIN and CSRF.
+        Same identity and correlation with identical canonical request is replayed
+        without mutation; different content conflicts. 200 only after confirmed
+        projection and commit, including immutable confirmed replay. 409 for
+        ownership, version, correlation or state conflict. 503 when result is
+        uncertain or dependency unavailable; no blind retry.
+      parameters:
+        - name: X-XSRF-TOKEN
+          in: header
+          required: true
+          schema: {type: string, minLength: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReplaceRequest'}
+      responses:
+        '200': {$ref: '#/components/responses/Policy'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+components:
+  securitySchemes:
+    sessionAuth:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+      description: Human SIXPAY session. Cookie name subject to existing runtime configuration; no bearer M2M access.
+  responses:
+    Policy:
+      description: Authoritative policy view or immutable confirmed command result
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PolicyView'}
+    Problem:
+      description: Request rejected or operation unconfirmed; no credentials or provider payloads
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+  schemas:
+    Scope:
+      type: string
+      enum: [payment.read, payment.initiate, payment.confirmation.read, payment.confirmation.verify, payment.confirmation.resend]
+    ScopeSet:
+      type: array
+      maxItems: 5
+      uniqueItems: true
+      items: {$ref: '#/components/schemas/Scope'}
+    ReplaceRequest:
+      type: object
+      additionalProperties: false
+      required: [partnerIdentifier, scopes, expectedVersion, correlationId, reason]
+      properties:
+        partnerIdentifier: {type: string, minLength: 1, maxLength: 64}
+        scopes: {$ref: '#/components/schemas/ScopeSet'}
+        expectedVersion: {type: integer, format: int64, minimum: 0, maximum: 9223372036854775806}
+        correlationId: {type: string, minLength: 1, maxLength: 150}
+        reason: {type: string, minLength: 1, maxLength: 500}
+    PolicyView:
+      type: object
+      additionalProperties: false
+      required: [clientId, partnerIdentifier, desiredScopes, effectiveScopes, version, projectionStatus]
+      properties:
+        clientId: {type: string}
+        partnerIdentifier: {type: string}
+        desiredScopes: {$ref: '#/components/schemas/ScopeSet'}
+        effectiveScopes: {$ref: '#/components/schemas/ScopeSet'}
+        version: {type: integer, format: int64, minimum: 0}
+        projectionStatus: {type: string, enum: [CONFIRMED, PENDING, UNKNOWN, DRIFT]}
+    Problem:
+      type: object
+      properties:
+        type: {type: string, format: uri-reference}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string}
+        instance: {type: string, format: uri-reference}

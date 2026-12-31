@@ -81,6 +81,8 @@ public class SecuredPaymentProjectionQueryService
                 descriptor
         );
 
-        return projectionReadPort.findById(id);
+        return accessPolicy.canReadFullLedgerAccounts()
+                ? projectionReadPort.findById(id, true)
+                : projectionReadPort.findById(id);
     }
 }

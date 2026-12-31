@@ -87,36 +87,13 @@ class AccountingApiMapperTest {
 
     @Test
     void rejectsLegacyBatchItemWithoutFrozenSnapshotEvidence() {
-        AccountingBatchItem legacy =
+        assertThrows(NullPointerException.class, () ->
                 new AccountingBatchItem(
-                        UUID.randomUUID(),
-                        "PAY-LEGACY",
-                        "TRESORPAY",
-                        new BigDecimal("1000"),
-                        Currency.getInstance("XAF"),
-                        Instant.parse("2026-09-08T10:00:00Z"),
-                        LocalDate.of(2026, 9, 8),
-                        "AMP-T0-LEGACY",
-                        "COMPLETED",
-                        Instant.parse("2026-09-08T10:01:00Z"),
-                        AccountingBatchItemStatus.PENDING
-                );
-
-        AccountingBatch batch =
-                new AccountingBatch(
-                        new AccountingBatchId(UUID.randomUUID()),
-                        new AccountingBatchIdempotencyKey("a".repeat(64)),
-                        LocalDate.of(2026, 9, 8),
-                        "LAREGIONALE",
-                        Instant.parse("2026-09-08T11:00:00Z"),
-                        AccountingBatchStatus.NOT_COMPLETED,
-                        List.of(legacy)
-                );
-
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> mapper.toRequest(batch)
-        );
+                        UUID.randomUUID(), "PAY-LEGACY", "TRESORPAY",
+                        new BigDecimal("1000"), Currency.getInstance("XAF"),
+                        Instant.parse("2026-09-08T10:00:00Z"), LocalDate.of(2026, 9, 8),
+                        "AMP-T0-LEGACY", "COMPLETED", Instant.parse("2026-09-08T10:01:00Z"),
+                        AccountingBatchItemStatus.PENDING, null, null, null, null, null, List.of()));
     }
 
     private static AccountingBatch batch() {
@@ -139,7 +116,7 @@ class AccountingApiMapperTest {
                         Instant.parse("2026-09-08T10:02:00Z"),
                         AccountingBatchItemStatus.PENDING,
                         snapshotId,
-                        "v1",
+                        "v2",
                         Instant.parse("2026-09-08T10:03:00Z"),
                         "00001-12345678901-42",
                         "00001-98765432109-17",
@@ -151,7 +128,7 @@ class AccountingApiMapperTest {
                                         "00001-12345678901-42",
                                         new BigDecimal("10000"),
                                         Currency.getInstance("XAF"),
-                                        Instant.parse("2026-09-08T10:03:01Z")
+                                        Instant.parse("2026-09-08T10:03:00Z")
                                 ),
                                 new AccountingBatchItemEntry(
                                         UUID.fromString("22222222-2222-2222-2222-222222222222"),
@@ -160,7 +137,7 @@ class AccountingApiMapperTest {
                                         "00001-98765432109-17",
                                         new BigDecimal("10000"),
                                         Currency.getInstance("XAF"),
-                                        Instant.parse("2026-09-08T10:03:02Z")
+                                        Instant.parse("2026-09-08T10:03:00Z")
                                 )
                         )
                 );

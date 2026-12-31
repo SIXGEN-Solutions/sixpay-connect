@@ -69,6 +69,38 @@ public final class PaymentQueryResponses {
             Instant observedAt
     ) {}
 
+    public record FinancialEntryResponse(UUID entrySnapshotId, int sequence, String direction,
+                                         String agency, String maskedAccount, MoneyResponse amount, String accountReference) {
+        public FinancialEntryResponse(UUID entrySnapshotId, int sequence, String direction,
+                                      String agency, String maskedAccount, MoneyResponse amount) {
+            this(entrySnapshotId, sequence, direction, agency, maskedAccount, amount, null);
+        }
+
+        @Override
+        public String toString() {
+            return "FinancialEntryResponse[entrySnapshotId=" + entrySnapshotId + ", sequence=" + sequence
+                    + ", direction=" + direction + ", agency=" + agency + ", maskedAccount=" + maskedAccount
+                    + ", amount=" + amount + "]";
+        }
+    }
+
+    public record FinancialLedgerResponse(String snapshotVersion, String operationCode, String originBranch,
+                                          String bankEventNumber, LocalDate accountingDate, LocalDate operationDate,
+                                          MoneyResponse debitTotal, MoneyResponse creditTotal,
+                                          List<FinancialEntryResponse> entries) {}
+
+    public record FinancialDetailsResponse(
+            UUID snapshotId, MoneyResponse principal, MoneyResponse commission,
+            MoneyResponse tax, MoneyResponse total, String commissionMode,
+            BigDecimal commissionValue, BigDecimal taxRate, FinancialLedgerResponse ledger
+    ) {
+        public FinancialDetailsResponse(UUID snapshotId, MoneyResponse principal, MoneyResponse commission,
+                MoneyResponse tax, MoneyResponse total, String commissionMode, BigDecimal commissionValue,
+                BigDecimal taxRate) {
+            this(snapshotId, principal, commission, tax, total, commissionMode, commissionValue, taxRate, null);
+        }
+    }
+
     public record PaymentDetailResponse(
             UUID paymentId,
             String paymentReference,
@@ -88,6 +120,31 @@ public final class PaymentQueryResponses {
             PostingResponse posting,
             TfjResponse tfj,
             List<NotificationResponse> notifications,
-            ReversalResponse reversal
-    ) {}
+            ReversalResponse reversal,
+            FinancialDetailsResponse financialDetails
+    ) {
+        public PaymentDetailResponse(
+                UUID paymentId,
+                String paymentReference,
+                String tresorPayRequestId,
+                UUID observedCustomerId,
+                String financialInstitutionCode,
+                MaskedAccountResponse debtorAccount,
+                MoneyResponse amount,
+                String status,
+                String reasonCode,
+                Instant createdAt,
+                Instant updatedAt,
+                Instant finalizedAt,
+                UUID correlationId,
+                long aggregateVersion,
+                BankingVerificationResponse bankingVerification,
+                PostingResponse posting,
+                TfjResponse tfj,
+                List<NotificationResponse> notifications,
+                ReversalResponse reversal
+        ) {
+            this(paymentId, paymentReference, tresorPayRequestId, observedCustomerId, financialInstitutionCode, debtorAccount, amount, status, reasonCode, createdAt, updatedAt, finalizedAt, correlationId, aggregateVersion, bankingVerification, posting, tfj, notifications, reversal, null);
+        }
+    }
 }

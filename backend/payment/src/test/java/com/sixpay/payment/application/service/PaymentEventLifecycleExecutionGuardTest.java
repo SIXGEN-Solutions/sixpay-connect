@@ -6,6 +6,14 @@ import com.sixpay.payment.application.port.output.banking.BankingRequestContext;
 import com.sixpay.payment.application.port.output.banking.PaymentEventExecutionPort;
 import com.sixpay.payment.application.port.output.banking.PaymentEventRecoveryPort;
 import com.sixpay.payment.domain.model.FinancialInstitutionCode;
+import com.sixpay.payment.domain.model.DebtorAccountReference;
+import com.sixpay.payment.domain.model.TreasuryAccountReference;
+import com.sixpay.payment.domain.model.financial.FinancialAuthorizationContext;
+import com.sixpay.payment.domain.model.financial.FinancialSnapshotV2Fingerprint;
+import com.sixpay.payment.domain.model.financial.FinancialEntryDirection;
+import com.sixpay.payment.domain.model.financial.PaymentFinancialEntrySnapshot;
+import com.sixpay.payment.domain.model.financial.BankingEventDetails;
+import com.sixpay.payment.domain.model.financial.PaymentFinancialParameters;
 import com.sixpay.payment.domain.model.Payment;
 import com.sixpay.payment.domain.model.PaymentId;
 import com.sixpay.payment.domain.model.PaymentState;
@@ -107,7 +115,6 @@ class PaymentEventLifecycleExecutionGuardTest {
         when(fixture.payment.publicPaymentReference()).thenReturn(fixture.reference);
         when(fixture.payment.businessVersion()).thenReturn(2L);
 
-        mockBankingMappingContext(fixture);
 
         when(reservationService.reserve(
                 eq(fixture.paymentId),
@@ -134,26 +141,24 @@ class PaymentEventLifecycleExecutionGuardTest {
                 recoveryPort
         );
 
-        org.mockito.Mockito.verify(contextService)
-                .resolve(fixture.requestedAt);
+        verifyNoInteractions(contextService);
     }
 
     @Test
-    void missingBankingContextNeverReservesPostingInstruction() {
+    void missingFrozenAuthorizationNeverReservesPostingInstruction() {
         Fixture fixture = fixture();
         when(fixture.payment.status())
                 .thenReturn(PaymentStatus.APPROVED_FOR_POSTING);
-        when(contextService.resolve(fixture.requestedAt))
-                .thenThrow(new IllegalStateException("Core Banking context unavailable"));
+        when(fixture.state.financialAuthorization()).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service().execute(
                 fixture.paymentId, fixture.instruction,
                 fixture.context, fixture.requestedAt, policies
         ))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Core Banking context unavailable");
+                .isInstanceOf(java.util.NoSuchElementException.class);
 
         verifyNoInteractions(
+                reservationService,
                 postingPreparationService,
                 executionPort,
                 finalizationService,
@@ -178,7 +183,6 @@ class PaymentEventLifecycleExecutionGuardTest {
                                 "v1:sha256:" + "f".repeat(64)
                         )
                 );
-        mockBankingMappingContext(fixture);
         when(reservationService.reserve(
                 eq(fixture.paymentId),
                 eq(conflicting),
@@ -236,25 +240,36 @@ class PaymentEventLifecycleExecutionGuardTest {
 
         Payment payment = mock(Payment.class);
         PaymentState state = mock(PaymentState.class);
-        PaymentFinancialEventSnapshot snapshot =
-                mock(PaymentFinancialEventSnapshot.class);
-
+        String debtor = "00001-12345678901-42";
+        String treasury = "00001-98765432109-17";
+        var bank = FinancialInstitutionCode.of("LRB");
+        var snapshot = PaymentFinancialEventSnapshot.draft(UUID.randomUUID(), paymentId, reference, bank,
+                debtor, treasury, amount, "v2", requestedAt,
+                new BankingEventDetails("123", "VIRPAY", "SIXPAY", amount.amount(), amount.amount(),
+                        "PAIEMENT/" + reference.value(), null, null, null, "00001"));
+        snapshot.addEntry(new PaymentFinancialEntrySnapshot(UUID.randomUUID(), 1,
+                FinancialEntryDirection.DEBIT, debtor, amount, requestedAt));
+        snapshot.addEntry(new PaymentFinancialEntrySnapshot(UUID.randomUUID(), 2,
+                FinancialEntryDirection.CREDIT, treasury, amount, requestedAt));
+        snapshot.finalizeAt(requestedAt);
+        var fingerprint = FinancialSnapshotV2Fingerprint.from(snapshot);
+        var authorization = new FinancialAuthorizationContext(snapshot.snapshotId(), fingerprint,
+                amount, Money.zero(amount.currency()), Money.zero(amount.currency()), amount,
+                PaymentFinancialParameters.CommissionMode.NONE, BigDecimal.ZERO, BigDecimal.ZERO,
+                new TreasuryAccountReference(bank, "CUT-CONFIG", treasury, "****32109", "v1"),
+                "123", "SIXPAY", "001");
         org.mockito.Mockito.lenient().when(paymentLookupPort.findById(paymentId))
                 .thenReturn(Optional.of(payment));
         org.mockito.Mockito.lenient().when(snapshotRepository.findByPaymentId(paymentId))
                 .thenReturn(Optional.of(snapshot));
-
-        org.mockito.Mockito.lenient().when(snapshot.status())
-                .thenReturn(FinancialSnapshotStatus.FINALIZED);
-        org.mockito.Mockito.lenient().when(snapshot.publicPaymentReference()).thenReturn(reference);
-        org.mockito.Mockito.lenient().when(snapshot.requestedAmount()).thenReturn(amount);
-        org.mockito.Mockito.lenient().when(snapshot.debtorAccountReference())
-                .thenReturn("vault:debtor:0001");
-        org.mockito.Mockito.lenient().when(snapshot.creditorAccountReference())
-                .thenReturn("vault:creditor:0001");
-
-        EvidenceFingerprint fingerprint =
-                PaymentT0FinancialRequestFingerprint.from(snapshot);
+        org.mockito.Mockito.lenient().when(payment.toState()).thenReturn(state);
+        org.mockito.Mockito.lenient().when(state.financialAuthorization()).thenReturn(Optional.of(authorization));
+        org.mockito.Mockito.lenient().when(state.paymentId()).thenReturn(paymentId);
+        org.mockito.Mockito.lenient().when(state.publicPaymentReference()).thenReturn(reference);
+        org.mockito.Mockito.lenient().when(state.financialInstitutionCode()).thenReturn(bank);
+        org.mockito.Mockito.lenient().when(state.requestedAmount()).thenReturn(amount);
+        org.mockito.Mockito.lenient().when(state.debtorAccountReference()).thenReturn(
+                new DebtorAccountReference(bank, debtor, "****6789", "v1:" + "a".repeat(64)));
 
         PostingInstructionIdentity instruction =
                 new PostingInstructionIdentity(
@@ -295,16 +310,5 @@ class PaymentEventLifecycleExecutionGuardTest {
             BankingRequestContext context,
             Instant requestedAt
     ) {
-    }
-
-    private void mockBankingMappingContext(Fixture fixture) {
-        when(contextService.resolve(fixture.requestedAt))
-                .thenReturn(
-                        new PaymentEventExecutionPort.PaymentEventMappingContext(
-                                "123",
-                                "SIXPAY",
-                                fixture.requestedAt
-                        )
-                );
     }
 }

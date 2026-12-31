@@ -46,6 +46,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
                 "spring.flyway.clean-disabled=true",
                 "spring.flyway.output-of-order=true",
 
+                // Persistence test: no live Keycloak administrative integration.
+                "sixpay.administration.keycloak.enabled=false",
                 "sixpay.payment.callback.enabled=false",
                 "sixpay.customer.verification.banking.enabled=false",
                 "sixpay.notification.operational.email.enabled=false",

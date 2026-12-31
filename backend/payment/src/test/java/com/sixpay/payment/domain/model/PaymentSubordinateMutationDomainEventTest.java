@@ -50,6 +50,7 @@ class PaymentSubordinateMutationDomainEventTest {
                 PaymentAggregateTestFixtures.bankingVerified("4"),
                 null, PaymentAggregateTestFixtures.T0.plusSeconds(2),
                 PaymentAggregateTestFixtures.profiles());
+        PaymentAggregateTestFixtures.freezeFixtureAuthorization(payment);
         payment = Payment.reconstitute(payment.toState());
 
         ConfirmationChallenge verified =

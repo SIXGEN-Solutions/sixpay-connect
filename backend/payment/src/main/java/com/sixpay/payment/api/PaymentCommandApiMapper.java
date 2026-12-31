@@ -4,7 +4,6 @@ import com.sixpay.common.context.CorrelationId;
 import com.sixpay.payment.api.request.InitiateDebitRequest;
 import com.sixpay.payment.api.response.InitiateDebitResponse;
 import com.sixpay.payment.api.response.PaymentMoneyResponse;
-import com.sixpay.payment.application.command.InitiateDebitBeneficiaryCommand;
 import com.sixpay.payment.application.command.InitiateDebitCommand;
 import com.sixpay.payment.application.view.InitiateDebitResult;
 import org.springframework.stereotype.Component;
@@ -48,16 +47,7 @@ public final class PaymentCommandApiMapper {
                 request.claimType(),
                 request.taxpayerIdentifier(),
                 request.requestedExecutionAt(),
-                request.beneficiaries() == null
-                        ? java.util.List.of()
-                        : request.beneficiaries().stream()
-                                .map(beneficiary ->
-                                        new InitiateDebitBeneficiaryCommand(
-                                                beneficiary.rib(),
-                                                beneficiary.amount()
-                                        )
-                                )
-                                .toList(),
+                java.util.List.of(),
                 request.callbackUrl(),
                 idempotencyKey,
                 correlationId
@@ -69,7 +59,7 @@ public final class PaymentCommandApiMapper {
      *
      * <p>Bank challenge fields remain {@code null} until an authoritative
      * core-banking response supplies them; SIXPAY does not synthesize bank
-     * operation IDs, fees, validity periods or QR data.</p>
+     * operation IDs, validity periods or QR data. Financial v2 fees are SIXPAY-owned.</p>
      */
     public InitiateDebitResponse toResponse(
             InitiateDebitResult result
@@ -84,8 +74,8 @@ public final class PaymentCommandApiMapper {
                 result.endToEndId(),
                 null,
                 money(result.totalAmount()),
-                null,
-                null,
+                result.fees() == null ? null : money(result.fees()),
+                result.netAmount() == null ? null : money(result.netAmount()),
                 result.initiatedAt(),
                 null,
                 null,

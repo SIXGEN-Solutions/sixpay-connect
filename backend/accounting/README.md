@@ -85,3 +85,27 @@ Current Flyway baseline:
 V400__accounting_baseline.sql
 ```
 
+
+## Multi-entry frozen financial snapshots
+
+The existing internal event retains schema version 1 and distinguishes layouts
+through its existing snapshot version field. Legacy v1 batch items retain two
+entries. The v2 layout has two to ten ordered entries, one customer TTC debit
+and one to three complete allocations (principal, optional commission, optional
+tax); inter-agency allocations include both liaison entries. All facts are
+copied, not recalculated. Invalid v2 snapshots and conflicting v2 replays fail
+closed. Original event/business identities and batch idempotency keys are
+unchanged. Persisted entry lists are read in sequence order.
+
+The T1 envelope and response shape remain unchanged. ISO numeric currency
+codes are retained (XAF = 950); native bank DEV conversion is not invented.
+The local contract capacity is expanded to ten lines per payment.
+Before live v2 activation, the bank must qualify this cardinality, currency
+interpretation, and whole-payment SUCCESS semantics. Payment lifecycle
+activation and durable TTC authorization are not part of this change.
+
+From `backend`:
+
+```bash
+mvn -pl accounting -am -Dtest=AccountingMultiEntrySnapshotTest,AccountingCandidateProjectionServiceTest,AccountingBatchSnapshotContentTest,AccountingApiMapperTest,AccountingT1BoundaryArchitectureTest -Dsurefire.failIfNoSpecifiedTests=false test
+```

@@ -7,6 +7,7 @@ import com.sixpay.accounting.domain.model.AccountingBatchId;
 import com.sixpay.accounting.domain.model.AccountingBatchIdempotencyKey;
 import com.sixpay.accounting.domain.model.AccountingBatchItem;
 import com.sixpay.accounting.domain.model.AccountingBatchItemStatus;
+import com.sixpay.accounting.domain.model.AccountingBatchItemEntry;
 import com.sixpay.accounting.domain.model.AccountingBatchStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -203,6 +204,9 @@ class AccountingBatchQueryControllerTest {
                 .andExpect(
                         status().isForbidden()
                 );
+
+        mockMvc.perform(get("/internal/api/v1/accounting-batches/{batchId}", BATCH_ID))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -225,6 +229,9 @@ class AccountingBatchQueryControllerTest {
                 .andExpect(
                         status().isForbidden()
                 );
+
+        mockMvc.perform(get("/internal/api/v1/accounting-batches/{batchId}", BATCH_ID))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -287,6 +294,60 @@ class AccountingBatchQueryControllerTest {
                 );
     }
 
+    @Test
+    @WithMockUser(username = "auditor@sixpay", authorities = {"ROLE_AUDITOR", "SCOPE_accounting.read"})
+    void readsFrozenMultiEntryLedgerWithAuthorizedDisclosureButMasksPartnerMixedRole() throws Exception {
+        var base = batchItem();
+        var currency = base.currency();
+        var amount = base.amount();
+        var at = base.paymentOccurredAt();
+        var snapshotId = UUID.randomUUID();
+        String debtor = "00001-123456789-01";
+        String treasury = "00002-987654321-02";
+        var item = new AccountingBatchItem(base.paymentId(), base.publicPaymentReference(),
+                base.partnerId(), amount, currency, at, base.paymentBusinessDate(), base.bankPostingReference(),
+                base.tresorPayStatus(), base.tresorPayStatusCheckedAt(), base.status(),
+                snapshotId, "v2", at, debtor, treasury, List.of(
+                new AccountingBatchItemEntry(UUID.randomUUID(), 1, "DEBIT", debtor, amount, currency, at),
+                new AccountingBatchItemEntry(UUID.randomUUID(), 2, "CREDIT", "00001-456789123-03", amount, currency, at),
+                new AccountingBatchItemEntry(UUID.randomUUID(), 3, "DEBIT", "00002-456789123-03", amount, currency, at),
+                new AccountingBatchItemEntry(UUID.randomUUID(), 4, "CREDIT", treasury, amount, currency, at)
+        ));
+        var baseBatch = batch();
+        var batch = new AccountingBatch(baseBatch.batchId(), baseBatch.idempotencyKey(),
+                baseBatch.businessDate(), baseBatch.financialInstitutionCode(), baseBatch.createdAt(),
+                baseBatch.status(), List.of(item));
+        when(query.findById(any())).thenReturn(batch);
+
+        mockMvc.perform(get("/internal/api/v1/accounting-batches/{batchId}", BATCH_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].financialSnapshotId").value(snapshotId.toString()))
+                .andExpect(jsonPath("$.items[0].entries.length()").value(4))
+                .andExpect(jsonPath("$.items[0].entries[0].sequence").value(1))
+                .andExpect(jsonPath("$.items[0].entries[0].maskedAccount").value("00001-****6789-**"))
+                .andExpect(jsonPath("$.items[0].entries[0].accountReference").value(debtor))
+                .andExpect(jsonPath("$.items[0].entries[3].accountReference").value(treasury))
+                .andExpect(jsonPath("$.items[0].entries[3].maskedAccount").value("00002-****4321-**"))
+                .andExpect(jsonPath("$.items[0].entries[3].direction").value("CREDIT"))
+                .andExpect(jsonPath("$.items[0].entries[3].amount").value(1500))
+                .andExpect(jsonPath("$.items[0].entries[2].accountReference").value("00002-456789123-03"));
+
+        // Mixed-role identities retain the existing read access but never get full account references.
+        mockMvc.perform(get("/internal/api/v1/accounting-batches/{batchId}", BATCH_ID)
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .user("mixed").authorities(
+                                        new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_AUDITOR"),
+                                        new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_PARTNER"),
+                                        new org.springframework.security.core.authority.SimpleGrantedAuthority("SCOPE_accounting.read"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].entries[0].maskedAccount").value("00001-****6789-**"))
+                .andExpect(jsonPath("$.items[0].entries[0].accountReference").doesNotExist())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(debtor))))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(treasury))));
+    }
+
     private static AccountingBatch batch() {
         return new AccountingBatch(
                 new AccountingBatchId(
@@ -338,7 +399,15 @@ class AccountingBatchQueryControllerTest {
                 Instant.parse(
                         "2026-08-23T02:35:00Z"
                 ),
-                AccountingBatchItemStatus.PENDING
+                AccountingBatchItemStatus.PENDING,
+                UUID.randomUUID(), "v2", Instant.parse("2026-08-23T02:30:00Z"),
+                "00001-12345678901-42", "00001-98765432109-17",
+                List.of(
+                        new AccountingBatchItemEntry(UUID.randomUUID(), 1, "DEBIT",
+                                "00001-12345678901-42", new BigDecimal("1500.00"), Currency.getInstance("XAF"), Instant.parse("2026-08-23T02:30:00Z")),
+                        new AccountingBatchItemEntry(UUID.randomUUID(), 2, "CREDIT",
+                                "00001-98765432109-17", new BigDecimal("1500.00"), Currency.getInstance("XAF"), Instant.parse("2026-08-23T02:30:00Z"))
+                )
         );
     }
 

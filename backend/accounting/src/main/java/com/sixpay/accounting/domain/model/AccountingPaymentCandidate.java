@@ -55,6 +55,8 @@ public record AccountingPaymentCandidate(
         if (entries.isEmpty()) {
             throw new IllegalArgumentException("frozen financial entries must not be empty");
         }
+        AccountingFrozenEntries.validate(financialSnapshotVersion, debtorAccountReference,
+                creditorAccountReference, amount, currency, financialSnapshotFinalizedAt, entries);
     }
 
     public record FrozenEntry(
@@ -65,7 +67,7 @@ public record AccountingPaymentCandidate(
             BigDecimal amount,
             Currency currency,
             Instant createdAt
-    ) {
+    ) implements AccountingFrozenEntries.Entry {
         public FrozenEntry {
             entrySnapshotId = nonNil(entrySnapshotId, "entrySnapshotId");
             if (sequence <= 0) {

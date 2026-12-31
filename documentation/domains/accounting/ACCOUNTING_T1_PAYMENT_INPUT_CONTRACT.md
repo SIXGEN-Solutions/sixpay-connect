@@ -84,7 +84,7 @@ constituted Accounting batch item.
 Active rules:
 - candidates come only from the Accounting-owned T1.2 projection;
 - cutoff membership, financial institution, TRESOR PAY `COMPLETED` and no prior batch assignment are selection-time criteria;
-- a new T1.3 batch item requires a finalized financial snapshot identity and its two frozen entries;
+- a new batch item requires a finalized financial snapshot identity and all its frozen entries (two for v1; two to ten for v2);
 - batch idempotency binds to `(paymentId, financialSnapshotId)` identities;
 - after durable batch persistence, selected candidates are assigned to that batch transactionally;
 - historical pre-T1.3 batch rows are not backfilled by V402;
@@ -98,7 +98,7 @@ absence of a previous batch assignment.
 
 Every newly constituted batch item copies the finalized financial snapshot
 identity, snapshot version/finalization timestamp, debtor and Treasury account
-references, and the two ordered frozen DEBIT/CREDIT entries. These facts are
+references, and all ordered frozen DEBIT/CREDIT entries (two for v1; two to ten for v2). These facts are
 immutable batch evidence and are never reconstructed from Payment.
 
 Batch idempotency is based on the deterministic set of
@@ -106,4 +106,4 @@ Batch idempotency is based on the deterministic set of
 persistence, selected candidates are assigned to the batch in the same
 transaction. Reassignment to another batch is rejected.
 
-The physical Core Banking Accounting API remains TO_DEFINE for T1.4.
+The active Core Banking Accounting API is the approved physical submission/recovery contract. Multi-entry bank qualification is required before enabling the v2 Payment lifecycle.

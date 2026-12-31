@@ -50,8 +50,8 @@ class PilotCriticalFlowMatrixIT
     private static final String OBSERVED_CUSTOMER_PROJECTION_SERVICE =
             "com.sixpay.payment.application.service.PaymentObservedCustomerProjectionService";
 
-    private static final String ACCOUNTING_CANDIDATE_SOURCE =
-            "com.sixpay.accounting.application.port.output.PaymentAccountingCandidateSource";
+    private static final String ACCOUNTING_CANDIDATE_PROJECTION_REPOSITORY =
+            "com.sixpay.accounting.application.port.output.AccountingCandidateProjectionRepository";
 
     private static final String REPORTING_AUDIT_READ_PORT =
             "com.sixpay.reporting.application.port.output.PaymentAuditReadPort";
@@ -85,9 +85,9 @@ class PilotCriticalFlowMatrixIT
                     "the assembled composition root must expose the projection service"
             ),
             FlowExpectation.wired(
-                    "Accounting candidate source foundation",
-                    ACCOUNTING_CANDIDATE_SOURCE,
-                    "Accounting-owned candidate source exists; INT-11 remains contract-dependent"
+                    "Accounting candidate projection foundation",
+                    ACCOUNTING_CANDIDATE_PROJECTION_REPOSITORY,
+                    "Accounting-owned persisted candidate projection must be wired"
             ),
             FlowExpectation.wired(
                     "Reporting payment audit read model",

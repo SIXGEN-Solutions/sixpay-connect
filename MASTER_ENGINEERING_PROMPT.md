@@ -6,7 +6,7 @@
 | Version | **2.0.0** |
 | Source de sélection | `MASTER_PROMPT_INPUT_MANIFEST.yaml` version `1.0` |
 | Stratégie | `AI_GENERATION_STRATEGY.md` version `1.0.0` |
-| Commit source | `28b00d72c05d3b5cebc184d26d08486ba92925c5` |
+| Commit source | `95e353597a22b0bd48125b7f196747ba667c27a8` |
 | Périmètre | Backend, frontend, contrats, données, intégrations, sécurité, tests, documentation, CI/CD et infrastructure |
 | Architecture | Monolithe modulaire |
 | Golden module | `backend/partner` |

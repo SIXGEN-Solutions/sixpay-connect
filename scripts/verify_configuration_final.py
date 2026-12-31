@@ -104,10 +104,11 @@ def main():
         "2/4 — Full backend Maven reactor verify",
         [
             mvn,
+            "-Passembled-tests",
             "verify",
         ],
         ROOT / "backend",
-    )
+)
 
     run(
         "3/4 — Frontend unit tests",

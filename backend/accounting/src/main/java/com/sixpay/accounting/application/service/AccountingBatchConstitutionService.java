@@ -1,11 +1,9 @@
 package com.sixpay.accounting.application.service;
 
 import com.sixpay.accounting.application.port.output.AccountingCandidateProjectionRepository;
-import com.sixpay.accounting.application.port.output.PaymentAccountingCandidateSource;
 import com.sixpay.accounting.domain.exception.AccountingBatchPersistenceConflictException;
 import com.sixpay.accounting.domain.model.AccountingBatch;
 import com.sixpay.accounting.domain.model.AccountingCandidateProjection;
-import com.sixpay.accounting.domain.model.AccountingPaymentCandidate;
 import com.sixpay.accounting.domain.policy.AccountingCutoffMode;
 import com.sixpay.accounting.domain.policy.AccountingCutoffPolicy;
 import com.sixpay.accounting.domain.policy.AccountingSelectionWindow;
@@ -22,7 +20,6 @@ import java.util.stream.Collectors;
 
 public class AccountingBatchConstitutionService {
     private final AccountingCutoffPolicy cutoffPolicy;
-    private final PaymentAccountingCandidateSource legacyCandidateSource;
     private final AccountingCandidateProjectionRepository projectionRepository;
     private final AccountingBatchBuilder batchBuilder;
     private final AccountingBatchRepository batchRepository;
@@ -32,20 +29,7 @@ public class AccountingBatchConstitutionService {
                                                AccountingBatchBuilder batchBuilder,
                                                AccountingBatchRepository batchRepository) {
         this.cutoffPolicy = Objects.requireNonNull(cutoffPolicy, "cutoffPolicy");
-        this.legacyCandidateSource = null;
         this.projectionRepository = Objects.requireNonNull(projectionRepository, "projectionRepository");
-        this.batchBuilder = Objects.requireNonNull(batchBuilder, "batchBuilder");
-        this.batchRepository = Objects.requireNonNull(batchRepository, "batchRepository");
-    }
-
-    /** Legacy constructor retained for historical tests only. */
-    public AccountingBatchConstitutionService(AccountingCutoffPolicy cutoffPolicy,
-                                               PaymentAccountingCandidateSource candidateSource,
-                                               AccountingBatchBuilder batchBuilder,
-                                               AccountingBatchRepository batchRepository) {
-        this.cutoffPolicy = Objects.requireNonNull(cutoffPolicy, "cutoffPolicy");
-        this.legacyCandidateSource = Objects.requireNonNull(candidateSource, "candidateSource");
-        this.projectionRepository = null;
         this.batchBuilder = Objects.requireNonNull(batchBuilder, "batchBuilder");
         this.batchRepository = Objects.requireNonNull(batchRepository, "batchRepository");
     }
@@ -55,10 +39,7 @@ public class AccountingBatchConstitutionService {
                                       Optional<LocalDate> manualBusinessDate,
                                       String financialInstitutionCode) {
         AccountingSelectionWindow window = cutoffPolicy.resolve(runAt, mode, manualBusinessDate);
-        if (projectionRepository != null) {
-            return constituteFromProjection(window, financialInstitutionCode);
-        }
-        return constituteLegacy(window, financialInstitutionCode);
+        return constituteFromProjection(window, financialInstitutionCode);
     }
 
     private AccountingBatch constituteFromProjection(AccountingSelectionWindow window, String institution) {
@@ -94,22 +75,5 @@ public class AccountingBatchConstitutionService {
         if (ids.isEmpty()) return List.of();
         Set<UUID> assigned = batchRepository.findAssignedPaymentIds(ids);
         return candidates.stream().filter(c -> !assigned.contains(c.paymentId())).toList();
-    }
-
-    private AccountingBatch constituteLegacy(AccountingSelectionWindow window, String institution) {
-        List<AccountingPaymentCandidate> candidates = legacyCandidateSource.findUnbatchedStatusVerifiedCandidates(window);
-        Set<UUID> ids = candidates.stream().map(AccountingPaymentCandidate::paymentId).collect(Collectors.toSet());
-        Set<UUID> assigned = ids.isEmpty() ? Set.of() : batchRepository.findAssignedPaymentIds(ids);
-        List<AccountingPaymentCandidate> unassigned = candidates.stream()
-                .filter(c -> !assigned.contains(c.paymentId())).toList();
-        AccountingBatch candidateBatch = batchBuilder.build(window, institution, unassigned);
-        Optional<AccountingBatch> existing = batchRepository.findByIdempotencyKey(candidateBatch.idempotencyKey());
-        if (existing.isPresent()) return existing.orElseThrow();
-        try {
-            return batchRepository.save(candidateBatch);
-        } catch (AccountingBatchPersistenceConflictException conflict) {
-            return batchRepository.findByIdempotencyKey(candidateBatch.idempotencyKey())
-                    .orElseThrow(() -> conflict);
-        }
     }
 }

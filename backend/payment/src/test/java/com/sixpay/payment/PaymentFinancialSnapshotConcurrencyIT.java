@@ -71,6 +71,25 @@ class PaymentFinancialSnapshotConcurrencyIT {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private com.sixpay.payment.application.service.PaymentReceptionService reception;
+    @Autowired
+    private com.sixpay.payment.application.port.output.PaymentLookupPort payments;
+
+    @Test
+    void everyNewReceptionUsesTheFinancialEngineWithoutAFlag() {
+        var id = new PaymentId(UUID.randomUUID());
+        var reference = PublicPaymentReference.of("PAY-01J8YH6M6VT8EF3Z7Q4N9P2KDC");
+        var intent = com.sixpay.payment.domain.model.PaymentAggregateTestFixtures.newIntent();
+        var received = reception.receive(id, reference, intent,
+                Instant.parse("2026-09-06T18:00:00Z"));
+        assertThat(received.status()).isEqualTo(PaymentStatus.RECEIVED);
+        var persisted = payments.findById(id).orElseThrow().toState();
+        assertThat(persisted.status()).isEqualTo(PaymentStatus.RECEIVED);
+        assertThat(persisted.financialAuthorization()).isEmpty();
+        assertThat(repository.findByPaymentId(id)).isEmpty();
+    }
+
     @Test
     void concurrentSameSnapshotProducesOneLogicalSnapshot()
             throws Exception {
@@ -120,14 +139,14 @@ class PaymentFinancialSnapshotConcurrencyIT {
                 finalizedSnapshot(
                         UUID.fromString("c906c2d1-1847-4a45-8f06-e050cf011001"),
                         paymentUuid,
-                        "vault:creditor:0001"
+                        "00001-98765432109-17"
                 );
 
         PaymentFinancialEventSnapshot secondSnapshot =
                 finalizedSnapshot(
                         UUID.fromString("c906c2d1-1847-4a45-8f06-e050cf011002"),
                         paymentUuid,
-                        "vault:creditor:0002"
+                        "00001-98765432108-18"
                 );
 
         insertPayment(paymentUuid);
@@ -270,7 +289,7 @@ class PaymentFinancialSnapshotConcurrencyIT {
         return finalizedSnapshot(
                 UUID.fromString("c906c2d1-1847-4a45-8f06-e050cf011000"),
                 paymentUuid,
-                "vault:creditor:0001"
+                "00001-98765432109-17"
         );
     }
 
@@ -298,10 +317,10 @@ class PaymentFinancialSnapshotConcurrencyIT {
                                         .toUpperCase()
                         ),
                         FinancialInstitutionCode.of("LRB"),
-                        "vault:debtor:0001",
+                        "00001-12345678901-42",
                         creditor,
                         amount,
-                        "v1",
+                        "v2",
                         createdAt
                 );
 
@@ -310,7 +329,7 @@ class PaymentFinancialSnapshotConcurrencyIT {
                         UUID.randomUUID(),
                         1,
                         FinancialEntryDirection.DEBIT,
-                        "vault:debtor:0001",
+                        "00001-12345678901-42",
                         amount,
                         createdAt.plusSeconds(1)
                 )

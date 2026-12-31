@@ -1,5 +1,7 @@
 package com.sixpay.payment.domain.model;
 
+import com.sixpay.payment.domain.model.financial.FinancialSnapshotStatus;
+import com.sixpay.payment.domain.model.financial.PaymentFinancialEventSnapshot;
 import com.sixpay.sharedkernel.domain.valueobject.Money;
 import com.sixpay.sharedkernel.domain.valueobject.ValueObject;
 
@@ -44,6 +46,23 @@ public record ConfirmationChallengeBinding(
                     "Confirmation amount must be positive"
             );
         }
+    }
+
+    /**
+     * Derive the candidate v2 TTC binding from an existing verified principal binding.
+     * No challenge is sent and no Payment state is modified here.
+     */
+    public ConfirmationChallengeBinding withFinancialSnapshot(PaymentFinancialEventSnapshot snapshot) {
+        Objects.requireNonNull(snapshot, "Financial snapshot");
+        if (!PaymentFinancialEventSnapshot.MULTI_ENTRY_VERSION.equals(snapshot.snapshotVersion())
+                || snapshot.status() != FinancialSnapshotStatus.FINALIZED
+                || !paymentReference.equals(snapshot.publicPaymentReference())
+                || !debtorAccountReference.equals(snapshot.debtorAccountReference())
+                || !amount.equals(snapshot.requestedAmount())) {
+            throw new IllegalArgumentException("Financial snapshot conflicts with verified confirmation binding");
+        }
+        return new ConfirmationChallengeBinding(paymentReference, customerReference,
+                debtorAccountReference, snapshot.entries().getFirst().amount());
     }
 
     @Override

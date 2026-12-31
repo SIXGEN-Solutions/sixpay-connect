@@ -14,6 +14,7 @@ import os
 import re
 import secrets
 import sqlite3
+import ssl
 import sys
 import threading
 import time
@@ -21,6 +22,7 @@ import uuid
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
+from tresorpay_status_mock import STATUS_PATH, TresorPayStatusMock
 
 MAX_BYTES = 256 * 1024
 MAX_SKEW = 300
@@ -53,6 +55,7 @@ class Server(ThreadingHTTPServer):
         self.args = args
         self.mode = args.mode
         self.lock = threading.Lock()
+        self.status_mock = None
 
 class Handler(BaseHTTPRequestHandler):
     server_version = 'SIXPAY-Callback-Mock/1.0'
@@ -79,7 +82,11 @@ class Handler(BaseHTTPRequestHandler):
         return bool(token) and secrets.compare_digest(token, self.server.args.admin_token)
 
     def do_GET(self):
-        if urlsplit(self.path).path != '/__mock/diagnostics':
+        path = urlsplit(self.path).path
+        status_match = STATUS_PATH.fullmatch(path)
+        if self.server.status_mock is not None and status_match:
+            return self.server.status_mock.status(self, status_match.group(1))
+        if path != '/__mock/diagnostics':
             return self.reply(404)
         if not self.diagnostic_authorized():
             return self.reply(403)
@@ -117,6 +124,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
+        if self.server.status_mock is not None and path == '/oauth2/token':
+            return self.server.status_mock.token(self)
         if path != '/sixpay/callback':
             return self.reply(404)
         raw = None
@@ -243,6 +252,9 @@ def main():
     parser.add_argument('--secret', default=os.environ.get('SIXPAY_MOCK_HMAC_SECRET'))
     parser.add_argument('--admin-token', default=os.environ.get('SIXPAY_MOCK_ADMIN_TOKEN'))
     parser.add_argument('--require-auth', action='store_true', help='Require Bearer and subscription key too (from environment)')
+    parser.add_argument('--status-fixtures', help='JSON status fixtures; enables OAuth2/status routes (HTTPS required)')
+    parser.add_argument('--tls-cert', help='PEM HTTPS server certificate')
+    parser.add_argument('--tls-key', help='PEM HTTPS server private key')
     args = parser.parse_args()
     args.bearer_token = os.environ.get('SIXPAY_MOCK_BEARER_TOKEN')
     args.subscription_key = os.environ.get('SIXPAY_MOCK_SUBSCRIPTION_KEY')
@@ -252,9 +264,33 @@ def main():
         parser.error('--require-auth requires SIXPAY_MOCK_BEARER_TOKEN and SIXPAY_MOCK_SUBSCRIPTION_KEY')
     if args.host not in {'127.0.0.1', '::1'}:
         parser.error('This development receiver only binds loopback')
+    if bool(args.tls_cert) != bool(args.tls_key):
+        parser.error('--tls-cert and --tls-key must be supplied together')
+    status_mock = None
+    if args.status_fixtures:
+        if not args.tls_cert:
+            parser.error('--status-fixtures requires HTTPS (--tls-cert and --tls-key)')
+        client_id = os.environ.get('TRESORPAY_STATUS_OAUTH2_CLIENT_ID')
+        client_secret = os.environ.get('TRESORPAY_STATUS_OAUTH2_CLIENT_SECRET')
+        if not client_id or not client_secret:
+            parser.error('Set TRESORPAY_STATUS_OAUTH2_CLIENT_ID and TRESORPAY_STATUS_OAUTH2_CLIENT_SECRET')
+        status_mock = TresorPayStatusMock(args.status_fixtures, client_id, client_secret)
+        if not status_mock.fixtures.is_file():
+            parser.error('--status-fixtures must be an existing JSON file')
+    context = None
+    if args.tls_cert:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(args.tls_cert, args.tls_key)
     init_db(args.db)
     server = Server((args.host, args.port), Handler, args)
-    print(f'[{iso_now()}] SIXPAY mock http://{args.host}:{args.port}/sixpay/callback | db={args.db} | mode={args.mode}', flush=True)
+    server.status_mock = status_mock
+    if context:
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+    scheme = 'https' if context else 'http'
+    print(f'[{iso_now()}] SIXPAY mock {scheme}://{args.host}:{args.port}/sixpay/callback | db={args.db} | mode={args.mode}', flush=True)
+    if status_mock:
+        print(f'[{iso_now()}] Local simulated TRESOR PAY OAuth2/status routes enabled', flush=True)
     print('WARNING: local HMAC test mode; Bearer/subscription-key validation is optional and NOT equivalent to JWT verification.', flush=True)
     try:
         server.serve_forever(poll_interval=0.25)

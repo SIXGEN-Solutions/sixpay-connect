@@ -1,0 +1,7 @@
+{
+  "host": "pg-iam.example.invalid",
+  "address": "REPLACE_WITH_APPROVED_PRIVATE_IP",
+  "port": 5432,
+  "ca_file": "/etc/sixpay-iam/ENV/pki/pg-ca.pem",
+  "approval_ref": null
+}

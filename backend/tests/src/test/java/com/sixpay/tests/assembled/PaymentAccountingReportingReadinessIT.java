@@ -16,9 +16,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Phase 8.3.3 — Payment / Accounting / Reporting cross-module readiness gate.
  *
- * <p>INT-11 Payment -> Accounting remains PLANNED / TO_DEFINE in the
- * integration architecture. Existing Accounting-owned candidate projection
- * infrastructure does not imply approval of the cross-module contract.</p>
+ * <p>Checks the Accounting-owned persisted candidate projection foundation
+ * used by the financial snapshot flow, independently of end-to-end delivery.</p>
  */
 @SpringBootTest(
         classes = SixpayApplication.class,
@@ -36,8 +35,10 @@ class PaymentAccountingReportingReadinessIT
             "com.sixpay.payment.application.port.input.PaymentProjectionQueryUseCase";
     private static final String ACCOUNTING_BATCH_BUILDER =
             "com.sixpay.accounting.application.service.AccountingBatchBuilder";
-    private static final String ACCOUNTING_CANDIDATE_SOURCE =
-            "com.sixpay.accounting.application.port.output.PaymentAccountingCandidateSource";
+    private static final String ACCOUNTING_CANDIDATE_PROJECTION_REPOSITORY =
+            "com.sixpay.accounting.application.port.output.AccountingCandidateProjectionRepository";
+    private static final String ACCOUNTING_CANDIDATE_PROJECTION_SERVICE =
+            "com.sixpay.accounting.application.service.AccountingCandidateProjectionService";
     private static final String REPORTING_READ_PORT =
             "com.sixpay.reporting.application.port.output.PaymentAuditReadPort";
     private static final String REPORTING_QUERY_SERVICE =
@@ -55,9 +56,10 @@ class PaymentAccountingReportingReadinessIT
     }
 
     @Test
-    void accountingCandidateSourceFoundationIsAvailable() {
-        assertTypeAvailable(ACCOUNTING_CANDIDATE_SOURCE);
-        assertBeanPresent(ACCOUNTING_CANDIDATE_SOURCE);
+    void accountingCandidateProjectionFoundationIsAvailable() {
+        assertTypeAvailable(ACCOUNTING_CANDIDATE_PROJECTION_REPOSITORY);
+        assertBeanPresent(ACCOUNTING_CANDIDATE_PROJECTION_REPOSITORY);
+        assertBeanPresent(ACCOUNTING_CANDIDATE_PROJECTION_SERVICE);
     }
 
     @Test

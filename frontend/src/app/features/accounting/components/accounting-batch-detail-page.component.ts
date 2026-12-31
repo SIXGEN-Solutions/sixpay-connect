@@ -56,9 +56,9 @@ import { AccountingService } from '../services/accounting.service';
           </sp-card>
         </div>
 
-        <sp-card title="Écritures">
+        <sp-card title="Paiements du lot">
           @if (currentBatch.items.length === 0) {
-            <p>Aucune écriture dans ce lot.</p>
+            <p>Aucun paiement dans ce lot.</p>
           } @else {
             <div class="sp-table-scroll">
               <table class="sp-table">
@@ -70,6 +70,7 @@ import { AccountingService } from '../services/accounting.service';
                     <th>Posting</th>
                     <th>TresorPay</th>
                     <th>Statut</th>
+                    <th>Détail</th>
                   </tr>
                 </thead>
 
@@ -101,7 +102,43 @@ import { AccountingService } from '../services/accounting.service';
                       <td>
                         {{ item.status }}
                       </td>
+                      <td>
+                        <button type="button" (click)="toggleEntries(item.paymentId)"
+                          [attr.aria-expanded]="expandedPaymentId() === item.paymentId">
+                          {{ expandedPaymentId() === item.paymentId ? 'Masquer' : 'Écritures' }}
+                        </button>
+                      </td>
                     </tr>
+                    @if (expandedPaymentId() === item.paymentId) {
+                      <tr>
+                        <td colspan="7">
+                          @if (item.entries; as entries) {
+                            @if (entries.length > 0) {
+                              <p>{{ entries.length }} écritures figées · Snapshot {{ item.financialSnapshotId }}</p>
+                              <div class="sp-table-scroll">
+                                <table class="sp-table" aria-label="Écritures financières figées">
+                                  <thead><tr><th>Séquence</th><th>Compte</th><th>Débit</th><th>Crédit</th></tr></thead>
+                                  <tbody>
+                                    @for (entry of entries; track entry.entrySnapshotId) {
+                                      <tr>
+                                        <td>{{ entry.sequence }}</td>
+                                        <td>{{ entry.accountReference ?? entry.maskedAccount }}</td>
+                                        <td>{{ entry.direction === 'DEBIT' ? (entry.amount | currency: entry.currency : 'code') : '—' }}</td>
+                                        <td>{{ entry.direction === 'CREDIT' ? (entry.amount | currency: entry.currency : 'code') : '—' }}</td>
+                                      </tr>
+                                    }
+                                  </tbody>
+                                </table>
+                              </div>
+                            } @else {
+                              <p>Détail des écritures indisponible.</p>
+                            }
+                          } @else {
+                            <p>Détail des écritures indisponible.</p>
+                          }
+                        </td>
+                      </tr>
+                    }
                   }
                 </tbody>
               </table>
@@ -148,6 +185,12 @@ import { AccountingService } from '../services/accounting.service';
   `,
 })
 export class AccountingBatchDetailPageComponent {
+  protected readonly expandedPaymentId = signal<string | null>(null);
+
+  protected toggleEntries(paymentId: string): void {
+    this.expandedPaymentId.update((current) => (current === paymentId ? null : paymentId));
+  }
+
   private readonly route = inject(ActivatedRoute);
 
   private readonly accounting = inject(AccountingService);

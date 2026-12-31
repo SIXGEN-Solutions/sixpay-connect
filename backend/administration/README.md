@@ -42,6 +42,23 @@ GET /internal/api/v1/administration/settings
 GET /internal/api/v1/administration/integrations
 ```
 
+General parameter management (pending contract approval):
+
+```text
+GET  /internal/api/v1/administration/general-parameters
+GET  /internal/api/v1/administration/general-parameters/history
+GET  /internal/api/v1/administration/general-parameters/{typeCode}
+POST /internal/api/v1/administration/general-parameters
+PUT  /internal/api/v1/administration/general-parameters/{typeCode}
+GET  /internal/api/v1/administration/general-parameters/{typeCode}/history
+POST /internal/api/v1/administration/general-parameters/{typeCode}/restore
+```
+
+Administration only (ADMIN); no delete. RESTORE creates a new audited history event (not a rewrite). Values are read through the existing
+GeneralParameterQueryUseCase used by Payment; audit is appended in the same transaction as mutation.
+Pre-existing rows do not gain artificial history. Pending approval of the new physical contract,
+its registry entry and V801 schema migration before merge/deployment.
+
 Dynamic settings:
 
 ```text
@@ -86,6 +103,7 @@ mvn -pl administration -am clean verify
 | `operational_incident` | Operational incident state |
 | `operational_incident_timeline` | Incident timeline entries |
 | `general_parameter` | General parameter values |
+| `general_parameter_history` | Immutable history of UI-managed parameter changes |
 | `dynamic_setting_value` | Current dynamic-setting values |
 | `dynamic_setting_history` | Versioned dynamic-setting history |
 
@@ -97,5 +115,7 @@ Current Flyway baseline:
 
 ```text
 V800__administration_baseline.sql
+V801__general_parameter_history.sql  # delivered migration: immutable
+V802__general_parameter_restore.sql  # additive RESTORE operation and source-reference
 ```
 

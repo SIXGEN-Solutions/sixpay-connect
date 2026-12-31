@@ -1,0 +1,37 @@
+# Candidate site block for native Caddy. Import only after review.
+# PEM paths are examples to provision outside Git; no private key included.
+iam-sandbox.laregionalebank.com {
+    tls /etc/caddy/certs/iam-public-chain.pem /etc/caddy/certs/iam-public.key
+    encode zstd gzip
+    header {
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
+    @oidc_read {
+        method GET HEAD
+        path /realms/sixpay-m2m/.well-known/openid-configuration /realms/sixpay-m2m/protocol/openid-connect/certs
+    }
+    @oidc_token {
+        method POST
+        path /realms/sixpay-m2m/protocol/openid-connect/token
+    }
+    handle @oidc_read {
+        import iam_upstream
+    }
+    handle @oidc_token {
+        import iam_upstream
+    }
+    handle {
+        respond "Forbidden" 403
+    }
+}
+
+(iam_upstream) {
+    reverse_proxy https://127.0.0.1:8543 {
+        header_up Host iam-sandbox.laregionalebank.com
+        transport http {
+            tls_server_name iam-sandbox.laregionalebank.com
+            tls_trust_pool file /etc/caddy/certs/iam-upstream-ca.pem
+        }
+    }
+}

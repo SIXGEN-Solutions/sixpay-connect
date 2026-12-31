@@ -22,7 +22,6 @@ public class PaymentReceptionService {
 
     private final PaymentLookupPort paymentLookupPort;
     private final PaymentMutationCoordinator coordinator;
-
     public PaymentReceptionService(
             PaymentLookupPort paymentLookupPort,
             PaymentMutationCoordinator coordinator
@@ -90,7 +89,7 @@ public class PaymentReceptionService {
         Payment payment = Payment.receive(
                 paymentId,
                 publicPaymentReference,
-                intent,
+                intent, intent.initiationContext(),
                 receivedAt
         );
 

@@ -26,6 +26,7 @@ import java.util.Objects;
 public final class PaymentInitiationReplayCodec {
 
     private static final String VERSION = "v2";
+    private static final String FINANCIAL_VERSION = "v3";
     private static final String LEGACY_NULL = "~";
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -33,7 +34,7 @@ public final class PaymentInitiationReplayCodec {
         Objects.requireNonNull(result, "Payment initiation result");
         PaymentConfirmationView confirmation = result.confirmationChallenge();
         ReplayPayload payload = new ReplayPayload(
-                VERSION,
+                result.fees() == null ? VERSION : FINANCIAL_VERSION,
                 result.paymentId().toString(),
                 result.paymentReference().value(),
                 result.endToEndId(),
@@ -48,7 +49,9 @@ public final class PaymentInitiationReplayCodec {
                 formatInstant(confirmation.sentAt()),
                 formatInstant(confirmation.expiresAt()),
                 formatInstant(confirmation.verifiedAt()),
-                confirmation.replayed()
+                confirmation.replayed(),
+                result.fees() == null ? null : result.fees().amount().toPlainString(),
+                result.netAmount() == null ? null : result.netAmount().amount().toPlainString()
         );
         try {
             return JSON.writeValueAsString(payload);
@@ -73,11 +76,16 @@ public final class PaymentInitiationReplayCodec {
             var tree = JSON.readTree(payload);
             if (tree == null || !tree.isObject()
                     || tree.get("version") == null
-                    || !VERSION.equals(tree.get("version").asText())) {
+                    || !(VERSION.equals(tree.get("version").asText()) || FINANCIAL_VERSION.equals(tree.get("version").asText()))) {
                 throw new IllegalArgumentException(
                         "Unsupported Payment initiation replay payload");
             }
             ReplayPayload value = JSON.readValue(payload, ReplayPayload.class);
+            boolean financial = FINANCIAL_VERSION.equals(value.version());
+            if (financial != (value.fees() != null && value.netAmount() != null)
+                    || ((value.fees() == null) != (value.netAmount() == null))) {
+                throw new IllegalArgumentException("Invalid replay financial breakdown");
+            }
             PublicPaymentReference paymentReference =
                     PublicPaymentReference.of(value.paymentReference());
             PaymentConfirmationView challenge = new PaymentConfirmationView(
@@ -98,7 +106,9 @@ public final class PaymentInitiationReplayCodec {
                     Money.of(new BigDecimal(value.amount()), value.currency()),
                     Instant.parse(value.initiatedAt()),
                     InitiateDebitStatus.valueOf(value.status()),
-                    challenge
+                    challenge,
+                    financial ? Money.of(new BigDecimal(value.fees()), value.currency()) : null,
+                    financial ? Money.of(new BigDecimal(value.netAmount()), value.currency()) : null
             );
         } catch (IllegalArgumentException exception) {
             throw exception;
@@ -167,6 +177,8 @@ public final class PaymentInitiationReplayCodec {
             String challengeSentAt,
             String challengeExpiresAt,
             String challengeVerifiedAt,
-            boolean challengeReplayed
+            boolean challengeReplayed,
+            String fees,
+            String netAmount
     ) { }
 }

@@ -1,0 +1,11 @@
+{
+  "environment": "staging",
+  "ops_config": "/etc/sixpay-iam/staging/ops.json",
+  "env_file": "/etc/sixpay-iam/staging/final.env",
+  "backup_dir": "/var/lib/sixpay-iam/staging/backups",
+  "container_id": null,
+  "postgres_container_id": null,
+  "native_db_config": null,
+  "approval_ref": null,
+  "reviewed_plan_sha256": null
+}

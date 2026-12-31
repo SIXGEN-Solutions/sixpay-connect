@@ -24,7 +24,11 @@ public final class JpaSecurityAuditAdapter implements SecurityAuditPort {
                 sanitize(event.username()),
                 sanitize(event.provider()),
                 sanitize(event.detail()),
-                event.occurredAt()
+                event.occurredAt(),
+                sanitize(event.machineSubject()),
+                sanitize(event.partnerIdentifier()),
+                sanitize(event.correlationId()),
+                sanitize(event.outcome())
         ));
     }
 

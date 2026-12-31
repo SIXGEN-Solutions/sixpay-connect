@@ -115,7 +115,21 @@ class AccountingApiContractTest {
                 "bankPostingReference",
                 "tresorPayStatus",
                 "tresorPayStatusCheckedAt",
-                "status"
+                "status",
+                "financialSnapshotId",
+                "financialSnapshotVersion",
+                "entries"
+        );
+
+        assertRecordFields(
+                AccountingBatchItemResponse.EntryResponse.class,
+                "entrySnapshotId",
+                "sequence",
+                "direction",
+                "maskedAccount",
+                "amount",
+                "currency",
+                "accountReference"
         );
     }
 

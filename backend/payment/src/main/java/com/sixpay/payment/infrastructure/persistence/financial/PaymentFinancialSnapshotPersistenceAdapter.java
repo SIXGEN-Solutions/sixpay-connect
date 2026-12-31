@@ -127,10 +127,17 @@ public class PaymentFinancialSnapshotPersistenceAdapter
         PaymentFinancialEventSnapshot snapshot = findByPaymentId(paymentId)
                 .orElseThrow(() -> new PaymentPersistenceException(
                         "Missing T0 financial snapshot for completed bank outcome"));
-        if (snapshot.status() != FinancialSnapshotStatus.FINALIZED
-                || snapshot.entries().size() != 2) {
+        if (snapshot.status() != FinancialSnapshotStatus.FINALIZED) {
             throw new PaymentPersistenceException(
-                    "Completed bank outcome requires finalized T0 event and two entries");
+                    "Completed bank outcome requires a finalized T0 financial snapshot");
+        }
+        int expectedEntryRows = snapshot.entries().size();
+        // The domain validates the balanced, ordered dynamic allocations.
+        boolean validEntryCount = PaymentFinancialEventSnapshot.MULTI_ENTRY_VERSION.equals(snapshot.snapshotVersion())
+                && expectedEntryRows >= 2 && expectedEntryRows <= 10;
+        if (!validEntryCount) {
+            throw new PaymentPersistenceException(
+                    "Completed bank outcome requires a supported financial snapshot layout");
         }
         var existing = snapshot.bankingDetails();
         if (existing == null || existing.operationCode() == null) {
@@ -149,7 +156,7 @@ public class PaymentFinancialSnapshotPersistenceAdapter
         }
         int entryRows = entryRepository.enrichAccountingDate(
                 snapshot.snapshotId(), accountingDate);
-        if (entryRows != 2) {
+        if (entryRows != expectedEntryRows) {
             throw new PaymentPersistenceException(
                     "Conflicting or incomplete bank accounting dates in T0 entries");
         }

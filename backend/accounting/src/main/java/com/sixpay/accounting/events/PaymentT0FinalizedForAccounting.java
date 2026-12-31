@@ -1,5 +1,7 @@
 package com.sixpay.accounting.events;
 
+import com.sixpay.accounting.domain.model.AccountingFrozenEntries;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -56,7 +58,8 @@ public record PaymentT0FinalizedForAccounting(
         currency = Objects.requireNonNull(currency, "currency");
         paymentOccurredAt = Objects.requireNonNull(paymentOccurredAt, "paymentOccurredAt");
         entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
-        if (entries.size() != 2) throw new IllegalArgumentException("finalized T0 snapshot must contain exactly two frozen entries");
+        AccountingFrozenEntries.validate(financialSnapshotVersion, debtorAccountReference,
+                creditorAccountReference, amount, currency, financialSnapshotFinalizedAt, entries);
     }
 
     public record Entry(
@@ -67,7 +70,7 @@ public record PaymentT0FinalizedForAccounting(
             BigDecimal amount,
             Currency currency,
             Instant createdAt
-    ) {
+    ) implements AccountingFrozenEntries.Entry {
         public Entry {
             entrySnapshotId = nonNil(entrySnapshotId, "entrySnapshotId");
             if (sequence <= 0) throw new IllegalArgumentException("sequence must be positive");

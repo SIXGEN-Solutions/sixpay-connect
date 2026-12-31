@@ -36,45 +36,19 @@ public record AccountingBatchItem(
         currency = Objects.requireNonNull(currency, "currency");
         paymentOccurredAt = Objects.requireNonNull(paymentOccurredAt, "paymentOccurredAt");
         paymentBusinessDate = Objects.requireNonNull(paymentBusinessDate, "paymentBusinessDate");
-        bankPostingReference = optional(bankPostingReference);
+        bankPostingReference = required(bankPostingReference, "bankPostingReference");
         tresorPayStatus = required(tresorPayStatus, "tresorPayStatus");
         tresorPayStatusCheckedAt = Objects.requireNonNull(tresorPayStatusCheckedAt, "tresorPayStatusCheckedAt");
         status = Objects.requireNonNull(status, "status");
-        financialSnapshotVersion = optional(financialSnapshotVersion);
-        debtorAccountReference = optional(debtorAccountReference);
-        creditorAccountReference = optional(creditorAccountReference);
-        entries = List.copyOf(entries == null ? List.of() : entries);
+        financialSnapshotId = Objects.requireNonNull(financialSnapshotId, "financialSnapshotId");
+        financialSnapshotVersion = required(financialSnapshotVersion, "financialSnapshotVersion");
+        financialSnapshotFinalizedAt = Objects.requireNonNull(financialSnapshotFinalizedAt, "financialSnapshotFinalizedAt");
+        debtorAccountReference = required(debtorAccountReference, "debtorAccountReference");
+        creditorAccountReference = required(creditorAccountReference, "creditorAccountReference");
+        entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
 
-        boolean any = financialSnapshotId != null || financialSnapshotVersion != null
-                || financialSnapshotFinalizedAt != null || debtorAccountReference != null
-                || creditorAccountReference != null || !entries.isEmpty();
-        boolean all = financialSnapshotId != null && financialSnapshotVersion != null
-                && financialSnapshotFinalizedAt != null && debtorAccountReference != null
-                && creditorAccountReference != null && !entries.isEmpty();
-        if (any && !all) throw new IllegalArgumentException("financial snapshot evidence must be complete");
-        if (all && entries.size() != 2) {
-            throw new IllegalArgumentException("T1 batch item must contain exactly two frozen entries");
-        }
-    }
-
-    /** Legacy constructor for pre-T1.3 persisted batches/tests only. */
-    public AccountingBatchItem(
-            UUID paymentId,
-            String publicPaymentReference,
-            String partnerId,
-            BigDecimal amount,
-            Currency currency,
-            Instant paymentOccurredAt,
-            LocalDate paymentBusinessDate,
-            String bankPostingReference,
-            String tresorPayStatus,
-            Instant tresorPayStatusCheckedAt,
-            AccountingBatchItemStatus status
-    ) {
-        this(paymentId, publicPaymentReference, partnerId, amount, currency,
-                paymentOccurredAt, paymentBusinessDate, bankPostingReference,
-                tresorPayStatus, tresorPayStatusCheckedAt, status,
-                null, null, null, null, null, List.of());
+        AccountingFrozenEntries.validate(financialSnapshotVersion, debtorAccountReference,
+                creditorAccountReference, amount, currency, financialSnapshotFinalizedAt, entries);
     }
 
     public static AccountingBatchItem from(AccountingCandidateProjection candidate) {
@@ -94,43 +68,6 @@ public record AccountingBatchItem(
                         .toList());
     }
 
-    public static AccountingBatchItem from(AccountingPaymentCandidate candidate) {
-        Objects.requireNonNull(candidate, "candidate");
-        var evidence = Objects.requireNonNull(
-                candidate.tresorPayStatusEvidence(),
-                "tresorPayStatusEvidence"
-        );
-        return new AccountingBatchItem(
-                candidate.paymentId(),
-                candidate.publicPaymentReference(),
-                candidate.partnerId(),
-                candidate.amount(),
-                candidate.currency(),
-                candidate.paymentOccurredAt(),
-                candidate.paymentBusinessDate(),
-                candidate.bankPostingReference(),
-                evidence.providerStatus(),
-                evidence.checkedAt(),
-                AccountingBatchItemStatus.PENDING,
-                candidate.financialSnapshotId(),
-                candidate.financialSnapshotVersion(),
-                candidate.financialSnapshotFinalizedAt(),
-                candidate.debtorAccountReference(),
-                candidate.creditorAccountReference(),
-                candidate.entries().stream()
-                        .map(entry -> new AccountingBatchItemEntry(
-                                entry.entrySnapshotId(),
-                                entry.sequence(),
-                                entry.direction(),
-                                entry.accountReference(),
-                                entry.amount(),
-                                entry.currency(),
-                                entry.createdAt()
-                        ))
-                        .toList()
-        );
-    }
-
     public boolean hasFinancialSnapshotEvidence() { return financialSnapshotId != null; }
 
     public AccountingBatchItem withStatus(AccountingBatchItemStatus newStatus) {
@@ -148,7 +85,4 @@ public record AccountingBatchItem(
         return value.strip();
     }
 
-    private static String optional(String value) {
-        return value == null || value.isBlank() ? null : value.strip();
-    }
 }

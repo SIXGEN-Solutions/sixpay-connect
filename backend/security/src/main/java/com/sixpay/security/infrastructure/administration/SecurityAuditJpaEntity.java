@@ -35,6 +35,15 @@ public class SecurityAuditJpaEntity {
     @Column(name = "occurred_at", nullable = false)
     private Instant occurredAt;
 
+    @Column(name = "machine_subject", length = 255)
+    private String machineSubject;
+    @Column(name = "partner_identifier", length = 64)
+    private String partnerIdentifier;
+    @Column(name = "correlation_id", length = 150)
+    private String correlationId;
+    @Column(name = "outcome", length = 32)
+    private String outcome;
+
     protected SecurityAuditJpaEntity() {
     }
 
@@ -56,6 +65,17 @@ public class SecurityAuditJpaEntity {
         this.provider = provider;
         this.detail = detail;
         this.occurredAt = occurredAt;
+    }
+
+    public SecurityAuditJpaEntity(UUID id, SecurityAuditEventType eventType,
+            String actorSubject, UUID targetUserId, String username, String provider,
+            String detail, Instant occurredAt, String machineSubject,
+            String partnerIdentifier, String correlationId, String outcome) {
+        this(id,eventType,actorSubject,targetUserId,username,provider,detail,occurredAt);
+        this.machineSubject = machineSubject;
+        this.partnerIdentifier = partnerIdentifier;
+        this.correlationId = correlationId;
+        this.outcome = outcome;
     }
 
     public SecurityAuditEventType getEventType() { return eventType; }

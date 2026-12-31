@@ -37,10 +37,7 @@ public final class PaymentT0OrchestrationService {
     private final PaymentLookupPort paymentLookupPort;
     private final PaymentFundsControlService fundsControlService;
     private final PaymentTreasuryResolutionService treasuryResolutionService;
-    private final ObjectProvider<PaymentTreasuryAccountResolutionPort>
-            treasuryPortProvider;
     private final PaymentT0IdentityFactory identityFactory;
-    private final PaymentT0SnapshotService snapshotService;
     private final ObjectProvider<PaymentEventLifecycleOrchestrationService>
             lifecycleProvider;
     private final PaymentPolicyBundle policies;
@@ -63,10 +60,9 @@ public final class PaymentT0OrchestrationService {
         this.fundsControlService = Objects.requireNonNull(fundsControlService);
         this.treasuryResolutionService =
                 Objects.requireNonNull(treasuryResolutionService);
-        this.treasuryPortProvider =
-                Objects.requireNonNull(treasuryPortProvider);
+        Objects.requireNonNull(treasuryPortProvider);
         this.identityFactory = Objects.requireNonNull(identityFactory);
-        this.snapshotService = Objects.requireNonNull(snapshotService);
+        Objects.requireNonNull(snapshotService);
         this.lifecycleProvider = Objects.requireNonNull(lifecycleProvider);
         this.policies = Objects.requireNonNull(policies);
         this.timeProvider = Objects.requireNonNull(timeProvider);
@@ -93,26 +89,16 @@ public final class PaymentT0OrchestrationService {
                 != PaymentStatus.TREASURY_ACCOUNT_RESOLUTION_PENDING) {
             return;
         }
-        PaymentTreasuryAccountResolutionPort treasuryPort =
-                treasuryPortProvider.getIfAvailable();
-
-
-        if (treasuryPort == null) {
-            throw new IllegalStateException(
-                    "Treasury account resolution bridge is unavailable"
-            );
-        }
-
         Instant now = timeProvider.now();
-        TreasuryAccountReference resolved =
-                treasuryPort.resolve(payment, now);
+        TreasuryAccountReference resolved = payment.toState().financialAuthorization().orElseThrow().treasury();
 
         String evidenceCanonical =
                 payment.publicPaymentReference().value()
                         + "|" + payment.toState()
                                 .allocationIntentFingerprint().value()
                         + "|" + resolved.treasuryConfigurationId()
-                        + "|" + resolved.configurationVersion();
+                        + "|" + resolved.configurationVersion()
+                        + "|" + resolved.accountToken();
 
         EvidenceMetadata metadata =
                 new EvidenceMetadata(

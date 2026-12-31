@@ -5,6 +5,7 @@ import com.sixpay.payment.application.port.output.banking.PaymentEventExecutionP
 import com.sixpay.payment.domain.model.Payment;
 import com.sixpay.payment.domain.model.PaymentId;
 import com.sixpay.payment.domain.model.PaymentStatus;
+import com.sixpay.payment.domain.model.financial.FinancialSnapshotV2Fingerprint;
 import com.sixpay.payment.domain.model.financial.PaymentFinancialEventSnapshot;
 import com.sixpay.payment.domain.policy.PostingInstructionIdentity;
 import org.springframework.stereotype.Service;
@@ -15,7 +16,7 @@ import java.util.Objects;
 
 /**
  * Final durable T0 reservation. No Core Banking HTTP calls inside this transaction.
- * The Payment event, its two frozen financial entries and posting authorization
+ * The Payment event, its frozen financial entries and posting authorization
  * participate in the same transaction manager (verify in integration tests).
  */
 @Service
@@ -60,9 +61,9 @@ public class PaymentT0PostingReservationService {
         }
         var treasury = payment.toState().treasuryAccountReference().orElseThrow();
         var snapshot = snapshotService.getOrCreateFinalized(payment, treasury, requestedAt, bankingContext);
-        if (!instruction.amount().equals(snapshot.requestedAmount())
+        if (!instruction.amount().equals(payment.toState().authorizedAmount())
                 || !instruction.instructionFingerprint().equals(
-                        PaymentT0FinancialRequestFingerprint.from(snapshot))) {
+                    FinancialSnapshotV2Fingerprint.from(snapshot))) {
             throw new IllegalStateException("Posting instruction conflicts with frozen Events snapshot");
         }
         var result = postingPreparationService.authorizePaymentEventPosting(

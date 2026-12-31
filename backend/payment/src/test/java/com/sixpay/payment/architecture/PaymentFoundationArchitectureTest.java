@@ -43,6 +43,10 @@ class PaymentFoundationArchitectureTest {
                 "PaymentEventLifecycleOrchestrationService.java",
                 "PaymentEventOutcomeMapper.java",
                 "PaymentFinalizationService.java",
+                "PaymentFinancialFreezeService.java",
+                "PaymentFinancialPreparationService.java",
+                "PaymentFinancialParameterResolutionService.java",
+                "PaymentFinancialSnapshotGenerationService.java",
                 "PaymentFundsControlRequestFactory.java",
                 "PaymentFundsControlService.java",
                 "PaymentInitiationDeadline.java",
@@ -88,6 +92,31 @@ class PaymentFoundationArchitectureTest {
                             .toList(),
                     actual
             );
+        }
+    }
+
+    @Test
+    void newPaymentReceptionCannotSelectTheLegacyFinancialEngine() throws IOException {
+        String reception = Files.readString(SERVICE_ROOT.resolve("PaymentReceptionService.java"));
+        assertTrue(reception.contains("Payment.receive("));
+        try (Stream<Path> paths = Files.walk(JAVA_ROOT)) {
+            List<String> violations = paths
+                    .filter(Files::isRegularFile)
+                    .filter(path -> path.toString().endsWith(".java"))
+                    .flatMap(path -> violations(path, List.of("receiveFinancial(", "PaymentFinancialProperties",
+                            "PaymentT0FinancialRequestFingerprint", ".multiEntrySelected(")).stream())
+                    .toList();
+            assertEquals(List.of(), violations);
+        }
+        try (Stream<Path> paths = Files.walk(JAVA_ROOT)) {
+            List<String> alternateReceptionCallers = paths
+                    .filter(Files::isRegularFile)
+                    .filter(path -> path.toString().endsWith(".java"))
+                    .filter(path -> !path.equals(SERVICE_ROOT.resolve("PaymentReceptionService.java")))
+                    .filter(path -> !path.equals(DOMAIN_ROOT.resolve("model/Payment.java")))
+                    .flatMap(path -> violations(path, List.of("Payment.receive(")).stream())
+                    .toList();
+            assertEquals(List.of(), alternateReceptionCallers);
         }
     }
 

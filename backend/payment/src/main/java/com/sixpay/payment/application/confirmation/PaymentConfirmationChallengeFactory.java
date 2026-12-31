@@ -4,6 +4,7 @@ import com.sixpay.payment.application.port.output.banking.PaymentConfirmationBan
 import com.sixpay.payment.domain.model.ConfirmationChallenge;
 import com.sixpay.payment.domain.model.ConfirmationChallengeBinding;
 import com.sixpay.payment.domain.model.Payment;
+import com.sixpay.payment.domain.model.financial.PaymentFinancialEventSnapshot;
 import com.sixpay.payment.domain.model.evidence.BankingVerificationSnapshot;
 
 import java.time.Instant;
@@ -43,8 +44,20 @@ public final class PaymentConfirmationChallengeFactory {
                 payment.publicPaymentReference(),
                 customerReference,
                 accountReference,
-                payment.toState().requestedAmount()
+                payment.toState().authorizedAmount()
         );
+    }
+
+    /** Candidate TTC binding for future durable v2 authorization; not called by live confirmation. */
+    public static ConfirmationChallengeBinding requireBinding(
+            Payment payment, PaymentFinancialEventSnapshot snapshot
+    ) {
+        if (!payment.id().equals(snapshot.paymentId())
+                || !payment.toState().financialInstitutionCode().equals(snapshot.financialInstitutionCode())) {
+            throw new IllegalArgumentException("Financial snapshot conflicts with Payment identity");
+        }
+        payment.toState().financialAuthorization().orElseThrow().requirePayment(payment.toState(), snapshot);
+        return requireBinding(payment);
     }
 
     public static ConfirmationChallenge fromBankResult(

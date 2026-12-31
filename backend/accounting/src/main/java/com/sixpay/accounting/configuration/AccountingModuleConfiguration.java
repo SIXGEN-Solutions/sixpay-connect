@@ -4,7 +4,6 @@ import com.sixpay.accounting.AccountingModule;
 import com.sixpay.accounting.application.port.output.AccountingBatchGateway;
 import com.sixpay.accounting.application.port.output.AccountingBatchQueryPort;
 import com.sixpay.accounting.application.port.output.AccountingCandidateProjectionRepository;
-import com.sixpay.accounting.application.port.output.PaymentAccountingCandidateSource;
 import com.sixpay.accounting.application.port.output.TresorPayPaymentStatusGateway;
 import com.sixpay.accounting.application.service.AccountingBatchBuilder;
 import com.sixpay.accounting.application.service.AccountingT1OrchestrationService;

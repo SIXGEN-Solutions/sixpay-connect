@@ -1,5 +1,6 @@
 package com.sixpay.payment.domain.model;
 
+import com.sixpay.payment.domain.model.financial.FinancialAuthorizationContext;
 import com.sixpay.payment.domain.event.*;
 import com.sixpay.payment.domain.exception.PaymentDomainException;
 import com.sixpay.payment.domain.model.evidence.*;
@@ -59,9 +60,6 @@ public final class Payment {
         );
     }
 
-    /**
-     * Creates one new Payment and registers {@link PaymentReceived}.
-     */
     public static Payment receive(
             PaymentId paymentId,
             PublicPaymentReference publicPaymentReference,
@@ -281,6 +279,23 @@ public final class Payment {
                 debtorAccountReference.maskedDisplay(),
                 resolvedAt
         )));
+    }
+
+    public void freezeFinancialAuthorization(FinancialAuthorizationContext authorization, Instant at) {
+        Objects.requireNonNull(authorization);
+        Objects.requireNonNull(at);
+        requireStatus("freezeFinancialAuthorization", PaymentStatus.PENDING_CONFIRMATION);
+        if (state.confirmationChallenge().isPresent()) {
+            throw PaymentDomainException.conflict("Financial authorization must precede OTP");
+        }
+        if (state.financialAuthorization().isPresent()) {
+            if (state.financialAuthorization().orElseThrow().equals(authorization)) return;
+            throw PaymentDomainException.conflict("Financial authorization cannot change");
+        }
+        PaymentState next = nextBuilder(PaymentStatus.PENDING_CONFIRMATION, at)
+                .financialAuthorization(authorization).build();
+        EventBatch batch = new EventBatch(next, at);
+        commit(next, List.of(new PaymentFinancialAuthorizationFrozen(batch.metadata(), authorization.snapshotId())));
     }
 
     /**
@@ -553,7 +568,7 @@ public final class Payment {
                                 batch.metadata(),
                                 next.financialInstitutionCode(),
                                 MoneyPayload.from(
-                                        next.requestedAmount()
+                                        next.authorizedAmount()
                                 ),
                                 next.debtorAccountReference()
                                         .bindingFingerprint(),
@@ -641,7 +656,7 @@ public final class Payment {
                                     batch.metadata(),
                                     next.financialInstitutionCode(),
                                     MoneyPayload.from(
-                                            next.requestedAmount()
+                                            next.authorizedAmount()
                                     ),
                                     next.debtorAccountReference()
                                             .bindingFingerprint(),
@@ -897,7 +912,7 @@ public final class Payment {
                                 state.financialInstitutionCode(),
                                 state.debtorAccountReference()
                                         .bindingFingerprint(),
-                                state.requestedAmount()
+                                state.authorizedAmount()
                         ),
                         evidence,
                         decisionAt,
@@ -1018,6 +1033,13 @@ public final class Payment {
         Objects.requireNonNull(evidence, "Treasury-resolution evidence");
         Objects.requireNonNull(decisionAt, "Decision instant");
         Objects.requireNonNull(profiles, "Policy bundle");
+        // Never accept an account other than the one carried in the evidence.
+        if (!Objects.equals(evidence.treasuryAccountReference().orElse(null),
+                resolvedAccount)) {
+            throw PaymentDomainException.conflict(
+                    "Treasury evidence account differs from resolved account"
+            );
+        }
 
         if (sameTreasuryEvidence(evidence)) {
             return;
@@ -1091,7 +1113,7 @@ public final class Payment {
                                     batch.metadata(),
                                     next.financialInstitutionCode(),
                                     MoneyPayload.from(
-                                            next.requestedAmount()
+                                            next.authorizedAmount()
                                     ),
                                     decisionAt
                             )
@@ -1175,7 +1197,7 @@ public final class Payment {
                 PaymentStatus.APPROVED_FOR_POSTING
         );
 
-        if (!instruction.amount().equals(state.requestedAmount())
+        if (!instruction.amount().equals(state.authorizedAmount())
                 || !instruction.accountBindingFingerprint().equals(
                         state.debtorAccountReference()
                                 .bindingFingerprint()
@@ -1245,7 +1267,7 @@ public final class Payment {
                                 instruction.instructionFingerprint(),
                                 next.financialInstitutionCode(),
                                 MoneyPayload.from(
-                                        next.requestedAmount()
+                                        next.authorizedAmount()
                                 ),
                                 authorizedAt
                         )
@@ -2935,6 +2957,9 @@ public final class Payment {
                                 .equals(
                                         candidate.metadata()
                                                 .evidenceFingerprint()
+                                ) && Objects.equals(
+                                        current.treasuryAccountReference().orElse(null),
+                                        candidate.treasuryAccountReference().orElse(null)
                                 )
                 )
                 .orElse(false);

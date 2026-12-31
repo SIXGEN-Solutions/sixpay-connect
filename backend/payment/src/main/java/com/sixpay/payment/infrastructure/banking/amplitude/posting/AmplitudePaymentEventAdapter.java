@@ -43,18 +43,13 @@ public final class AmplitudePaymentEventAdapter
 
         PaymentEventMappingContext context = command.mappingContext();
 
+        var mapping = new AmplitudePaymentEventMappingContext(context.operationCode(),
+                PAYMENT_NATURE, context.technicalUser(), context.requestedAt());
+        var request = mapper.toV2Request(command.snapshot(), mapping, context.bankCurrency());
         try {
             AmplitudePaymentEventResult providerResult =
                     client.execute(
-                            mapper.toRequest(
-                                    command.snapshot(),
-                                    new AmplitudePaymentEventMappingContext(
-                                            context.operationCode(),
-                                            PAYMENT_NATURE,
-                                            context.technicalUser(),
-                                            context.requestedAt()
-                                    )
-                            ),
+                            request,
                             command.context().correlationId().value(),
                             command.context().financialInstitutionCode().value(),
                             command.idempotencyKey().value()

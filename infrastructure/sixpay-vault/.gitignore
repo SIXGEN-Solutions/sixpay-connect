@@ -1,0 +1,8 @@
+# SIXPAY PROV-4C.6 local-only managed laboratory
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+*.log
+.vault-data/

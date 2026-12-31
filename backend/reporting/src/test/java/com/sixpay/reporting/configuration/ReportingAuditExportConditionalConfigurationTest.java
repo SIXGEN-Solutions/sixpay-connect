@@ -4,6 +4,7 @@ import com.sixpay.reporting.application.port.output.AuditExportArtifactStore;
 import com.sixpay.reporting.application.port.output.AuditExportGeneratorPort;
 import com.sixpay.reporting.application.port.output.AuditExportJobStore;
 import com.sixpay.reporting.application.port.output.PaymentAuditReadPort;
+import com.sixpay.reporting.application.port.output.PaymentAuditProjectionWritePort;
 import com.sixpay.reporting.application.service.PaymentAuditQueryService;
 import com.sixpay.reporting.infrastructure.export.AsyncPaymentAuditExportWorker;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,7 @@ class ReportingAuditExportConditionalConfigurationTest {
                         ReportingAuditExportConfiguration.class
                 )
                 .withBean(PaymentAuditReadPort.class, () -> mock(PaymentAuditReadPort.class))
+                .withBean(PaymentAuditProjectionWritePort.class, () -> mock(PaymentAuditProjectionWritePort.class))
                 .withBean(AuditExportJobStore.class, () -> mock(AuditExportJobStore.class))
                 .withBean(AuditExportGeneratorPort.class, () -> mock(AuditExportGeneratorPort.class))
                 .withBean(AuditExportArtifactStore.class, () -> mock(AuditExportArtifactStore.class))

@@ -9,6 +9,7 @@ import com.sixpay.payment.domain.model.*;
 import com.sixpay.payment.domain.model.evidence.PaymentEventObservationSource;
 import com.sixpay.payment.domain.model.evidence.PaymentEventOutcome;
 import com.sixpay.payment.domain.model.financial.FinancialSnapshotStatus;
+import com.sixpay.payment.domain.model.financial.FinancialSnapshotV2Fingerprint;
 import com.sixpay.payment.domain.model.financial.PaymentFinancialEventSnapshot;
 import com.sixpay.payment.domain.policy.PaymentPolicyBundle;
 import com.sixpay.payment.domain.policy.PostingInstructionIdentity;
@@ -36,7 +37,6 @@ public class PaymentEventLifecycleOrchestrationService {
     private final PaymentPostingPreparationService postingPreparationService;
     private final PaymentT0PostingReservationService reservationService;
     private final PaymentFinalizationService finalizationService;
-    private final PaymentEventContextService contextService;
     private final PaymentEventExecutionPort executionPort;
     private final PaymentEventRecoveryPort recoveryPort;
     private final PaymentEventOutcomeMapper outcomeMapper =
@@ -59,7 +59,7 @@ public class PaymentEventLifecycleOrchestrationService {
         this.reservationService = Objects.requireNonNull(reservationService);
         this.finalizationService =
                 Objects.requireNonNull(finalizationService);
-        this.contextService = Objects.requireNonNull(contextService);
+        Objects.requireNonNull(contextService);
         this.executionPort = Objects.requireNonNull(executionPort);
         this.recoveryPort = Objects.requireNonNull(recoveryPort);
     }
@@ -83,6 +83,7 @@ public class PaymentEventLifecycleOrchestrationService {
         if (payment.status() == PaymentStatus.POSTING_PENDING) {
             PaymentFinancialEventSnapshot snapshot =
                     requireFinalizedSnapshot(paymentId);
+            payment.toState().financialAuthorization().orElseThrow().requirePayment(payment.toState(), snapshot);
             requireInstructionMatchesSnapshot(instruction, snapshot);
             PostingInstructionIdentity persistedInstruction =
                     payment.toState()
@@ -114,11 +115,11 @@ public class PaymentEventLifecycleOrchestrationService {
             );
         }
 
-        // Resolve local configuration only; never perform bank-side GETs here.
+        // Reuse the authorized mapping; never resolve mutable configuration at posting.
         PaymentEventExecutionPort.PaymentEventMappingContext mappingContext =
-                contextService.resolve(requestedAt);
+                frozenMapping(payment, requestedAt);
 
-        // Short local transaction: finalized snapshot + two frozen entries
+        // Short local transaction: finalized snapshot + frozen entries
         // and the durable posting instruction are committed together.
         // No external HTTP call is made inside that transaction.
         PaymentFinancialEventSnapshot snapshot;
@@ -168,12 +169,17 @@ public class PaymentEventLifecycleOrchestrationService {
         );
     }
 
+    private static PaymentEventExecutionPort.PaymentEventMappingContext frozenMapping(Payment payment, Instant at) {
+        var auth = payment.toState().financialAuthorization().orElseThrow();
+        return new PaymentEventExecutionPort.PaymentEventMappingContext(auth.operationCode(), auth.technicalUser(), at, auth.bankCurrency());
+    }
+
     private static void requireInstructionMatchesSnapshot(
             PostingInstructionIdentity instruction,
             PaymentFinancialEventSnapshot snapshot
     ) {
         if (!instruction.amount().equals(
-                snapshot.requestedAmount()
+                snapshot.entries().getFirst().amount()
         )) {
             throw PaymentDomainException.conflict(
                     "Posting instruction amount conflicts "
@@ -182,7 +188,7 @@ public class PaymentEventLifecycleOrchestrationService {
         }
 
         if (!instruction.instructionFingerprint().equals(
-                PaymentT0FinancialRequestFingerprint.from(snapshot)
+                FinancialSnapshotV2Fingerprint.from(snapshot)
         )) {
             throw PaymentDomainException.conflict(
                     "Posting instruction conflicts "
@@ -218,6 +224,7 @@ public class PaymentEventLifecycleOrchestrationService {
 
         PaymentFinancialEventSnapshot snapshot =
                 requireFinalizedSnapshot(paymentId);
+        payment.toState().financialAuthorization().orElseThrow().requirePayment(payment.toState(), snapshot);
         requireInstructionMatchesSnapshot(instruction, snapshot);
 
         PaymentEventRecoveryPort.PaymentEventRecoveryResult recovery =

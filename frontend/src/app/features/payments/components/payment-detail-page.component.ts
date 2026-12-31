@@ -55,7 +55,7 @@ import { PaymentsService } from '../services/payments.service';
                 <dd>{{ currentPayment.status }}</dd>
               </div>
               <div>
-                <dt>Montant</dt>
+                <dt>Montant principal</dt>
                 <dd>
                   {{
                     currentPayment.amount.amount
@@ -137,6 +137,97 @@ import { PaymentsService } from '../services/payments.service';
             }
           </sp-card>
         </div>
+
+        <sp-card title="Synthèse financière">
+          @if (currentPayment.financialDetails; as financial) {
+            <dl class="sp-details">
+              <div><dt>Montant principal</dt><dd>{{ financial.principal.amount | currency: financial.principal.currency : 'code' }}</dd></div>
+              <div><dt>Mode de commission</dt><dd>
+                @switch (financial.commissionMode) {
+                  @case ('NONE') { Aucune }
+                  @case ('FIXED') { Fixe }
+                  @case ('PERCENT') { Pourcentage }
+                }
+              </dd></div>
+              @if (financial.commissionMode === 'PERCENT') {
+                <div><dt>Taux de commission</dt><dd>{{ financial.commissionValue }} %</dd></div>
+              } @else if (financial.commissionMode === 'FIXED') {
+                <div><dt>Tarif fixe</dt><dd>{{ financial.commissionValue | currency: financial.commission.currency : 'code' }}</dd></div>
+              }
+              <div><dt>Commission</dt><dd>{{ financial.commission.amount | currency: financial.commission.currency : 'code' }}</dd></div>
+              <div><dt>Taux de taxe</dt><dd>{{ financial.taxRate }} %</dd></div>
+              <div><dt>Taxe</dt><dd>{{ financial.tax.amount | currency: financial.tax.currency : 'code' }}</dd></div>
+              <div>
+                <dt>
+                  {{ currentPayment.status === 'POSTED_PENDING_TFJ' || currentPayment.status === 'TREASURY_INTEGRATED'
+                    ? 'Montant total débité (T0)' : 'Montant total figé' }}
+                </dt>
+                <dd><strong>{{ financial.total.amount | currency: financial.total.currency : 'code' }}</strong></dd>
+              </div>
+              <div><dt>Snapshot financier</dt><dd>{{ financial.snapshotId }}</dd></div>
+            </dl>
+            @if (currentPayment.status === 'REVERSED') {
+              <p>Montants d'origine ; paiement reversé.</p>
+            } @else if (currentPayment.status === 'POSTED_PENDING_TFJ' || currentPayment.status === 'TREASURY_INTEGRATED') {
+              <p>Exécution bancaire confirmée. La finalité comptable est indiquée dans le statut TFJ.</p>
+            } @else {
+              <p>Montants figés avant confirmation. Le statut du paiement indique l'issue de l'exécution.</p>
+            }
+          } @else {
+            <p>Détail financier indisponible.</p>
+          }
+        </sp-card>
+
+        <sp-card title="Écritures du snapshot financier">
+          @if (currentPayment.financialDetails?.ledger; as ledger) {
+            <dl class="sp-details">
+              <div><dt>Version du snapshot</dt><dd>{{ ledger.snapshotVersion }}</dd></div>
+              <div><dt>Code opération</dt><dd>{{ ledger.operationCode ?? '—' }}</dd></div>
+              <div><dt>Agence d'origine</dt><dd>{{ ledger.originBranch ?? '—' }}</dd></div>
+              <div><dt>Événement bancaire</dt><dd>{{ ledger.bankEventNumber ?? '—' }}</dd></div>
+              <div><dt>Date comptable</dt><dd>{{ ledger.accountingDate ?? '—' }}</dd></div>
+              <div><dt>Date d'opération</dt><dd>{{ ledger.operationDate ?? '—' }}</dd></div>
+            </dl>
+            @if (currentPayment.status === 'REVERSED') {
+              <p>Écritures d'origine ; paiement reversé.</p>
+            } @else if (
+              currentPayment.status === 'POSTED_PENDING_TFJ' ||
+              currentPayment.status === 'TREASURY_INTEGRATED'
+            ) {
+              <p>
+                Exécution bancaire confirmée.
+                La finalité comptable est indiquée dans le statut TFJ.
+              </p>
+            } @else {
+              <p>
+                Écritures figées avant confirmation bancaire.
+              </p>
+            }
+            <div class="sp-table-scroll">
+              <table class="sp-table" aria-label="Écritures financières figées">
+                <thead><tr><th>Séquence</th><th>Agence</th><th>Compte</th><th>Sens</th><th>Montant</th></tr></thead>
+                <tbody>
+                  @for (entry of ledger.entries; track entry.entrySnapshotId) {
+                    <tr>
+                      <td>{{ entry.sequence }}</td><td>{{ entry.agency ?? '—' }}</td>
+                      <td>{{ entry.accountReference ?? entry.maskedAccount }}</td>
+                      <td>{{ entry.direction === 'DEBIT' ? 'Débit' : 'Crédit' }}</td>
+                      <td>{{ entry.amount.amount | currency: entry.amount.currency : 'code' }}</td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="5">Aucune écriture disponible.</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <dl class="sp-details">
+              <div><dt>Total des débits</dt><dd>{{ ledger.debitTotal ? (ledger.debitTotal.amount | currency: ledger.debitTotal.currency : 'code') : '—' }}</dd></div>
+              <div><dt>Total des crédits</dt><dd>{{ ledger.creditTotal ? (ledger.creditTotal.amount | currency: ledger.creditTotal.currency : 'code') : '—' }}</dd></div>
+            </dl>
+          } @else {
+            <p>Écritures indisponibles pour ce paiement.</p>
+          }
+        </sp-card>
 
         <div class="sp-operation-grid">
           <sp-card title="Posting">
@@ -337,8 +428,8 @@ export class PaymentDetailPageComponent {
   protected readonly notFound = signal(false);
 
   protected readonly canReadAudit = () =>
-    this.auth.hasPermission('payment.audit.read') ||
-    (this.auth.isStandaloneMode && this.auth.hasRole('AUDITOR'));
+    this.auth.hasRole('AUDITOR') &&
+    (this.auth.hasPermission('payment.audit.read') || this.auth.isStandaloneMode);
 
   constructor() {
     const paymentId = this.route.snapshot.paramMap.get('paymentId') ?? '';

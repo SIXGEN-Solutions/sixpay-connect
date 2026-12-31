@@ -1,12 +1,27 @@
 package com.sixpay.accounting.infrastructure.persistence;
 
 import com.sixpay.accounting.configuration.AccountingModuleConfiguration;
+import com.sixpay.accounting.application.port.output.AccountingCandidateProjectionRepository;
+import com.sixpay.accounting.application.port.output.AccountingT1OperationalQueryPort;
+import com.sixpay.accounting.application.port.output.TfjConfirmationRepository;
+import com.sixpay.accounting.application.port.input.TfjOperationalQueryUseCase;
+import com.sixpay.accounting.domain.model.TfjConfirmation;
+import com.sixpay.accounting.domain.model.TfjMatchStatus;
+import com.sixpay.accounting.domain.model.TfjObservationChannel;
+import com.sixpay.accounting.domain.model.TfjOperationalCategory;
+import com.sixpay.accounting.domain.model.TfjOperationalSnapshot;
+import com.sixpay.accounting.domain.model.TfjStatus;
+import com.sixpay.accounting.domain.model.AccountingCandidateProjection;
+import com.sixpay.accounting.domain.model.AccountingFrozenEntries;
+import com.sixpay.accounting.domain.model.TresorPayPaymentStatusEvidence;
+import com.sixpay.accounting.events.PaymentT0FinalizedForAccounting;
 import com.sixpay.accounting.domain.exception
         .AccountingBatchPersistenceConflictException;
 import com.sixpay.accounting.domain.model.AccountingBatch;
 import com.sixpay.accounting.domain.model.AccountingBatchId;
 import com.sixpay.accounting.domain.model.AccountingBatchIdempotencyKey;
 import com.sixpay.accounting.domain.model.AccountingBatchItem;
+import com.sixpay.accounting.domain.model.AccountingBatchItemEntry;
 import com.sixpay.accounting.domain.model.AccountingBatchItemStatus;
 import com.sixpay.accounting.domain.model.AccountingBatchStatus;
 import com.sixpay.accounting.domain.model.AccountingBatchTracking;
@@ -94,7 +109,19 @@ class AccountingPersistenceIT {
     private AccountingBatchRepository batchRepository;
 
     @Autowired
+    private AccountingCandidateProjectionRepository candidateRepository;
+
+    @Autowired
     private AccountingBatchTrackingRepository trackingRepository;
+
+    @Autowired
+    private TfjConfirmationRepository tfjRepository;
+
+    @Autowired
+    private TfjOperationalQueryUseCase tfjQuery;
+
+    @Autowired
+    private AccountingT1OperationalQueryPort t1Query;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -110,7 +137,9 @@ class AccountingPersistenceIT {
             accounting_batch_item_tracking,
             accounting_batch_tracking,
             accounting_batch_items,
-            accounting_batches
+            accounting_batches,
+            accounting_payment_candidates,
+            accounting_tfj_confirmations
         RESTART IDENTITY CASCADE
         """);
     }
@@ -275,6 +304,45 @@ class AccountingPersistenceIT {
                         .getFirst()
                         .paymentId()
         );
+    }
+
+    @Test
+    void persistsAllTenV2EntriesThroughCandidateAndBatchInSequence() {
+        var currency = Currency.getInstance("XAF");
+        var lines = new java.util.ArrayList<PaymentT0FinalizedForAccounting.Entry>();
+        String[] accounts = {"00001-000111-01", "00001-000999-01", "00002-000999-01",
+                "00002-000220-01", "00001-000999-01", "00002-000999-01",
+                "00002-000221-01", "00001-000999-01", "00002-000999-01", "00002-000222-01"};
+        String[] directions = {"DEBIT", "CREDIT", "DEBIT", "CREDIT", "CREDIT",
+                "DEBIT", "CREDIT", "CREDIT", "DEBIT", "CREDIT"};
+        String[] amounts = {"101789", "100000", "100000", "100000", "1500",
+                "1500", "1500", "289", "289", "289"};
+        for (int i = 0; i < accounts.length; i++) {
+            lines.add(new PaymentT0FinalizedForAccounting.Entry(UUID.randomUUID(), i + 1, directions[i],
+                    accounts[i], new BigDecimal(amounts[i]), currency, CREATED_AT));
+        }
+        var event = new PaymentT0FinalizedForAccounting(UUID.randomUUID(), CREATED_AT, 1,
+                UUID.randomUUID(), "PAY-ACC-V2", "TRESORPAY", "LAREGIONALE",
+                "POSTED_PENDING_TFJ", "COMPLETED", "BANK-V2", CREATED_AT, BUSINESS_DATE,
+                UUID.randomUUID(), "v2", CREATED_AT, accounts[0], accounts[3],
+                new BigDecimal("100000"), currency, CREATED_AT, lines);
+        candidateRepository.save(AccountingCandidateProjection.from(event, CREATED_AT));
+        candidateRepository.recordTresorPayEvidence(event.paymentId(),
+                new TresorPayPaymentStatusEvidence("PAY-ACC-V2", "TX-V2", "COMPLETED", "BANK_TRANSFER",
+                        "BANK-V2", true, true, CREATED_AT, null, CREATED_AT, "PAY-ACC-V2", "corr"));
+        var candidate = candidateRepository.findByBusinessIdentity(event.paymentId(), event.financialSnapshotId())
+                .orElseThrow();
+        assertThat(candidate.entries()).hasSize(10);
+        assertThat(AccountingFrozenEntries.sameEntries(lines, candidate.entries())).isTrue();
+        var item = AccountingBatchItem.from(candidate);
+        var batch = new AccountingBatch(AccountingBatchId.newId(),
+                new AccountingBatchIdempotencyKey("a".repeat(64)), BUSINESS_DATE, "LAREGIONALE",
+                CREATED_AT, AccountingBatchStatus.NOT_COMPLETED, List.of(item));
+        batchRepository.save(batch);
+        var reloaded = batchRepository.findById(batch.batchId()).orElseThrow().items().getFirst();
+        assertThat(reloaded.entries()).hasSize(10);
+        assertThat(AccountingFrozenEntries.sameEntries(lines, reloaded.entries())).isTrue();
+        assertThat(reloaded.amount()).isEqualByComparingTo(new BigDecimal("100000"));
     }
 
     @Test
@@ -464,6 +532,166 @@ class AccountingPersistenceIT {
         );
     }
 
+    @Test
+    void tfjOperationalSearchReturnsEmptyPageWithoutFilters() {
+        var page = tfjQuery.search(null, null, null, null, 0, 20);
+        assertThat(page.content()).isEmpty();
+        assertThat(page.totalElements()).isZero();
+        assertThat(page.totalPages()).isZero();
+
+        var byDate = tfjQuery.search(BUSINESS_DATE, null, null, null, 0, 20);
+        assertThat(byDate.content()).isEmpty();
+        assertThat(byDate.totalElements()).isZero();
+
+        var byCategory = tfjQuery.search(
+                null, TfjOperationalCategory.QUARANTINED_UNMATCHED,
+                null, null, 0, 20
+        );
+        assertThat(byCategory.content()).isEmpty();
+        assertThat(byCategory.totalElements()).isZero();
+
+        // The existing T1 paginated query must still support omitted filters.
+        var t1 = t1Query.search(null, null, 0, 20);
+        assertThat(t1.content()).isEmpty();
+        assertThat(t1.totalElements()).isZero();
+    }
+
+    @Test
+    void tfjOperationalSearchCombinesOptionalFiltersAndPreservesOrderAndTotals() {
+        var first = tfjConfirmation(
+                "11111111-1111-4111-8111-111111111111",
+                BUSINESS_DATE, "PAY-Alpha-001", "BANK-787-001",
+                CREATED_AT, TfjMatchStatus.UNMATCHED
+        );
+        var second = tfjConfirmation(
+                "22222222-2222-4222-8222-222222222222",
+                BUSINESS_DATE, "PAY-Beta-002", "BANK-787-002",
+                CREATED_AT, TfjMatchStatus.MATCHED
+        );
+        var newest = tfjConfirmation(
+                "33333333-3333-4333-8333-333333333333",
+                BUSINESS_DATE.plusDays(1), "PAY-Alpha-003", "BANK-888-003",
+                CREATED_AT.plusSeconds(1), TfjMatchStatus.UNMATCHED
+        );
+        tfjRepository.save(second);
+        tfjRepository.save(newest);
+        tfjRepository.save(first);
+
+        // All eight combinations of the three optional database filters.
+        assertTfjResults(null, null, null, newest, first, second);
+        assertTfjResults(BUSINESS_DATE, null, null, first, second);
+        assertTfjResults(null, "aLpHa", null, newest, first);
+        assertTfjResults(null, null, "bAnK-787", first, second);
+        assertTfjResults(BUSINESS_DATE, "alpha", null, first);
+        assertTfjResults(BUSINESS_DATE, null, "787", first, second);
+        assertTfjResults(null, "alpha", "888", newest);
+        assertTfjResults(BUSINESS_DATE, "alpha", "787", first);
+        assertTfjResults(BUSINESS_DATE, "missing", null);
+
+        // A full first page forces the count query; the two equal timestamps
+        // must be ordered by confirmationId ascending.
+        var page = tfjQuery.search(null, null, null, null, 0, 1);
+        assertThat(page.content()).extracting(TfjOperationalSnapshot::confirmationId)
+                .containsExactly(newest.confirmationId());
+        assertThat(page.totalElements()).isEqualTo(3);
+        assertThat(page.totalPages()).isEqualTo(3);
+
+        var next = tfjQuery.search(null, null, null, null, 1, 1);
+        assertThat(next.content()).extracting(TfjOperationalSnapshot::confirmationId)
+                .containsExactly(first.confirmationId());
+        assertThat(next.totalElements()).isEqualTo(3);
+
+        var countWithFilters = tfjQuery.search(BUSINESS_DATE, null, null, "787", 0, 1);
+        assertThat(countWithFilters.totalElements()).isEqualTo(2);
+
+        var end = tfjQuery.search(null, null, null, null, 3, 1);
+        assertThat(end.content()).isEmpty();
+        assertThat(end.totalElements()).isEqualTo(3);
+    }
+
+    @Test
+    void tfjCategorySearchUsesSameFiltersAndPaginatesAfterCategorySelection() {
+        var older = tfjConfirmation(
+                "11111111-1111-4111-8111-111111111111",
+                BUSINESS_DATE, "PAY-ALPHA-001", "BANK-787-001",
+                CREATED_AT, TfjMatchStatus.UNMATCHED
+        );
+        var newest = tfjConfirmation(
+                "22222222-2222-4222-8222-222222222222",
+                BUSINESS_DATE, "PAY-ALPHA-002", "BANK-787-002",
+                CREATED_AT.plusSeconds(1), TfjMatchStatus.UNMATCHED
+        );
+        var matched = tfjConfirmation(
+                "33333333-3333-4333-8333-333333333333",
+                BUSINESS_DATE, "PAY-ALPHA-003", "BANK-787-003",
+                CREATED_AT.plusSeconds(2), TfjMatchStatus.MATCHED
+        );
+        tfjRepository.save(older);
+        tfjRepository.save(newest);
+        tfjRepository.save(matched);
+
+        var unfiltered = tfjQuery.search(
+                null, TfjOperationalCategory.QUARANTINED_UNMATCHED, null, null, 0, 1
+        );
+        assertThat(unfiltered.content()).extracting(TfjOperationalSnapshot::confirmationId)
+                .containsExactly(newest.confirmationId());
+        assertThat(unfiltered.totalElements()).isEqualTo(2);
+
+        var filtered = tfjQuery.search(
+                BUSINESS_DATE, TfjOperationalCategory.QUARANTINED_UNMATCHED,
+                " alpha ", " 787 ", 1, 1
+        );
+        assertThat(filtered.content()).extracting(TfjOperationalSnapshot::confirmationId)
+                .containsExactly(older.confirmationId());
+        assertThat(filtered.totalElements()).isEqualTo(2);
+        assertThat(filtered.totalPages()).isEqualTo(2);
+
+        var empty = tfjQuery.search(
+                BUSINESS_DATE.plusDays(1), TfjOperationalCategory.QUARANTINED_UNMATCHED,
+                null, null, 0, 1
+        );
+        assertThat(empty.content()).isEmpty();
+        assertThat(empty.totalElements()).isZero();
+    }
+
+    private void assertTfjResults(
+            LocalDate date,
+            String paymentReference,
+            String bankPostingReference,
+            TfjConfirmation... expected
+    ) {
+        var page = tfjQuery.search(date, null, paymentReference, bankPostingReference, 0, 20);
+        UUID[] ids = java.util.Arrays.stream(expected)
+                .map(TfjConfirmation::confirmationId)
+                .toArray(UUID[]::new);
+        assertThat(page.content()).extracting(TfjOperationalSnapshot::confirmationId)
+                .containsExactly(ids);
+        assertThat(page.totalElements()).isEqualTo(expected.length);
+        assertThat(tfjRepository.searchOperationalAll(date, paymentReference, bankPostingReference))
+                .extracting(TfjConfirmation::confirmationId)
+                .containsExactly(ids);
+    }
+
+    private static TfjConfirmation tfjConfirmation(
+            String id,
+            LocalDate date,
+            String paymentReference,
+            String bankPostingReference,
+            Instant receivedAt,
+            TfjMatchStatus matchStatus
+    ) {
+        UUID confirmationId = UUID.fromString(id);
+        return new TfjConfirmation(
+                confirmationId, "idem-" + id, "hash-" + id, "LAREGIONALE",
+                date, paymentReference, bankPostingReference, null,
+                TfjStatus.PENDING, receivedAt.minusSeconds(1),
+                null, null, null, receivedAt,
+                TfjObservationChannel.ASYNC_CALLBACK, "corr-" + id,
+                matchStatus, matchStatus == TfjMatchStatus.MATCHED ? confirmationId : null,
+                null
+        );
+    }
+
     private static AccountingBatch batch(
             String batchId,
             String idempotencyKey,
@@ -505,7 +733,15 @@ class AccountingPersistenceIT {
                                 CREATED_AT.minusSeconds(
                                         30
                                 ),
-                                AccountingBatchItemStatus.PENDING
+                                AccountingBatchItemStatus.PENDING,
+                                UUID.randomUUID(), "v2", CREATED_AT.minusSeconds(60),
+                                "00001-12345678901-42", "00001-98765432109-17",
+                                List.of(
+                                        new AccountingBatchItemEntry(UUID.randomUUID(), 1, "DEBIT",
+                                                "00001-12345678901-42", new BigDecimal("12500.00"), Currency.getInstance("XAF"), CREATED_AT.minusSeconds(60)),
+                                        new AccountingBatchItemEntry(UUID.randomUUID(), 2, "CREDIT",
+                                                "00001-98765432109-17", new BigDecimal("12500.00"), Currency.getInstance("XAF"), CREATED_AT.minusSeconds(60))
+                                )
                         )
                 )
         );

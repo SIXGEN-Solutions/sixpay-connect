@@ -12,6 +12,8 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -58,10 +60,23 @@ public class AccountingBatchQueryController {
     @GetMapping("/{batchId}")
     @Operation(summary = "Get accounting batch detail")
     public AccountingBatchDetailResponse findById(
-            @PathVariable UUID batchId
+            @PathVariable UUID batchId,
+            Authentication authentication
     ) {
         return AccountingBatchDetailResponse.from(
-                query.findById(new AccountingBatchId(batchId))
+                query.findById(new AccountingBatchId(batchId)),
+                canDiscloseLedgerAccounts(authentication)
         );
+    }
+
+    private static boolean canDiscloseLedgerAccounts(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) return false;
+        var authorities = authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        return !authorities.contains("ROLE_PARTNER")
+                && authorities.contains("SCOPE_accounting.read")
+                && (authorities.contains("ROLE_ADMIN") || authorities.contains("ROLE_MANAGER")
+                        || authorities.contains("ROLE_AUDITOR"));
     }
 }

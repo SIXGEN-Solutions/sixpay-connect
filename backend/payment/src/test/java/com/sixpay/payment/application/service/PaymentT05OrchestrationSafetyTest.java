@@ -5,6 +5,9 @@ import com.sixpay.common.time.TimeProvider;
 import com.sixpay.payment.application.port.output.PaymentLookupPort;
 import com.sixpay.payment.application.port.output.PaymentTreasuryAccountResolutionPort;
 import com.sixpay.payment.domain.model.*;
+import com.sixpay.payment.domain.model.evidence.EvidenceFingerprint;
+import com.sixpay.payment.domain.model.financial.FinancialAuthorizationContext;
+import java.util.NoSuchElementException;
 import com.sixpay.payment.domain.policy.PaymentPolicyBundle;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -39,24 +42,34 @@ class PaymentT05OrchestrationSafetyTest {
     }
 
     @Test
-    void unavailableTreasuryBridgeDoesNotPersistResolutionOrPost() {
+    void missingFrozenAuthorizationDoesNotPersistResolutionOrPost() {
         Fixture f = fixture(PaymentStatus.TREASURY_ACCOUNT_RESOLUTION_PENDING);
-        assertThrows(IllegalStateException.class,
+        PaymentState state = mock(PaymentState.class);
+        when(f.payment.toState()).thenReturn(state);
+        when(state.financialAuthorization()).thenReturn(Optional.empty());
+        assertThrows(NoSuchElementException.class,
                 () -> f.service.onTreasuryResolutionRequested(ID, CORRELATION));
         verifyNoInteractions(f.treasury, f.snapshots, f.lifecycle);
     }
 
     @Test
-    void treasuryTimeoutDoesNotPersistResolutionOrPost() {
+    void frozenTreasuryIsReusedWithoutCallingResolutionBridge() {
         Fixture f = fixture(PaymentStatus.TREASURY_ACCOUNT_RESOLUTION_PENDING);
-        PaymentTreasuryAccountResolutionPort resolver = mock(PaymentTreasuryAccountResolutionPort.class);
-        when(f.treasuryProvider.getIfAvailable()).thenReturn(resolver);
-        when(resolver.resolve(f.payment, AT)).thenThrow(new IllegalStateException("treasury timeout"));
-        IllegalStateException failure = assertThrows(IllegalStateException.class,
-                () -> f.service.onTreasuryResolutionRequested(ID, CORRELATION));
-        assertEquals("treasury timeout", failure.getMessage());
-        verify(resolver, times(1)).resolve(f.payment, AT);
-        verifyNoInteractions(f.treasury, f.snapshots, f.lifecycle);
+        PaymentState state = mock(PaymentState.class);
+        var auth = mock(FinancialAuthorizationContext.class);
+        var resolved = new TreasuryAccountReference(FinancialInstitutionCode.of("LRB"),
+                "CUT-CONFIG", "00001-98765432109-17", "****32109", "v1");
+        when(f.payment.toState()).thenReturn(state);
+        when(f.payment.publicPaymentReference()).thenReturn(
+                PublicPaymentReference.of("PAY-01ARZ3NDEKTSV4RRFFQ69G5FAV"));
+        when(state.financialAuthorization()).thenReturn(Optional.of(auth));
+        when(state.allocationIntentFingerprint()).thenReturn(EvidenceFingerprint.of("v1:sha256:" + "a".repeat(64)));
+        when(auth.treasury()).thenReturn(resolved);
+
+        f.service.onTreasuryResolutionRequested(ID, CORRELATION);
+
+        verify(f.treasury).recordResolution(eq(ID), any(), eq(resolved), isNull(), eq(AT), any());
+        verifyNoInteractions(f.treasuryProvider, f.snapshots, f.lifecycle);
     }
 
     @Test

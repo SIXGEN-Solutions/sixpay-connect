@@ -37,7 +37,40 @@ describe('Accounting API mapper', () => {
     expect(mapped.bankPostingReference).toBe('BANK-POST-001');
     expect(mapped.tresorPayStatus).toBe('SUCCESS');
     expect(mapped.status).toBe('PENDING');
+    expect(mapped.entries).toBeNull();
     expect(mapped.tresorPayStatusCheckedAt.toISOString()).toBe('2026-08-08T18:00:00.000Z');
+  });
+
+  it('preserves full references only when returned by the server, otherwise keeps the masked display', () => {
+    const entries = [1, 2, 3, 4].map((sequence) => ({
+      entrySnapshotId: String(sequence),
+      sequence,
+      direction: sequence % 2 === 1 ? ('DEBIT' as const) : ('CREDIT' as const),
+      maskedAccount: '00001-****1234-**',
+      ...(sequence === 1 ? { accountReference: '00001-123451234-01' } : {}),
+      amount: 75000,
+      currency: 'XAF',
+    }));
+    const mapped = mapAccountingBatchItemResponse({
+      paymentId: 'PAYMENT-1',
+      publicPaymentReference: 'PAY-2026-0001801',
+      partnerId: 'TRESORPAY',
+      amount: 75000,
+      currency: 'XAF',
+      paymentOccurredAt: '2026-08-08T17:59:00Z',
+      paymentBusinessDate: '2026-08-08',
+      bankPostingReference: 'BANK-POST-001',
+      tresorPayStatus: 'SUCCESS',
+      tresorPayStatusCheckedAt: '2026-08-08T18:00:00Z',
+      status: 'PENDING',
+      financialSnapshotId: 'snapshot-1',
+      financialSnapshotVersion: 'v2',
+      entries,
+    });
+    expect(mapped.entries).toEqual(entries);
+    expect(mapped.entries?.[0]?.accountReference).toBe('00001-123451234-01');
+    expect(mapped.entries?.[1]?.accountReference).toBeUndefined();
+    expect(mapped.financialSnapshotVersion).toBe('v2');
   });
 
   it('maps detail and items without introducing internal T1 fields', () => {

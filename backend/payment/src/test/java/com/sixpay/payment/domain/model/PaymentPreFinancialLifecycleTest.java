@@ -69,11 +69,13 @@ class PaymentPreFinancialLifecycleTest {
                 PaymentStatus.APPROVED_FOR_POSTING,
                 payment.status()
         );
-        assertEquals(7L, payment.businessVersion());
-        assertEquals(12, payment.domainEvents().size());
+        assertEquals(8L, payment.businessVersion());
+        assertEquals(13, payment.domainEvents().size());
+        assertEquals(1L, payment.domainEvents().stream()
+                .filter(PaymentFinancialAuthorizationFrozen.class::isInstance).count());
 
         List<PaymentDomainEvent> lastMutation =
-                payment.domainEvents().subList(10, 12);
+                payment.domainEvents().subList(11, 13);
 
         assertTrue(
                 lastMutation.get(0)
@@ -83,8 +85,8 @@ class PaymentPreFinancialLifecycleTest {
                 lastMutation.get(1)
                         instanceof PaymentApprovedForPosting
         );
-        assertEquals(7L, lastMutation.get(0).aggregateVersion());
-        assertEquals(7L, lastMutation.get(1).aggregateVersion());
+        assertEquals(8L, lastMutation.get(0).aggregateVersion());
+        assertEquals(8L, lastMutation.get(1).aggregateVersion());
         assertEquals(1, lastMutation.get(0).eventSequence());
         assertEquals(2, lastMutation.get(1).eventSequence());
     }
@@ -200,7 +202,7 @@ class PaymentPreFinancialLifecycleTest {
                 PaymentStatus.AUTHORIZATION_CHECKING,
                 payment.status()
         );
-        assertEquals(5L, payment.businessVersion());
+        assertEquals(6L, payment.businessVersion());
 
         List<PaymentDomainEvent> events =
                 payment.domainEvents().subList(

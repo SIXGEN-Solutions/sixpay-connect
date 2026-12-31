@@ -123,6 +123,18 @@ public final class PaymentProjectionReadAdapter
                 AS reversal_observed_at
             """;
 
+    // Detail only: project selected scalar fields, never return the raw authorization JSON.
+    private static final String FINANCIAL_DETAIL_COLUMNS = """
+            , p.state_payload #>> '{financialAuthorization,snapshotId}' AS financial_snapshot_id
+            , p.state_payload #>> '{financialAuthorization,principal,amount}' AS financial_principal
+            , p.state_payload #>> '{financialAuthorization,commission,amount}' AS financial_commission
+            , p.state_payload #>> '{financialAuthorization,tax,amount}' AS financial_tax
+            , p.state_payload #>> '{financialAuthorization,total,amount}' AS financial_total
+            , p.state_payload #>> '{financialAuthorization,commissionMode}' AS financial_commission_mode
+            , p.state_payload #>> '{financialAuthorization,commissionValue}' AS financial_commission_value
+            , p.state_payload #>> '{financialAuthorization,taxRate}' AS financial_tax_rate
+            """;
+
     private static final RowMapper<ProjectionRow> ROW_MAPPER =
             PaymentProjectionReadAdapter::mapRow;
 
@@ -352,12 +364,18 @@ public final class PaymentProjectionReadAdapter
     public Optional<PaymentProjectionViews.Detail> findById(
             PaymentId paymentId
     ) {
+        return findById(paymentId, false);
+    }
+
+    @Override
+    public Optional<PaymentProjectionViews.Detail> findById(PaymentId paymentId, boolean discloseLedgerAccounts) {
         Objects.requireNonNull(paymentId, "Payment ID");
 
         String sql = """
                 SELECT
                 """
                 + PROJECTION_COLUMNS
+                + FINANCIAL_DETAIL_COLUMNS
                 + """
                   FROM payments p
                   LEFT JOIN payment_observed_customer_link pocl
@@ -371,13 +389,74 @@ public final class PaymentProjectionReadAdapter
                         "paymentId",
                         paymentId.value()
                 ),
-                ROW_MAPPER
+                (rs, rowNumber) -> mapRow(rs, rowNumber, true)
         );
 
         return rows.stream()
                 .findFirst()
-                .map(ProjectionRow::toDetail);
+                .map(row -> row.toDetail(row.financialDetails() == null ? null
+                        : row.financialDetails().withLedger(readLedger(row.paymentId(), row.financialDetails().snapshotId(), discloseLedgerAccounts))));
     }
+
+    private PaymentProjectionViews.FinancialLedger readLedger(UUID paymentId, UUID snapshotId, boolean discloseLedgerAccounts) {
+        // The authorization binds the snapshot ID. Never select a newer snapshot or rebuild its entries.
+        // Header and banking enrichment are read in the same SQL statement as the frozen lines.
+        var rows = jdbcTemplate.query("""
+                SELECT s.snapshot_version, s.operation_code, s.origin_branch, s.bank_event_number,
+                       s.accounting_date, s.operation_date,
+                       BTRIM(s.requested_currency) AS ledger_currency,
+                       e.entry_snapshot_id, e.entry_sequence, e.direction, e.bkmvti_age,
+                       e.account_reference, e.amount, BTRIM(e.currency) AS entry_currency
+                  FROM payment_financial_event_snapshots s
+                  JOIN payment_financial_entry_snapshots e ON e.event_snapshot_id = s.snapshot_id
+                 WHERE s.payment_id = :paymentId AND s.snapshot_id = :snapshotId
+                   AND s.snapshot_status = 'FINALIZED'
+                 ORDER BY e.entry_sequence
+                """, new MapSqlParameterSource("paymentId", paymentId).addValue("snapshotId", snapshotId),
+                (rs, index) -> new LedgerRow(
+                        rs.getString("snapshot_version"), rs.getString("operation_code"),
+                        rs.getString("origin_branch"), rs.getString("bank_event_number"),
+                        rs.getObject("accounting_date", LocalDate.class), rs.getObject("operation_date", LocalDate.class),
+                        rs.getString("ledger_currency"),
+                        new PaymentProjectionViews.FinancialEntry(
+                                rs.getObject("entry_snapshot_id", UUID.class), rs.getInt("entry_sequence"),
+                                rs.getString("direction"), rs.getString("bkmvti_age"),
+                                maskLedgerAccount(rs.getString("account_reference")),
+                                new PaymentProjectionViews.MoneyView(rs.getBigDecimal("amount"), rs.getString("entry_currency")),
+                                discloseLedgerAccounts ? rs.getString("account_reference") : null)));
+        if (rows.isEmpty()) return null;
+        var first = rows.getFirst();
+        return new PaymentProjectionViews.FinancialLedger(first.version(), first.operationCode(),
+                first.originBranch(), first.bankEventNumber(), first.accountingDate(), first.operationDate(),
+                controlTotal(rows, "DEBIT"), controlTotal(rows, "CREDIT"), rows.stream().map(LedgerRow::entry).toList());
+    }
+
+    // Display-only arithmetic over persisted amounts, independent of tariff or banking semantics.
+    private static PaymentProjectionViews.MoneyView controlTotal(List<LedgerRow> rows, String direction) {
+        String currency = rows.getFirst().currency();
+        if (rows.stream().anyMatch(row -> !currency.equals(row.entry().amount().currency()))) return null;
+        var total = rows.stream().map(LedgerRow::entry)
+                .filter(entry -> direction.equals(entry.direction()))
+                .map(entry -> entry.amount().amount())
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        return new PaymentProjectionViews.MoneyView(total, currency);
+    }
+
+    private static final java.util.regex.Pattern LEDGER_ACCOUNT =
+            java.util.regex.Pattern.compile("([0-9]+)-([0-9]+)-([0-9]+)");
+
+    private static String maskLedgerAccount(String reference) {
+        if (reference == null) return "Compte masqué";
+        var matcher = LEDGER_ACCOUNT.matcher(reference);
+        if (!matcher.matches()) return "Compte masqué";
+        String number = matcher.group(2);
+        int visible = Math.min(4, Math.max(0, number.length() - 4));
+        return matcher.group(1) + "-****" + number.substring(number.length() - visible) + "-**";
+    }
+
+    private record LedgerRow(String version, String operationCode, String originBranch, String bankEventNumber,
+                             LocalDate accountingDate, LocalDate operationDate,
+                             String currency, PaymentProjectionViews.FinancialEntry entry) {}
 
     private static PaymentProjectionViews.SearchPage emptyPage(
             Instant snapshotAt
@@ -478,6 +557,12 @@ public final class PaymentProjectionReadAdapter
             ResultSet resultSet,
             int rowNumber
     ) throws SQLException {
+        return mapRow(resultSet, rowNumber, false);
+    }
+
+    private static ProjectionRow mapRow(
+            ResultSet resultSet, int rowNumber, boolean includeFinancialDetails
+    ) throws SQLException {
         return new ProjectionRow(
                 resultSet.getObject("payment_id", UUID.class),
                 resultSet.getString("public_payment_reference"),
@@ -527,7 +612,28 @@ public final class PaymentProjectionReadAdapter
                         resultSet.getString(
                                 "reversal_observed_at"
                         )
-                )
+                ),
+                includeFinancialDetails ? financialDetails(resultSet) : null
+        );
+    }
+
+    private static PaymentProjectionViews.FinancialDetails financialDetails(ResultSet rs)
+            throws SQLException {
+        String snapshot = rs.getString("financial_snapshot_id");
+        if (snapshot == null) {
+            // Historical payments or a payment not yet financially frozen.
+            return null;
+        }
+        String currency = rs.getString("requested_currency");
+        return new PaymentProjectionViews.FinancialDetails(
+                UUID.fromString(snapshot),
+                new PaymentProjectionViews.MoneyView(rs.getBigDecimal("financial_principal"), currency),
+                new PaymentProjectionViews.MoneyView(rs.getBigDecimal("financial_commission"), currency),
+                new PaymentProjectionViews.MoneyView(rs.getBigDecimal("financial_tax"), currency),
+                new PaymentProjectionViews.MoneyView(rs.getBigDecimal("financial_total"), currency),
+                rs.getString("financial_commission_mode"),
+                rs.getBigDecimal("financial_commission_value"),
+                rs.getBigDecimal("financial_tax_rate")
         );
     }
 
@@ -642,7 +748,8 @@ public final class PaymentProjectionReadAdapter
             Instant tfjConfirmedAt,
             String reversalOutcome,
             String reversalReference,
-            Instant reversalObservedAt
+            Instant reversalObservedAt,
+            PaymentProjectionViews.FinancialDetails financialDetails
     ) {
         private PaymentProjectionViews.Summary toSummary() {
             PaymentProjectionViews.MaskedAccountView account =
@@ -674,7 +781,7 @@ public final class PaymentProjectionReadAdapter
             );
         }
 
-        private PaymentProjectionViews.Detail toDetail() {
+        private PaymentProjectionViews.Detail toDetail(PaymentProjectionViews.FinancialDetails details) {
             if (correlationId == null
                     || correlationId.isBlank()) {
                 throw new PaymentPersistenceException(
@@ -691,7 +798,8 @@ public final class PaymentProjectionReadAdapter
                     posting(),
                     tfj(),
                     List.of(),
-                    reversal()
+                    reversal(),
+                    details
             );
         }
 

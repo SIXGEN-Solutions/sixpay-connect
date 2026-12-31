@@ -152,7 +152,7 @@ public class PaymentQueryController {
     @GetMapping("/{paymentId}")
     @PreAuthorize("@paymentAccessPolicy.canRead()")
     @Operation(
-            summary = "Get one masked Payment projection"
+            summary = "Get Payment detail with authorized financial ledger disclosure"
     )
     public ResponseEntity<
             PaymentQueryResponses.PaymentDetailResponse

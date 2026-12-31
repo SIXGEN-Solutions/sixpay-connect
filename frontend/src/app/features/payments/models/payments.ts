@@ -74,7 +74,42 @@ export interface ReversalSummary {
   readonly observedAt: Date | null;
 }
 
+export interface PaymentFinancialEntry {
+  readonly entrySnapshotId: string;
+  readonly sequence: number;
+  readonly direction: 'DEBIT' | 'CREDIT';
+  readonly agency?: string | null;
+  readonly maskedAccount: string;
+  readonly accountReference?: string | null;
+  readonly amount: Money;
+}
+
+export interface PaymentFinancialLedger {
+  readonly snapshotVersion: string;
+  readonly operationCode?: string | null;
+  readonly originBranch?: string | null;
+  readonly bankEventNumber?: string | null;
+  readonly accountingDate?: string | null;
+  readonly operationDate?: string | null;
+  readonly debitTotal?: Money | null;
+  readonly creditTotal?: Money | null;
+  readonly entries: readonly PaymentFinancialEntry[];
+}
+
+export interface PaymentFinancialDetails {
+  readonly ledger?: PaymentFinancialLedger | null;
+  readonly snapshotId: string;
+  readonly principal: Money;
+  readonly commission: Money;
+  readonly tax: Money;
+  readonly total: Money;
+  readonly commissionMode: 'NONE' | 'FIXED' | 'PERCENT';
+  readonly commissionValue: number;
+  readonly taxRate: number;
+}
+
 export interface PaymentDetail extends PaymentSummary {
+  readonly financialDetails?: PaymentFinancialDetails | null;
   readonly correlationId: string;
   readonly aggregateVersion: number;
   readonly bankingVerification: BankingVerificationSummary | null;

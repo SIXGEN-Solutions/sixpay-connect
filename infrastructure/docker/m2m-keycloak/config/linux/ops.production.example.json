@@ -1,0 +1,10 @@
+{
+  "environment": "production",
+  "compose_project": "sixpay-keycloak-production",
+  "docker_context": "default",
+  "direct_origin": "https://iam-direct-production.example.invalid:8443",
+  "issuer_origin": "https://iam-production.example.invalid",
+  "ca_file": "/etc/sixpay-iam/production/pki/approved-ca-bundle.pem",
+  "allowed_addresses": [],
+  "approval_ref": null
+}

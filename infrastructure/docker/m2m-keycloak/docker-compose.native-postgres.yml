@@ -1,0 +1,28 @@
+# Native PostgreSQL adapter. Combine with the existing four Compose files.
+# Only for approved, dedicated LOCAL qualification until remote admission.
+# PostgreSQL itself remains independently operated by its DBA.
+services:
+  postgres-ready:
+    environment:
+      PGHOSTADDR: ${KEYCLOAK_PG_ADDRESS:?Set the exact approved native PostgreSQL IPv4 address}
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /run/kci-pg-ca.pem
+    volumes:
+      - type: bind
+        source: ${KEYCLOAK_PG_CA_FILE:?Set the native PostgreSQL public CA PEM outside Git}
+        target: /run/kci-pg-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false
+  keycloak:
+    environment:
+      KC_DB_URL_PROPERTIES: '?sslmode=verify-full&sslrootcert=/opt/keycloak/conf/kci-pg-ca.pem'
+    extra_hosts:
+      - '${KEYCLOAK_PG_HOST:?Set the approved native PostgreSQL DNS name}=${KEYCLOAK_PG_ADDRESS:?Set the approved native PostgreSQL IPv4 address}'
+    volumes:
+      - type: bind
+        source: ${KEYCLOAK_PG_CA_FILE:?Set the native PostgreSQL public CA PEM outside Git}
+        target: /opt/keycloak/conf/kci-pg-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false

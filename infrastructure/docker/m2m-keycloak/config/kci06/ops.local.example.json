@@ -1,0 +1,10 @@
+{
+  "environment": "local",
+  "compose_project": "sixpay-keycloak-kci06",
+  "docker_context": "desktop-linux",
+  "direct_origin": "https://iam-sandbox.laregionalebank.com:8643",
+  "issuer_origin": "https://iam-sandbox.laregionalebank.com",
+  "ca_file": "REPLACE_WITH_ABSOLUTE_EXTERNAL_CA_PATH",
+  "allowed_addresses": [],
+  "approval_ref": null
+}

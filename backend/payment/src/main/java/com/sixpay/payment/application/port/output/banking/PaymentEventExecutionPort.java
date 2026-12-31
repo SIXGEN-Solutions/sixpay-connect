@@ -32,8 +32,12 @@ public interface PaymentEventExecutionPort {
     record PaymentEventMappingContext(
             String operationCode,
             String technicalUser,
-            Instant requestedAt
+            Instant requestedAt,
+            String bankCurrency
     ) {
+        public PaymentEventMappingContext(String operationCode, String technicalUser, Instant requestedAt) {
+            this(operationCode, technicalUser, requestedAt, null);
+        }
         public PaymentEventMappingContext {
             if (operationCode == null || operationCode.isBlank()
                     || operationCode.length() > 3) {

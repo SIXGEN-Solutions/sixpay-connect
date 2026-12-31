@@ -39,6 +39,41 @@ export function mapPaymentDetailResponse(response: PaymentDetailResponse): Payme
     ...mapPaymentSummaryResponse(response),
     correlationId: response.correlationId,
     aggregateVersion: response.aggregateVersion,
+    financialDetails: response.financialDetails
+      ? {
+          snapshotId: response.financialDetails.snapshotId,
+          principal: { ...response.financialDetails.principal },
+          commission: { ...response.financialDetails.commission },
+          tax: { ...response.financialDetails.tax },
+          total: { ...response.financialDetails.total },
+          commissionMode: response.financialDetails.commissionMode,
+          commissionValue: response.financialDetails.commissionValue,
+          taxRate: response.financialDetails.taxRate,
+          ...(response.financialDetails.ledger ? {
+            ledger: {
+              snapshotVersion: response.financialDetails.ledger.snapshotVersion,
+              operationCode: response.financialDetails.ledger.operationCode ?? null,
+              originBranch: response.financialDetails.ledger.originBranch ?? null,
+              bankEventNumber: response.financialDetails.ledger.bankEventNumber ?? null,
+              accountingDate: response.financialDetails.ledger.accountingDate ?? null,
+              operationDate: response.financialDetails.ledger.operationDate ?? null,
+              debitTotal: response.financialDetails.ledger.debitTotal
+                ? { ...response.financialDetails.ledger.debitTotal } : null,
+              creditTotal: response.financialDetails.ledger.creditTotal
+                ? { ...response.financialDetails.ledger.creditTotal } : null,
+              entries: response.financialDetails.ledger.entries.map(entry => ({
+                entrySnapshotId: entry.entrySnapshotId,
+                sequence: entry.sequence,
+                direction: entry.direction,
+                agency: entry.agency ?? null,
+                maskedAccount: entry.maskedAccount,
+                ...(entry.accountReference != null ? { accountReference: entry.accountReference } : {}),
+                amount: { ...entry.amount },
+              })),
+            },
+          } : {}),
+        }
+      : null,
     bankingVerification: response.bankingVerification
       ? {
           verificationId: response.bankingVerification.verificationId,

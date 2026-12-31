@@ -28,7 +28,7 @@ class PaymentFinancialEventSnapshotTest {
                         "11111111-1111-4111-8111-111111111111",
                         1,
                         FinancialEntryDirection.DEBIT,
-                        "debtor-ref"
+                        "00001-12345678901-42"
                 )
         );
         snapshot.addEntry(
@@ -36,7 +36,7 @@ class PaymentFinancialEventSnapshotTest {
                         "22222222-2222-4222-8222-222222222222",
                         2,
                         FinancialEntryDirection.CREDIT,
-                        "creditor-ref"
+                        "00001-98765432109-17"
                 )
         );
 
@@ -60,7 +60,7 @@ class PaymentFinancialEventSnapshotTest {
                                 "33333333-3333-4333-8333-333333333333",
                                 3,
                                 FinancialEntryDirection.CREDIT,
-                                "other-ref"
+                                "00001-55555555555-55"
                         )
                 )
         );
@@ -95,7 +95,7 @@ class PaymentFinancialEventSnapshotTest {
                         "11111111-1111-4111-8111-111111111111",
                         1,
                         FinancialEntryDirection.DEBIT,
-                        "debtor-ref"
+                        "00001-12345678901-42"
                 )
         );
 
@@ -106,7 +106,7 @@ class PaymentFinancialEventSnapshotTest {
                                 "22222222-2222-4222-8222-222222222222",
                                 1,
                                 FinancialEntryDirection.CREDIT,
-                                "creditor-ref"
+                                "00001-98765432109-17"
                         )
                 )
         );
@@ -126,13 +126,13 @@ class PaymentFinancialEventSnapshotTest {
                         "PAY-01ARZ3NDEKTSV4RRFFQ69G5FAV"
                 ),
                 FinancialInstitutionCode.of("LRB"),
-                "debtor-ref",
-                "creditor-ref",
+                "00001-12345678901-42",
+                "00001-98765432109-17",
                 Money.of(
                         new BigDecimal("1000.00"),
                         "XAF"
                 ),
-                "v1",
+                "v2",
                 T0
         );
     }

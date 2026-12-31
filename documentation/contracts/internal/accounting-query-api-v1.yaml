@@ -141,6 +141,43 @@ components:
         status:
           type: string
 
+        financialSnapshotId:
+          type: [string, 'null']
+          format: uuid
+        financialSnapshotVersion:
+          type: [string, 'null']
+        entries:
+          description: Frozen entries in sequence order; null or absent if historical evidence is unavailable.
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/AccountingBatchEntryResponse'
+
+    AccountingBatchEntryResponse:
+      type: object
+      additionalProperties: false
+      required: [entrySnapshotId, sequence, direction, maskedAccount, amount, currency]
+      properties:
+        entrySnapshotId:
+          type: string
+          format: uuid
+        sequence:
+          type: integer
+          minimum: 1
+        direction:
+          type: string
+          enum: [DEBIT, CREDIT]
+        maskedAccount:
+          type: string
+          description: Backend-masked account display, always available.
+        accountReference:
+          type: [string, 'null']
+          description: Full frozen reference only for internal ADMIN, MANAGER or AUDITOR with accounting.read; null or absent otherwise, including PARTNER.
+        amount:
+          type: number
+          exclusiveMinimum: 0
+        currency:
+          type: string
+
     AccountingBatchDetailResponse:
       allOf:
         - $ref: '#/components/schemas/AccountingBatchSummaryResponse'
